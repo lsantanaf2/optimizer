@@ -197,6 +197,10 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .loc dt{font-size:.93rem}
 .loc dd{font-family:var(--display);font-size:1.3rem;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
 .loc img{width:100%;height:clamp(230px,46vw,420px);object-fit:cover}
+.aerea{position:relative;line-height:0}
+.loc .aerea__mark{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);
+  width:min(44%,230px);height:auto;object-fit:contain;
+  filter:brightness(0) invert(1) drop-shadow(0 1px 10px rgba(14,20,26,.8)) drop-shadow(0 0 26px rgba(14,20,26,.55))}
 .addr{background:var(--sand-2);padding:clamp(18px,4vw,26px);display:grid;gap:9px;margin-top:14px}
 .addr p{font-size:.93rem;color:var(--ink-70)}
 
@@ -462,7 +466,10 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
       <div><dt>Posto de saúde</dt><dd>2,5 km</dd></div>
     </dl>
     <div>
-      <img src="/static/zaiden/aerea-mar.webp" alt="Vista aérea da orla do Balneário Perequê com o mar aberto">
+      <figure class="aerea">
+        <img src="/static/zaiden/aerea-zaiden.webp" alt="Vista aérea da orla do Balneário Perequê com a torre do Zaiden na primeira linha do mar">
+        <img class="aerea__mark" src="/static/zaiden/logo-zaiden.svg" alt="" aria-hidden="true">
+      </figure>
       <div class="addr">
         <p class="label">Endereço</p>
         <p>Av. Senador Atílio Fontana, esquina com a Rua Pedro Reig — Balneário Perequê, Porto Belo/SC.</p>
