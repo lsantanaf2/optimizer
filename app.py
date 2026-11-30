@@ -86,7 +86,7 @@ from modules.account_settings import (
 import atexit
 atexit.register(close_db)
 
-VERSION = "v2.70.2"
+VERSION = "v2.71.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -1902,6 +1902,18 @@ def ping_vps():
     except Exception:
         db = 'db:down'
     return f"🚀 BATEU NA VPS! O Docker novo está rodando o nosso código atualizado e a página subiu!! [{db}]", 200
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Proposta de LP — Zaiden Oásis Residence (Le Prime)
+# ─────────────────────────────────────────────────────────────────────────────
+# Página de apresentação para o cliente, servida estática a partir do template.
+# Não usa crm_forms nem grava lead: o formulário é só front-end. Fica fora do
+# /lp/<slug> de propósito, para não depender de linha no banco nem se misturar
+# com as LPs que capturam de verdade.
+@app.route('/preview/zaiden')
+def preview_zaiden():
+    return render_template('preview_zaiden.html')
+
 
 if __name__ == '__main__':
     print("Servidor rodando! Acesse http://localhost:5000 no seu navegador.")

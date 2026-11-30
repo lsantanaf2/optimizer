@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Zaiden Oásis Residence — Apartamentos frente mar em Porto Belo/SC</title>
+<meta name="description" content="Apartamentos frente mar de 133 a 160 m² no Balneário Perequê, Porto Belo/SC. Duas tipologias, 12 ambientes de lazer e plano direto com a construtora.">
+<style>*{box-sizing:border-box}body{margin:0}[hidden]{display:none!important}</style>
+<style>
+/* Layout: catálogo de empreendimento. Primeira tela = imagem cheia com nav fixa.
+   Seções curtas rotuladas em caixa alta, número como manchete, galeria filtrável.
+   Fundo areia claro. Nada de parágrafo longo. Mobile-first. */
+:root{
+  color-scheme: light;
+  --sand:#F3EFE8;        /* areia clara */
+  --sand-2:#E7E1D6;
+  --sand-3:#DCD4C6;
+  --ink:#221E1A;
+  --ink-70:rgba(34,30,26,.72);
+  --ink-45:rgba(34,30,26,.45);
+  --brand:#67534A;       /* marrom Le Prime — cor de texto do leprimee.com.br */
+  --brand-soft:#BAA9A2;  /* taupe que acompanha o marrom na marca */
+  --brand-deep:#4A3932;
+  --brand-grad:linear-gradient(135deg,#7E6557 0%,#6B564C 45%,#4F3E36 100%);
+  --brand-grad-hover:linear-gradient(135deg,#866C5E 0%,#725C50 45%,#57453C 100%);
+  --brand-grad-lite:linear-gradient(135deg,#D8CCC6 0%,#BAA9A2 55%,#A3908A 100%);
+  --line:rgba(34,30,26,.16);
+  --line-soft:rgba(34,30,26,.08);
+  --display:"Cormorant Garamond","Times New Roman",serif;
+  --sans:"Jost","Helvetica Neue",Arial,sans-serif;
+  --gut: max(20px, env(safe-area-inset-left, 0px));
+  --gutr: max(20px, env(safe-area-inset-right, 0px));
+  --navh: 58px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+figure,dl,dd,ul,blockquote{margin:0}
+body{background:var(--sand);color:var(--ink);font-family:var(--sans);font-weight:400;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+.wrap{padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
+h1,h2,h3{margin:0;line-height:1.05;text-wrap:balance}
+p{margin:0;line-height:1.65}
+
+/* rótulo de seção — curto, caixa alta */
+.label{font-size:.63rem;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:var(--brand)}
+.label--light{color:#D6C7BF}
+.hl{font-family:var(--display);font-weight:300;font-size:clamp(2rem,8.4vw,4rem);letter-spacing:-.015em}
+.hl em{font-style:italic;color:var(--brand)}
+
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:.6em;
+  background-color:var(--brand);background-image:var(--brand-grad);color:#fff;border:1px solid var(--brand-deep);
+  font-family:var(--sans);font-size:.68rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;
+  padding:1.1em 1.9em;border-radius:0;text-decoration:none;cursor:pointer;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
+  transition:background-image .25s,border-color .25s,box-shadow .25s,transform .25s}
+.btn::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 32%,rgba(255,255,255,.26) 50%,transparent 68%);
+  transform:translateX(-130%);animation:sheen-loop 10s linear infinite}
+/* o brilho fica estacionado fora do botao e so atravessa nos ultimos 0,75s do ciclo:
+   assim, ao tirar o mouse, o loop recomeca parado em vez de disparar outra passada. */
+@keyframes sheen-loop{0%,92.5%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+@keyframes sheen-sweep{0%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+.btn:hover{background-image:var(--brand-grad-hover);border-color:var(--brand);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 6px 18px rgba(46,35,30,.2);transform:translateY(-1px)}
+.btn:hover::after{animation:sheen-sweep .7s linear}
+.btn:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.nav .btn::after{animation-delay:3.3s}
+.form-sec .btn::after{animation-delay:1.8s}
+.dock .btn::after{animation-delay:2.6s}
+.btn--ghost{background-color:transparent;background-image:none;color:#fff;border-color:rgba(255,255,255,.6);box-shadow:none}
+.btn--ghost:hover{background-color:#fff;background-image:none;color:var(--ink);border-color:#fff;box-shadow:none}
+
+/* ---------- NAV FIXA ---------- */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--sand)}
+/* No mobile a barra comeca transparente sobre a foto, so com o ZAIDEN. Ao rolar,
+   ganha o bege, a borda e o botao. No desktop ela ja nasce solida (ver media query). */
+.nav{position:fixed;top:0;left:0;right:0;z-index:55;padding-top:env(safe-area-inset-top,0px);
+  background-color:transparent;border-bottom:1px solid transparent;
+  transition:background-color .32s ease,border-color .32s ease,backdrop-filter .32s ease}
+html.nav-solid .nav{background-color:rgba(243,239,232,.93);backdrop-filter:blur(14px);border-bottom-color:var(--line-soft)}
+.nav__in{display:flex;align-items:center;justify-content:space-between;gap:14px;height:var(--navh);
+  padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
+.nav__z{height:23px;width:auto;opacity:1;filter:brightness(0) invert(1);transition:height .32s ease,filter .32s ease,opacity .32s ease}
+html.nav-solid .nav__z{height:17px;opacity:.9;filter:none}
+.nav__links{display:none;gap:26px}
+.nav__links a{font-size:.64rem;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-70);text-decoration:none;transition:color .2s}
+.nav__links a:hover{color:var(--brand)}
+.nav .btn{padding:.78em 1.25em;font-size:.6rem;opacity:0;visibility:hidden;transform:translateY(-5px);
+  transition:opacity .28s ease,transform .28s ease,visibility .28s}
+html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
+
+/* ---------- HERO: imagem na primeira tela ---------- */
+.hero{position:relative;min-height:88svh;display:flex;align-items:flex-end;overflow:hidden;background:var(--sand-3)}
+.hero__pic,.hero__pic img{position:absolute;inset:0;width:100%;height:100%}
+.hero__pic img{object-fit:cover;object-position:50% 50%}
+/* topo limpo: o escurecimento so comeca na metade da imagem e termina suave.
+   O foco no canto inferior esquerdo e quem garante a leitura de logo, titulo e botoes. */
+.hero__veil{position:absolute;inset:0;background:
+  radial-gradient(95% 110% at 8% 95%,rgba(14,11,9,.70) 0%,rgba(14,11,9,.40) 38%,rgba(14,11,9,.10) 65%,rgba(14,11,9,0) 80%),
+  linear-gradient(to bottom,rgba(18,15,13,0) 0%,rgba(18,15,13,0) 48%,rgba(18,15,13,.34) 68%,rgba(18,15,13,.62) 86%,rgba(18,15,13,.78) 100%)}
+.hero__in{position:relative;width:100%;max-width:1320px;margin:0 auto;padding:0 var(--gutr) clamp(30px,6vw,58px) var(--gut);color:#fff}
+.hero__mark{display:none;height:clamp(26px,7vw,40px);width:auto;filter:brightness(0) invert(1);margin-bottom:clamp(16px,3.4vw,24px)}
+.hero__t span{display:block}
+.hero__t{display:inline-block;font-family:var(--sans);font-size:clamp(.8rem,3.3vw,.9rem);font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:#fff;text-shadow:0 1px 16px rgba(18,15,13,.75)}
+.hero__h{margin-top:12px;font-family:var(--display);font-weight:400;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
+.hero__scroll{display:none}
+
+/* ---------- FAIXA DE NÚMEROS ---------- */
+.nums{background:var(--sand-2);border-bottom:1px solid var(--line-soft)}
+.nums__in{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);border-left:1px solid var(--line-soft);border-right:1px solid var(--line-soft);max-width:1320px;margin:0 auto}
+.nums__in > div{background:var(--sand-2);padding:clamp(20px,4.2vw,30px) clamp(14px,3vw,22px);display:grid;gap:6px;align-content:start}
+.nums dt{font-size:.57rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
+.nums dd{font-family:var(--display);font-weight:300;font-size:clamp(1.3rem,5.4vw,2rem);line-height:1.1;font-variant-numeric:tabular-nums;text-wrap:balance}
+.nums dd small{display:block;font-family:var(--sans);font-size:.7rem;letter-spacing:.06em;color:var(--brand);margin-top:5px}
+
+/* ---------- SEÇÕES ---------- */
+.sec{padding-block:clamp(46px,9vw,88px)}
+.sec__head{display:grid;gap:13px;margin-bottom:clamp(22px,4.4vw,38px)}
+.say{font-size:clamp(.95rem,3.5vw,1.05rem);color:var(--ink-70);max-width:46ch}
+
+/* imagem sangrando */
+.bleed{position:relative}
+.bleed img{width:100%;height:clamp(300px,74svh,720px);object-fit:cover}
+.bleed__cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(80px,18vw,150px) var(--gutr) clamp(18px,3.4vw,32px) var(--gut);
+  background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
+.bleed__cap .label{color:#fff;font-size:.68rem;letter-spacing:.3em}
+.bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
+
+/* ---------- TIPOLOGIAS (abas) ---------- */
+.tabs{display:flex;gap:0;border:1px solid var(--line);width:100%;max-width:420px}
+.tab{flex:1;min-width:0;background:transparent;border:0;border-right:1px solid var(--line);cursor:pointer;
+  font-family:var(--sans);font-size:.64rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--ink-70);padding:1.05em .6em;transition:background .2s,color .2s}
+.tab:last-child{border-right:0}
+.tab[aria-selected="true"]{background-color:var(--brand);background-image:var(--brand-grad);color:#fff}
+.tab:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.panel{margin-top:clamp(20px,4vw,32px);display:grid;gap:clamp(20px,4vw,42px)}
+.panel__m{font-family:var(--display);font-weight:300;font-size:clamp(2.6rem,12vw,4.4rem);line-height:1;color:var(--brand);font-variant-numeric:tabular-nums}
+.panel h3{font-family:var(--sans);font-size:clamp(1rem,4vw,1.2rem);font-weight:500;letter-spacing:.02em;margin-top:6px}
+.panel ul{list-style:none;padding:0;display:grid;gap:0;margin-top:18px;border-top:1px solid var(--line)}
+.panel li{font-size:.9rem;color:var(--ink-70);padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.panel img{width:100%;height:clamp(230px,48vw,420px);object-fit:cover}
+
+/* ---------- GALERIA FILTRÁVEL ---------- */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{background:transparent;border:1px solid var(--line);cursor:pointer;
+  font-family:var(--sans);font-size:.6rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
+  color:var(--ink-70);padding:.75em 1.1em;transition:background .2s,color .2s,border-color .2s}
+.chip[aria-pressed="true"]{background-color:var(--brand);background-image:var(--brand-grad);color:#fff;border-color:var(--brand-deep)}
+.chip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.cell{position:relative;overflow:hidden;background:var(--sand-3);border:0;padding:0;cursor:zoom-in;display:block;width:100%}
+.cell img{width:100%;height:clamp(135px,36vw,230px);object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+.cell:hover img{transform:scale(1.05)}
+.cell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.cell .cap{display:block;position:absolute;left:0;right:0;bottom:0;padding:34px 11px 11px;text-align:left;
+  background:linear-gradient(to top,rgba(18,15,13,.92) 0%,rgba(18,15,13,.6) 52%,rgba(18,15,13,0) 100%);color:#fff;
+  font-size:.62rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
+.cell.big{grid-column:span 2}
+.cell.big img{height:clamp(210px,50vw,400px)}
+
+/* lightbox */
+.lb{position:fixed;inset:0;z-index:80;background:rgba(18,16,14,.94);display:grid;place-items:center;
+  padding:calc(16px + env(safe-area-inset-top,0px)) var(--gutr) calc(16px + env(safe-area-inset-bottom,0px)) var(--gut)}
+.lb img{max-width:100%;max-height:78svh;object-fit:contain;width:auto}
+.lb__cap{margin-top:14px;text-align:center;color:#fff;font-size:.62rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
+.lb__x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));
+  background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;cursor:pointer;
+  width:42px;height:42px;font-size:1.1rem;line-height:1;display:grid;place-items:center}
+.lb__x:hover{background:rgba(255,255,255,.14)}
+
+/* ---------- LOCALIZAÇÃO ---------- */
+/* player: capa local + botao. O YouTube so e carregado no clique. */
+.video-sec{background:var(--sand-2)}
+.player{position:relative;aspect-ratio:16/9;max-width:100%;background:var(--ink);overflow:hidden}
+.player__btn{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:none;cursor:pointer;display:block}
+.player__btn img{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.7,.2,1),filter .4s}
+.player__btn:hover img{transform:scale(1.03);filter:brightness(.86)}
+.player__btn:focus-visible{outline:2px solid var(--brand);outline-offset:3px}
+.player__play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:clamp(56px,13vw,84px);height:clamp(56px,13vw,84px);border-radius:50%;
+  background:rgba(243,239,232,.93);display:grid;place-items:center;
+  box-shadow:0 6px 26px rgba(18,15,13,.32);transition:background .3s,transform .3s}
+.player__play::after{content:"";border-left:clamp(15px,3.2vw,21px) solid var(--brand);
+  border-top:clamp(9px,2vw,13px) solid transparent;border-bottom:clamp(9px,2vw,13px) solid transparent;margin-left:5px}
+.player__btn:hover .player__play{background:#fff;transform:translate(-50%,-50%) scale(1.07)}
+.player__t{position:absolute;left:0;right:0;bottom:0;padding:44px 14px 13px;text-align:left;color:#fff;
+  background:linear-gradient(to top,rgba(18,15,13,.92) 0%,rgba(18,15,13,.55) 50%,rgba(18,15,13,0) 100%);
+  font-size:.62rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
+.player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.video-alt{margin-top:13px;font-size:.78rem;color:var(--ink-45)}
+.video-alt a{color:var(--brand)}
+.loc{display:grid;gap:clamp(22px,4vw,44px)}
+.loc dl{border-top:1px solid var(--ink)}
+.loc dl > div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--line-soft)}
+.loc dt{font-size:.93rem}
+.loc dd{font-family:var(--display);font-size:1.3rem;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
+.loc img{width:100%;height:clamp(230px,46vw,420px);object-fit:cover}
+.addr{background:var(--sand-2);padding:clamp(18px,4vw,26px);display:grid;gap:9px;margin-top:14px}
+.addr p{font-size:.93rem;color:var(--ink-70)}
+
+/* ---------- PAGAMENTO ---------- */
+.pay{border-top:1px solid var(--ink)}
+.pay__r{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line-soft)}
+.pay__k{grid-column:1/-1;font-size:.57rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
+.pay__v{font-family:var(--display);font-weight:300;font-size:clamp(1.5rem,6.4vw,2.2rem);font-variant-numeric:tabular-nums}
+.pay__n{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--brand);text-align:right;white-space:nowrap}
+.note{margin-top:16px;font-size:.73rem;line-height:1.75;color:var(--ink-45);max-width:62ch}
+
+/* ---------- FORM ---------- */
+.form-sec{color:var(--sand);position:relative;overflow:hidden;
+  background:
+    radial-gradient(120% 80% at 85% 0%, rgba(150,120,102,.40) 0%, rgba(150,120,102,0) 60%),
+    linear-gradient(160deg,#3A2C26 0%,#2C211C 48%,#241A16 100%)}
+.form-sec .hl{color:var(--sand)}
+.form-sec .hl em{color:var(--brand-soft)}
+.form-in{display:grid;gap:clamp(26px,5vw,56px);position:relative}
+.form-sec .say{color:rgba(243,239,232,.82)}
+form{display:grid;gap:16px}
+.field{display:grid;gap:7px}
+label{font-size:.6rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:rgba(243,239,232,.74)}
+input{font-family:var(--sans);font-size:1rem;font-weight:400;padding:.95em 1em;border:1px solid rgba(243,239,232,.34);
+  background:rgba(243,239,232,.06);color:var(--sand);border-radius:0;width:100%}
+input:focus{outline:none;border-color:var(--brand-soft);background:rgba(243,239,232,.12)}
+input::placeholder{color:rgba(243,239,232,.5)}
+.form-sec .btn{background-color:var(--brand-soft);background-image:var(--brand-grad-lite);border-color:#9B867F;color:var(--ink);margin-top:8px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+.form-sec .btn::after{background:linear-gradient(105deg,transparent 32%,rgba(255,255,255,.55) 50%,transparent 68%)}
+.form-sec .btn:hover{background-image:linear-gradient(135deg,#E6DCD7 0%,#CBBBB4 55%,#B09D97 100%);border-color:#B09D97;color:var(--ink);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px rgba(20,14,11,.3)}
+.consent{font-size:.74rem;line-height:1.65;color:rgba(243,239,232,.7)}
+.err{font-size:.72rem;color:#F2B79B;letter-spacing:.03em}
+.ok{border:1px solid rgba(243,239,232,.26);padding:clamp(24px,5vw,38px);display:grid;gap:12px;align-content:center;min-height:250px}
+.ok h3{font-family:var(--display);font-weight:300;font-size:2rem}
+.ok p{color:rgba(243,239,232,.82);font-size:.94rem}
+
+/* ---------- RODAPÉ ---------- */
+footer{background:var(--sand-2)}
+.foot{padding-block:32px 104px;display:grid;gap:20px}
+.foot__m{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.foot__m img{height:14px;opacity:.6}
+.foot__m img.z{height:18px}
+.foot small{font-size:.71rem;line-height:1.85;color:var(--ink-45)}
+
+/* ---------- CTA FIXA MOBILE ---------- */
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;gap:11px;align-items:center;
+  background:rgba(243,239,232,.95);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+  padding:10px var(--gutr) calc(10px + env(safe-area-inset-bottom,0px)) var(--gut)}
+.dock__t{flex:1;min-width:0;font-size:.62rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-70)}
+.dock .btn{padding:.85em 1.2em;font-size:.6rem}
+
+@media (min-width:880px){
+  /* a foto do desktop ja e noturna atras do texto: aqui o degrade pode ser bem leve
+     e terminar claro. No mobile a base iluminada da torre fica atras do texto e exige mais. */
+  .hero__veil{background:
+    radial-gradient(100% 115% at 8% 92%,rgba(14,11,9,.82) 0%,rgba(14,11,9,.58) 38%,rgba(14,11,9,.22) 65%,rgba(14,11,9,0) 85%),
+    linear-gradient(to bottom,rgba(18,15,13,0) 0%,rgba(18,15,13,0) 50%,rgba(18,15,13,.22) 70%,rgba(18,15,13,.48) 86%,rgba(18,15,13,.64) 100%)}
+  :root{--navh:70px}
+  .nav{position:sticky;top:env(safe-area-inset-top,0px);padding-top:0;
+    background-color:rgba(243,239,232,.93);backdrop-filter:blur(14px);border-bottom-color:var(--line-soft)}
+  .nav__z{height:17px;opacity:.9;filter:none}
+  .nav .btn{opacity:1;visibility:visible;transform:none}
+  .hero{min-height:calc(88svh - var(--navh))}
+  .hero__mark{display:block}
+  .hero__t span{display:inline}
+  .hero__t span + span::before{content:"·";margin:0 .55em}
+  .nav__links{display:flex}
+  .hero__h{font-size:clamp(2.4rem,3.6vw,3.4rem)}
+  .nums__in{grid-template-columns:repeat(4,1fr)}
+  .panel{grid-template-columns:.85fr 1.15fr;align-items:center}
+  .grid{grid-template-columns:repeat(4,1fr);gap:10px}
+  .cell.big{grid-column:span 2}
+  .loc{grid-template-columns:1fr 1.15fr;align-items:start}
+  .pay{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
+  .form-in{grid-template-columns:1fr 1fr}
+  .dock{display:none}
+  .foot{padding-block:40px 40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-inset-top,0px))}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Jost:wght@300;400;500&display=swap">
+</head>
+<body>
+<nav class="nav">
+  <div class="nav__in">
+    <img class="nav__z" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden Oásis Residence">
+    <div class="nav__links">
+      <a href="#empreendimento">Empreendimento</a>
+      <a href="#plantas">Plantas</a>
+      <a href="#galeria">Galeria</a>
+      <a href="#video">Vídeo</a>
+      <a href="#localizacao">Localização</a>
+      <a href="#condicoes">Condições</a>
+    </div>
+    <a class="btn" href="#contato">Fale com um especialista</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <picture class="hero__pic">
+    <source media="(min-width:880px)" srcset="/static/zaiden/hero-desktop.webp">
+    <img src="/static/zaiden/torre.webp" alt="Torre do Zaiden Oásis Residence, fachada branca em curvas iluminada ao entardecer">
+  </picture>
+  <div class="hero__veil"></div>
+  <div class="hero__in">
+    <img class="hero__mark" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden">
+    <p class="hero__t"><span>Frente mar</span><span>Porto Belo / Santa Catarina</span></p>
+    <h1 class="hero__h">Apartamentos de 133 a 160 m² com o Atlântico na frente.</h1>
+  </div>
+</header>
+
+<section class="nums">
+  <dl class="nums__in">
+    <div><dt>Privativos</dt><dd>133–160 m²<small>duas metragens</small></dd></div>
+    <div><dt>Lazer</dt><dd>12 ambientes<small>um andar inteiro</small></dd></div>
+    <div><dt>Posição</dt><dd>Frente mar<small>vista permanente</small></dd></div>
+    <div><dt>Plantas</dt><dd>2 suítes + 2 dorm.<small>ou 3 suítes</small></dd></div>
+  </dl>
+</section>
+
+<section class="sec wrap" id="empreendimento">
+  <div class="sec__head">
+    <p class="label">O empreendimento</p>
+    <h2 class="hl">Onde o mar deixa de ser paisagem<br>e vira <em>endereço.</em></h2>
+    <p class="say">Balneário Perequê, o endereço mais exclusivo de Porto Belo — no mesmo litoral de Balneário Camboriú, logo ao sul.</p>
+  </div>
+</section>
+
+<figure class="bleed">
+  <img src="/static/zaiden/living-02.webp" alt="Living integrado com cozinha, mesa de jantar e vista aberta para o mar">
+  <figcaption class="bleed__cap">
+    <p class="label">Living integrado</p>
+    <p>Vista frontal para o Atlântico em todas as unidades.</p>
+  </figcaption>
+</figure>
+
+<section class="sec wrap" id="plantas">
+  <div class="sec__head">
+    <p class="label">Plantas</p>
+    <h2 class="hl">Duas tipologias.</h2>
+  </div>
+
+  <div class="tabs" role="tablist" aria-label="Tipologias">
+    <button class="tab" id="tab-133" role="tab" aria-selected="true" aria-controls="p-133" type="button">133 m²</button>
+    <button class="tab" id="tab-160" role="tab" aria-selected="false" aria-controls="p-160" type="button">160 m²</button>
+  </div>
+
+  <div class="panel" id="p-133" role="tabpanel" aria-labelledby="tab-133">
+    <div>
+      <p class="panel__m">133 m²</p>
+      <h3>2 suítes + 2 dormitórios</h3>
+      <ul>
+        <li>Living e varanda voltados ao mar</li>
+        <li>Cozinha integrada ao estar</li>
+        <li>Suíte principal com closet</li>
+        <li>Quatro dormitórios ao todo</li>
+      </ul>
+    </div>
+    <img src="/static/zaiden/living-01.webp" alt="Estar com cozinha integrada, ilha curva e banquetas altas">
+  </div>
+
+  <div class="panel" id="p-160" role="tabpanel" aria-labelledby="tab-160" hidden>
+    <div>
+      <p class="panel__m">160 m²</p>
+      <h3>3 suítes</h3>
+      <ul>
+        <li>Três suítes completas</li>
+        <li>Living ampliado com varanda</li>
+        <li>Suíte máster com closet e vista</li>
+        <li>Metragem concentrada em privacidade</li>
+      </ul>
+    </div>
+    <img src="/static/zaiden/suite-02.webp" alt="Suíte máster com cama baixa, paredes curvas e luz natural">
+  </div>
+</section>
+
+<section class="sec wrap" id="galeria" style="padding-top:0">
+  <div class="sec__head">
+    <p class="label">Galeria</p>
+    <h2 class="hl">12 ambientes de lazer,<br>um <em>andar inteiro.</em></h2>
+  </div>
+
+  <div class="filters" role="group" aria-label="Filtrar galeria">
+    <button class="chip" type="button" data-f="todos" aria-pressed="true">Todos</button>
+    <button class="chip" type="button" data-f="lazer" aria-pressed="false">Áreas comuns</button>
+    <button class="chip" type="button" data-f="interiores" aria-pressed="false">Interiores</button>
+    <button class="chip" type="button" data-f="fachada" aria-pressed="false">Fachada</button>
+  </div>
+
+  <div class="grid" id="grid">
+    <button class="cell big" data-c="lazer" data-src="/static/zaiden/piscina-03.webp" data-cap="Piscina" type="button"><img src="/static/zaiden/piscina-03.webp" alt="Piscina na cobertura com espreguiçadeiras e guarda-sóis brancos"><span class="cap">Piscina</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/academia.webp" data-cap="Academia" type="button"><img src="/static/zaiden/academia.webp" alt="Academia equipada com esteiras e vista para a cidade"><span class="cap">Academia</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/ofuro.webp" data-cap="Ofurô" type="button"><img src="/static/zaiden/ofuro.webp" alt="Ofurô com chaises e vista para o verde"><span class="cap">Ofurô</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/sauna-seca.webp" data-cap="Sauna seca" type="button"><img src="/static/zaiden/sauna-seca.webp" alt="Sauna seca revestida em madeira clara"><span class="cap">Sauna seca</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/sauna-molhada.webp" data-cap="Sauna úmida" type="button"><img src="/static/zaiden/sauna-molhada.webp" alt="Sauna úmida em pedra clara"><span class="cap">Sauna úmida</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/massagem.webp" data-cap="Massagem" type="button"><img src="/static/zaiden/massagem.webp" alt="Sala de massagem com maca e luz suave"><span class="cap">Massagem</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/beauty.webp" data-cap="Beauty space" type="button"><img src="/static/zaiden/beauty.webp" alt="Beauty space com bancada curva e lavatório"><span class="cap">Beauty space</span></button>
+    <button class="cell big" data-c="lazer" data-src="/static/zaiden/fireplace.webp" data-cap="Fire place" type="button"><img src="/static/zaiden/fireplace.webp" alt="Fire place com lareira externa e sofás ao entardecer"><span class="cap">Fire place</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/minimarket.webp" data-cap="Mini market" type="button"><img src="/static/zaiden/minimarket.webp" alt="Mini market com geladeiras e mesa de apoio"><span class="cap">Mini market</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/kids.webp" data-cap="Espaço kids" type="button"><img src="/static/zaiden/kids.webp" alt="Brinquedoteca com piscina de bolinhas e toboágua"><span class="cap">Espaço kids</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/playground.webp" data-cap="Playground" type="button"><img src="/static/zaiden/playground.webp" alt="Playground descoberto com brinquedos claros"><span class="cap">Playground</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/pet.webp" data-cap="Espaço pet" type="button"><img src="/static/zaiden/pet.webp" alt="Espaço pet gramado com obstáculos"><span class="cap">Espaço pet</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/praca-05.webp" data-cap="Praça coberta" type="button"><img src="/static/zaiden/praca-05.webp" alt="Praça coberta com mesas e bancos sob cobertura orgânica"><span class="cap">Praça coberta</span></button>
+    <button class="cell" data-c="lazer" data-src="/static/zaiden/hall.webp" data-cap="Hall social" type="button"><img src="/static/zaiden/hall.webp" alt="Hall social com poltronas curvas e tapete claro"><span class="cap">Hall social</span></button>
+
+    <button class="cell big" data-c="interiores" data-src="/static/zaiden/suite-02.webp" data-cap="Suíte máster" type="button"><img src="/static/zaiden/suite-02.webp" alt="Suíte máster com cama baixa e paredes curvas"><span class="cap">Suíte máster</span></button>
+    <button class="cell" data-c="interiores" data-src="/static/zaiden/closet.webp" data-cap="Closet" type="button"><img src="/static/zaiden/closet.webp" alt="Closet com araras abertas e iluminação embutida"><span class="cap">Closet</span></button>
+    <button class="cell" data-c="interiores" data-src="/static/zaiden/living-01.webp" data-cap="Estar e ilha" type="button"><img src="/static/zaiden/living-01.webp" alt="Estar com ilha curva e banquetas"><span class="cap">Estar e ilha</span></button>
+    <button class="cell" data-c="interiores" data-src="/static/zaiden/living-03.webp" data-cap="Living ampliado" type="button"><img src="/static/zaiden/living-03.webp" alt="Living ampliado com bancada e banquetas altas"><span class="cap">Living ampliado</span></button>
+    <button class="cell" data-c="interiores" data-src="/static/zaiden/suite-01.webp" data-cap="Suíte" type="button"><img src="/static/zaiden/suite-01.webp" alt="Suíte com vista e mobiliário claro"><span class="cap">Suíte</span></button>
+
+    <button class="cell big" data-c="fachada" data-src="/static/zaiden/fachada.webp" data-cap="Embasamento" type="button"><img src="/static/zaiden/fachada.webp" alt="Base da torre com fachada branca em curvas e paisagismo"><span class="cap">Embasamento</span></button>
+    <button class="cell" data-c="fachada" data-src="/static/zaiden/geral.webp" data-cap="Volumetria" type="button"><img src="/static/zaiden/geral.webp" alt="Torre inteira vista de baixo contra o céu"><span class="cap">Volumetria</span></button>
+    <button class="cell" data-c="fachada" data-src="/static/zaiden/praca-01.webp" data-cap="Térreo" type="button"><img src="/static/zaiden/praca-01.webp" alt="Praça coberta sob o embasamento com pilares brancos"><span class="cap">Térreo</span></button>
+    <button class="cell" data-c="fachada" data-src="/static/zaiden/praca-dusk.webp" data-cap="Praça ao entardecer" type="button"><img src="/static/zaiden/praca-dusk.webp" alt="Praça ao entardecer com escultura iluminada"><span class="cap">Praça ao entardecer</span></button>
+    <button class="cell" data-c="fachada" data-src="/static/zaiden/masterplan.webp" data-cap="Implantação do lazer" type="button"><img src="/static/zaiden/masterplan.webp" alt="Implantação do pavimento de lazer vista de cima"><span class="cap">Implantação do lazer</span></button>
+  </div>
+</section>
+
+<figure class="bleed">
+  <img src="/static/zaiden/piscina-01.webp" alt="Piscina com borda voltada para a baía de Porto Belo ao entardecer">
+  <figcaption class="bleed__cap">
+    <p class="label">Piscina</p>
+    <p>A baía de Porto Belo inteira, da borda da piscina.</p>
+  </figcaption>
+</figure>
+
+<section class="sec video-sec" id="video">
+  <div class="wrap">
+    <div class="sec__head">
+      <p class="label">O filme</p>
+      <h2 class="hl">Reencontro com <em>o presente.</em></h2>
+    </div>
+    <div class="player" id="player">
+      <button class="player__btn" type="button" aria-label="Reproduzir o filme de lançamento do Zaiden Oásis Residence">
+        <img src="/static/zaiden/video-capa.webp" alt="Cena do filme de lançamento do Zaiden Oásis Residence">
+        <span class="player__play" aria-hidden="true"></span>
+        <span class="player__t">Zaiden Oásis Residence — filme de lançamento</span>
+      </button>
+    </div>
+    <p class="video-alt">Prefere assistir fora daqui? <a href="https://www.youtube.com/watch?v=HjbdPzpY_EU" target="_blank" rel="noopener">Abrir no YouTube</a>.</p>
+  </div>
+</section>
+
+<section class="sec wrap" id="localizacao">
+  <div class="sec__head">
+    <p class="label">Localização</p>
+    <h2 class="hl">Tudo a pé.<br>O mar, <em>à frente.</em></h2>
+  </div>
+  <div class="loc">
+    <dl>
+      <div><dt>Restaurante</dt><dd>80 m</dd></div>
+      <div><dt>Farmácia</dt><dd>300 m</dd></div>
+      <div><dt>Banco</dt><dd>300 m</dd></div>
+      <div><dt>Supermercado</dt><dd>350 m</dd></div>
+      <div><dt>Loja de departamento</dt><dd>1 km</dd></div>
+      <div><dt>Escola</dt><dd>2,4 km</dd></div>
+      <div><dt>Posto de saúde</dt><dd>2,5 km</dd></div>
+    </dl>
+    <div>
+      <img src="/static/zaiden/aerea-mar.webp" alt="Vista aérea da orla do Balneário Perequê com o mar aberto">
+      <div class="addr">
+        <p class="label">Endereço</p>
+        <p>Av. Senador Atílio Fontana, esquina com a Rua Pedro Reig — Balneário Perequê, Porto Belo/SC.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec wrap" id="condicoes" style="padding-top:0">
+  <div class="sec__head">
+    <p class="label">Condições</p>
+    <h2 class="hl">Direto com a construtora.</h2>
+  </div>
+  <div class="pay">
+    <div class="pay__r"><span class="pay__k">Entrada — 10%</span><span class="pay__v">R$ 345.000</span><span class="pay__n">no ato</span></div>
+    <div class="pay__r"><span class="pay__k">Mensais — 42,1%</span><span class="pay__v">R$ 12.600</span><span class="pay__n">110×</span></div>
+    <div class="pay__r"><span class="pay__k">Reforços — 42,1%</span><span class="pay__v">R$ 198.000</span><span class="pay__n">7×</span></div>
+    <div class="pay__r"><span class="pay__k">Chaves — 5%</span><span class="pay__v">R$ 173.000</span><span class="pay__n">na entrega</span></div>
+  </div>
+  <p class="note">Valores de referência sujeitos a alteração e confirmação em tabela vigente. Condições válidas para as unidades disponíveis no momento da consulta.</p>
+</section>
+
+<section class="sec form-sec" id="contato">
+  <div class="wrap">
+    <div class="form-in">
+      <div>
+        <div class="sec__head">
+          <p class="label label--light">Fale com um especialista</p>
+          <h2 class="hl">Tabela, plantas e <em>disponibilidade.</em></h2>
+        </div>
+        <p class="say">Preencha seus dados e um especialista da Le Prime entra em contato com as unidades frente mar ainda disponíveis.</p>
+      </div>
+      <div>
+        <form id="lead" novalidate>
+          <div class="field">
+            <label for="d-nome">Nome completo</label>
+            <input id="d-nome" name="nome" type="text" autocomplete="name" placeholder="Nome e sobrenome" required>
+          </div>
+          <div class="field">
+            <label for="d-email">E-mail</label>
+            <input id="d-email" name="e-mail" type="email" autocomplete="email" placeholder="seunome@email.com" required>
+          </div>
+          <div class="field">
+            <label for="d-zap">WhatsApp (com DDD)</label>
+            <input id="d-zap" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(47) 90000-0000" required>
+          </div>
+          <input type="hidden" name="campanha" id="d-utm-campanha">
+          <input type="hidden" name="conjunto-publico" id="d-utm-medium">
+          <input type="hidden" name="anuncio" id="d-utm-content">
+          <p class="err" id="d-err" hidden></p>
+          <button class="btn" type="submit">Receber informações</button>
+          <p class="consent">Ao enviar, você autoriza o contato da Le Prime Empreendimentos sobre o Zaiden Oásis Residence.</p>
+        </form>
+        <div class="ok" id="d-ok" hidden>
+          <p class="label label--light">Recebido</p>
+          <h3>Obrigado.</h3>
+          <p>Um especialista da Le Prime entra em contato pelo WhatsApp informado com a tabela completa e a disponibilidade das unidades.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="foot wrap">
+    <div class="foot__m">
+      <img src="/static/zaiden/logo-leprime.svg" alt="Le Prime Empreendimentos">
+      <img class="z" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden Oásis Residence">
+    </div>
+    <small>
+      Zaiden Oásis Residence — Av. Senador Atílio Fontana, esq. Rua Pedro Reig, Balneário Perequê, Porto Belo/SC.<br>
+      Imagens meramente ilustrativas. Projeto e condições sujeitos a alteração sem aviso prévio.<br>
+      © Le Prime Empreendimentos — todos os direitos reservados.
+    </small>
+  </div>
+</footer>
+
+<div class="dock">
+  <span class="dock__t">133–160 m² · frente mar</span>
+  <a class="btn" href="#contato">Quero conhecer</a>
+</div>
+
+<script>
+(function () {
+  /* ---- barra do topo: transparente na primeira tela, solida ao rolar ---- */
+  var root = document.documentElement;
+  function navState() { root.classList.toggle('nav-solid', window.scrollY > 24); }
+  navState();
+  window.addEventListener('scroll', navState, { passive: true });
+
+  /* ---- UTMs ---- */
+  var q = new URLSearchParams(location.search);
+  [['d-utm-campanha', 'utm_campaign'], ['d-utm-medium', 'utm_medium'], ['d-utm-content', 'utm_content']]
+    .forEach(function (pair) {
+      var el = document.getElementById(pair[0]);
+      if (el) el.value = q.get(pair[1]) || '';
+    });
+
+  /* ---- abas de tipologia ---- */
+  var tabs = [document.getElementById('tab-133'), document.getElementById('tab-160')];
+  var panels = [document.getElementById('p-133'), document.getElementById('p-160')];
+  function pick(i) {
+    tabs.forEach(function (t, j) { t.setAttribute('aria-selected', String(j === i)); });
+    panels.forEach(function (p, j) { p.hidden = j !== i; });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { pick(i); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        var n = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+        pick(n); tabs[n].focus();
+      }
+    });
+  });
+
+  /* ---- filtros da galeria ---- */
+  var chips = [].slice.call(document.querySelectorAll('.chip'));
+  var cells = [].slice.call(document.querySelectorAll('.cell'));
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      var f = c.dataset.f;
+      chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); });
+      cells.forEach(function (cell) { cell.hidden = !(f === 'todos' || cell.dataset.c === f); });
+    });
+  });
+
+  /* ---- lightbox ---- */
+  var lb = null, lastFocus = null;
+  function close() {
+    if (!lb) return;
+    lb.remove(); lb = null;
+    document.body.style.overflow = '';
+    if (lastFocus) lastFocus.focus();
+  }
+  function open(src, cap, trigger) {
+    close();
+    lastFocus = trigger;
+    lb = document.createElement('div');
+    lb.className = 'lb';
+    lb.setAttribute('role', 'dialog');
+    lb.setAttribute('aria-modal', 'true');
+    lb.setAttribute('aria-label', cap);
+    var x = document.createElement('button');
+    x.className = 'lb__x'; x.type = 'button'; x.textContent = '✕';
+    x.setAttribute('aria-label', 'Fechar');
+    var box = document.createElement('div');
+    var im = document.createElement('img');
+    im.src = src; im.alt = cap;
+    var p = document.createElement('p');
+    p.className = 'lb__cap'; p.textContent = cap;
+    box.appendChild(im); box.appendChild(p);
+    lb.appendChild(x); lb.appendChild(box);
+    lb.addEventListener('click', function (e) { if (e.target === lb || e.target === x) close(); });
+    document.body.appendChild(lb);
+    document.body.style.overflow = 'hidden';
+    x.focus();
+  }
+  cells.forEach(function (cell) {
+    cell.addEventListener('click', function () { open(cell.dataset.src, cell.dataset.cap, cell); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+
+  /* ---- player: so carrega o YouTube depois do clique ---- */
+  var player = document.getElementById('player');
+  if (player) {
+    player.querySelector('.player__btn').addEventListener('click', function () {
+      var f = document.createElement('iframe');
+      f.src = 'https://www.youtube-nocookie.com/embed/HjbdPzpY_EU?autoplay=1&rel=0&modestbranding=1';
+      f.title = 'Zaiden Oásis Residence — filme de lançamento';
+      f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+      f.allowFullscreen = true;
+      player.replaceChildren(f);
+    });
+  }
+
+  /* ---- formulário (front-end apenas) ---- */
+  var form = document.getElementById('lead');
+  var err = document.getElementById('d-err');
+  var ok = document.getElementById('d-ok');
+  function digits(v) { return (v || '').replace(/\D/g, ''); }
+
+  document.getElementById('d-zap').addEventListener('input', function (e) {
+    var d = digits(e.target.value).slice(0, 11), out = d;
+    if (d.length > 2) out = '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    if (d.length > 7) out = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length > 10 ? 7 : 6) + '-' + d.slice(d.length > 10 ? 7 : 6);
+    e.target.value = out;
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nome = form.nome.value.trim();
+    var mail = form['e-mail'].value.trim();
+    var zap = digits(form.whatsapp.value);
+    var problem = '';
+    if (nome.length < 3) problem = 'Informe seu nome completo.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) problem = 'Informe um e-mail válido.';
+    else if (zap.length < 10) problem = 'Informe o WhatsApp com DDD.';
+    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    err.hidden = true;
+    form.hidden = true;
+    ok.hidden = false;
+    ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+})();
+</script>
+</body>
+</html>
