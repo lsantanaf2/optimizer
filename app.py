@@ -93,7 +93,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.71.2"
+VERSION = "v2.71.3"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -227,6 +227,16 @@ def add_no_cache_headers(response):
     """
     path = request.path or ''
     ctype = (response.headers.get('Content-Type') or '').lower()
+
+    # Exceção: /static/zaiden/ é a proposta de LP servida para fora, com ~4,7 MB
+    # de render. O 'no-store' global proíbe guardar o arquivo, então nem o 304
+    # acontece e o visitante rebaixa tudo a cada visita. Uma hora de cache com
+    # revalidação resolve sem risco de versão velha: passada a hora o browser
+    # revalida pelo ETag e leva 304 se nada mudou. Não vale o ?v=VERSION aqui,
+    # porque os nomes dos arquivos não mudam a cada release.
+    if path.startswith('/static/zaiden/'):
+        response.headers['Cache-Control'] = 'public, max-age=3600, must-revalidate'
+        return response
 
     is_static = path.startswith('/static/')
     is_html = 'text/html' in ctype
