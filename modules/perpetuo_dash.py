@@ -47,6 +47,11 @@ PERPETUOS = {
         'campaign_patterns': ['PROTEICO'],
         # Evento confirmado nas campanhas em 02/12/2026 via Ads MCP.
         'conversion_event': 'offsite_conversion.fb_pixel_purchase',
+        # Comissão final da Hotmart por venda (informado pelo cliente em
+        # 02/12/2026). É o que entra de verdade, depois da taxa da plataforma —
+        # diferente do valor do Pixel, que é o preço cheio pago pelo comprador.
+        # ROAS e lucro saem daqui, não do action_value.
+        'ticket_comissao': 1543.48,
     },
 }
 
@@ -174,15 +179,24 @@ def _funil_com_custo(rows, cfg, alcance=None):
     return base
 
 
-def _totais(rows, diario):
-    """Totais do período, com as taxas e custos que a tela mostra no topo."""
+def _totais(rows, diario, cfg):
+    """Totais do período, com as taxas e custos que a tela mostra no topo.
+
+    A receita que manda é `compras × ticket_comissao` — a comissão final da
+    Hotmart, que é o dinheiro que de fato entra. O valor do Pixel fica à parte
+    (`receita_pixel`), como conferência: ele traz o preço cheio pago pelo
+    comprador, e quando a página não envia valor no evento vem zerado.
+    """
     custo = sum(r['spend'] for r in rows)
     imp = sum(r['impressions'] for r in rows)
     cliques = sum(r['clicks'] for r in rows)
     lpv = sum(r['funil']['lpv'] for r in rows)
     checkout = sum(r['funil']['checkout'] for r in rows)
     compras = sum(r['conversions'] for r in rows)
-    receita = sum(r['revenue_real'] for r in rows)
+    receita_pixel = sum(r['revenue_real'] for r in rows)
+
+    ticket = cfg.get('ticket_comissao')
+    receita = round(compras * ticket, 2) if ticket else round(receita_pixel, 2)
     return {
         'custo': round(custo, 2),
         'impressoes': imp,
@@ -190,7 +204,10 @@ def _totais(rows, diario):
         'lpv': lpv,
         'checkout': checkout,
         'compras': compras,
-        'receita': round(receita, 2),
+        'receita': receita,
+        'receita_pixel': round(receita_pixel, 2),
+        'ticket': ticket,
+        'ticket_pixel': round(receita_pixel / compras, 2) if compras and receita_pixel else None,
         'ads': len(rows),
         'dias': len(diario),
         'cpm': round(custo / imp * 1000, 2) if imp else None,
@@ -199,8 +216,10 @@ def _totais(rows, diario):
         'connect_rate': round(lpv / cliques * 100, 2) if cliques else None,
         'cpa': round(custo / compras, 2) if compras else None,
         'roas': round(receita / custo, 2) if custo and receita else None,
-        'ticket': round(receita / compras, 2) if compras else None,
-        'lucro': round(receita - custo, 2) if receita else None,
+        'lucro': round(receita - custo, 2),
+        # Teto de CPA para o produto se pagar: acima disso cada venda dá
+        # prejuízo, porque a comissão não cobre o anúncio.
+        'cpa_teto': ticket,
     }
 
 
@@ -301,7 +320,14 @@ def perpetuo_data(slug):
 
     from modules.dash import campanhas_de
 
-    totais = _totais(rows, diario)
+    campanhas = campanhas_de(rows)
+    for c in campanhas:
+        if cfg.get('ticket_comissao'):
+            c['comissao'] = round(c['conversions'] * cfg['ticket_comissao'], 2)
+            c['roas'] = (round(c['comissao'] / c['spend'], 2)
+                         if c['spend'] else None)
+
+    totais = _totais(rows, diario, cfg)
     funil = _funil_com_custo(rows, cfg, alcance.get('alcance'))
 
     if alcance and not alcance.get('exato'):
@@ -309,12 +335,15 @@ def perpetuo_data(slug):
             f'O alcance soma {alcance.get("campanhas")} campanhas — quem foi '
             'atingido por mais de uma conta duas vezes, então o número é um '
             'teto e a frequência, um piso.')
-    if totais['compras'] and not totais['receita']:
-        avisos.append('O Pixel registrou compra sem valor: a página não está '
-                      'enviando o valor no evento, então receita e ROAS ficam zerados.')
+    if totais['compras'] and not totais['receita_pixel']:
+        avisos.append('O Pixel registrou compra sem valor no evento. Não afeta '
+                      'a receita desta tela, que vem da comissão por venda, mas '
+                      'impede a conferência contra o que o comprador pagou.')
     if not rows:
         avisos.append('Nenhuma campanha com <b>PROTEICO</b> no nome entregou '
                       'no período.')
+
+    ticket = cfg.get('ticket_comissao')
 
     # Uma linha por CRIATIVO, não por veiculação: o mesmo anúncio roda em
     # vários conjuntos e os insights vêm por ad_id, o que partia o gasto dele.
@@ -339,7 +368,11 @@ def perpetuo_data(slug):
         c['cpm'] = round(c['custo'] / c['impressoes'] * 1000, 2) if c['impressoes'] else None
         c['ctr'] = round(c['cliques'] / c['impressoes'] * 100, 2) if c['impressoes'] else None
         c['cpa'] = round(c['custo'] / c['compras'], 2) if c['compras'] else None
-        c['roas'] = round(c['receita'] / c['custo'], 2) if c['custo'] and c['receita'] else None
+        # Receita do criativo pela comissão, igual ao topo da tela. Usar o
+        # action_value aqui faria o ROAS do criativo não bater com o geral.
+        c['comissao'] = round(c['compras'] * ticket, 2) if ticket else c['receita']
+        c['roas'] = (round(c['comissao'] / c['custo'], 2)
+                     if c['custo'] and c['comissao'] else None)
         criativos.append(c)
     criativos.sort(key=lambda x: x['custo'], reverse=True)
 
@@ -347,13 +380,14 @@ def perpetuo_data(slug):
         'success': True,
         'config': {'nome': cfg['nome'], 'expert': cfg['expert'],
                    'imposto': META_TAX_RATE,
-                   'evento': cfg['conversion_event']},
+                   'evento': cfg['conversion_event'],
+                   'ticket_comissao': cfg.get('ticket_comissao')},
         'periodo': {'since': since, 'until': until},
         'totais': totais,
         'funil': funil,
         'alcance': alcance,
         'diario': diario,
-        'campanhas': campanhas_de(rows),
+        'campanhas': campanhas,
         'criativos': criativos,
         'avisos': avisos,
         'gerado_em': datetime.now().isoformat(),

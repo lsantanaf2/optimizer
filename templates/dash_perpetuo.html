@@ -402,10 +402,12 @@
             <span class="dica" data-dica="Gasto do Gerenciador já com os 12,15% de imposto que a Meta cobra sobre a veiculação.">?</span></th>
           <th>Impressões</th><th>CPM</th><th>Cliques</th><th>CTR</th>
           <th>Visitas</th><th>Checkouts</th><th>Compras</th>
+          <th>Comissão
+            <span class="dica" data-dica="Compras × comissão final da Hotmart por venda.">?</span></th>
           <th>CPA
-            <span class="dica" data-dica="Investido ÷ compras atribuídas pelo Pixel.">?</span></th>
+            <span class="dica" data-dica="Investido ÷ compras atribuídas pelo Pixel. Em vermelho quando passa da comissão por venda.">?</span></th>
           <th>ROAS
-            <span class="dica fim" data-dica="Receita do Pixel ÷ investido. Depende do valor que a página envia no evento.">?</span></th>
+            <span class="dica fim" data-dica="Comissão ÷ investido. Abaixo de 1x o criativo não se paga.">?</span></th>
         </tr></thead><tbody id="criativos"></tbody></table>
       </div>
       <div class="vazio-fase" id="criativos-vazio" style="display:none"></div>
@@ -491,12 +493,13 @@ function render() {
          'Gasto do Gerenciador já com os 12,15% de imposto da Meta. Por isso não bate com o número do Gerenciador.'),
     card('🧾 Compras', num(t.compras), t.cpa != null ? `CPA ${brl(t.cpa)}` : 'nenhuma no período',
          'Compras registradas pelo Pixel e atribuídas a estas campanhas pela Meta.'),
-    card('💰 Receita', brl(t.receita), t.ticket != null ? `ticket ${brl(t.ticket)}` : '',
-         'Valor das compras informado pelo Pixel. Depende do valor que a página envia no evento.'),
+    card('💰 Comissão', brl(t.receita),
+         t.ticket ? `${num(t.compras)} × ${brl(t.ticket)}` : 'valor do Pixel',
+         'Comissão final da Hotmart por venda, multiplicada pelas compras do período. É o que entra de verdade, depois da taxa da plataforma.'),
     card('📈 ROAS', t.roas != null ? t.roas.toLocaleString('pt-BR',
            {minimumFractionDigits: 2, maximumFractionDigits: 2}) + 'x' : '—',
-         t.lucro != null ? `lucro ${brl(t.lucro)}` : 'receita ÷ investido',
-         'Receita do Pixel ÷ investido com imposto. Abaixo de 1x o anúncio não se paga.'),
+         `lucro ${brl(t.lucro)}`,
+         'Comissão ÷ investido com imposto. Abaixo de 1x cada venda sai no prejuízo.'),
     card('👁️ Alcance', num(al.alcance),
          `${num(t.impressoes)} impressões` + (al.exato === false ? ' · soma de campanhas' : ''),
          'Pessoas diferentes atingidas. Vem do nível da campanha, onde a Meta não conta a mesma pessoa duas vezes.'),
@@ -517,7 +520,14 @@ function render() {
     `Investimento com os ${pct(DADOS.config.imposto * 100)} de imposto da Meta. ` +
     `Compras pelo evento <b>${esc(DADOS.config.evento)}</b> do Pixel, na janela de ` +
     'atribuição da conta (1 dia de visualização, 7 de clique). ' +
-    'Venda que acontece fora dessa janela não entra aqui.';
+    'Venda que acontece fora dessa janela não entra aqui. ' +
+    (DADOS.config.ticket_comissao
+      ? `Comissão e ROAS usam <b>${brl(DADOS.config.ticket_comissao)}</b> por venda, ` +
+        'a comissão final da Hotmart' +
+        (DADOS.totais.ticket_pixel
+          ? ` (o Pixel registrou ${brl(DADOS.totais.ticket_pixel)} de ticket médio, que é o preço cheio pago pelo comprador).`
+          : '.')
+      : '');
 }
 
 function renderFunil(etapas) {
@@ -575,7 +585,11 @@ function renderCustos(t, f) {
     {label: 'Custo por clique', valor: brl(t.cpc), contexto: 'cliques no link'},
     {label: 'Custo por visita', valor: brl(porEtapa.lpv), contexto: 'visualização da página'},
     {label: 'Custo por checkout', valor: brl(porEtapa.checkout), contexto: 'checkout iniciado'},
-    {label: 'Custo por compra', valor: brl(porEtapa.compra), contexto: 'CPA', destaque: true},
+    {label: 'Custo por compra', valor: brl(porEtapa.compra),
+     contexto: t.cpa_teto ? `teto ${brl(t.cpa_teto)}` : 'CPA', destaque: true,
+     explica: t.cpa_teto
+       ? `Acima de ${brl(t.cpa_teto)} — a comissão por venda — cada compra sai no prejuízo.`
+       : 'Investido ÷ compras.'},
   ]);
 }
 
@@ -594,7 +608,9 @@ function renderCriativos(ads) {
     <td>${brl(a.custo)}</td><td>${num(a.impressoes)}</td><td>${brl(a.cpm)}</td>
     <td>${num(a.cliques)}</td><td>${pct(a.ctr)}</td>
     <td>${num(a.lpv)}</td><td>${num(a.checkout)}</td><td>${num(a.compras)}</td>
-    <td>${brl(a.cpa)}</td>
+    <td>${brl(a.comissao)}</td>
+    <td${a.cpa != null && DADOS.totais.cpa_teto && a.cpa > DADOS.totais.cpa_teto
+      ? ' style="color:var(--negative)"' : ''}>${brl(a.cpa)}</td>
     <td>${a.roas != null ? a.roas.toFixed(2) + 'x' : '—'}</td></tr>`).join('');
 }
 
