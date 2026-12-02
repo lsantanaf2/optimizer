@@ -693,13 +693,22 @@ def dash_list():
          'url': url_com_token(f'/dash/lancamento/{slug}', f'lancamento:{slug}')}
         for slug, cfg in LANCAMENTOS.items()
     ]
+    from modules.perpetuo_dash import PERPETUOS
+    perpetuos = [
+        {'slug': slug,
+         'nome': cfg.get('nome', slug),
+         'expert': cfg.get('expert', ''),
+         'url': url_com_token(f'/dash/perpetuo/{slug}', f'perpetuo:{slug}')}
+        for slug, cfg in PERPETUOS.items()
+    ]
     fixas = [
         {'nome': 'Faturamento (Hotmart)',
          'desc': 'Funis de EMA, SSM, SFD e renovações — Iuri Castro',
          'url': url_com_token('/dash/faturamento', 'faturamento')},
     ]
     return render_template('dash_list.html', clients=list_clients(),
-                           lancamentos=lancamentos, fixas=fixas)
+                           lancamentos=lancamentos, perpetuos=perpetuos,
+                           fixas=fixas)
 
 
 @dash_bp.route('/dash/<slug>')

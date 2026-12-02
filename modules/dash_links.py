@@ -4,6 +4,7 @@ Links públicos com token para dashboards fora de dashboard_clients.
 Tabela dash_links_publicos (nome PK, token). Nomes em uso:
   'faturamento'            → /dash/faturamento
   'lancamento:<slug>'      → /dash/lancamento/<slug>
+  'perpetuo:<slug>'        → /dash/perpetuo/<slug>
 
 Acesso = logado no sistema OU ?t= igual ao token do nome. Revogar um link é
 um UPDATE do token. Os tokens nunca vão para o repositório (que é público).

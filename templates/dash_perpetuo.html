@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ nome }} — perpétuo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg-deep:#070718; --bg-glow:#1E1450; --surface:#12123A; --surface-alt:#1A1A4A;
+    --stroke:#2A2A5E; --accent:#3D4FF5; --accent-soft:#8B93F8;
+    --text:#FFFFFF; --text-muted:#9AA0C7; --positive:#3DD68C; --negative:#F55E7A;
+    --r-card:12px; --r-badge:10px;
+  }
+  body{
+    background:var(--bg-deep); color:var(--text);
+    font-family:'Inter Tight',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    font-size:14px; min-height:100vh; -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(60rem 40rem at 0% -10%, rgba(30,20,80,.55), transparent 60%),
+      radial-gradient(55rem 38rem at 100% -5%, rgba(61,79,245,.18), transparent 60%);
+    background-attachment:fixed;
+  }
+  .num{font-family:'Space Grotesk',sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.01em}
+  .mono{font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums}
+  .wrap{max-width:1320px;margin:0 auto;padding:20px 18px 70px}
+
+  /* A — Header */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;
+    flex-wrap:wrap;padding:14px 18px;background:rgba(18,18,58,.85);
+    backdrop-filter:blur(10px);border:1px solid var(--stroke);border-radius:var(--r-card);
+    position:sticky;top:12px;z-index:60;margin-bottom:16px}
+  .brand{display:flex;flex-direction:column;gap:2px}
+  .brand b{font-size:1.05rem;font-weight:600}
+  .brand span{font-size:.72rem;color:var(--text-muted);letter-spacing:.04em}
+  .ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .seg{display:flex;background:var(--bg-deep);border:1px solid var(--stroke);border-radius:var(--r-badge);overflow:hidden}
+  .seg button{padding:6px 14px;background:none;border:0;color:var(--text-muted);
+    font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+  .seg button.on{background:var(--accent);color:#fff}
+  .btn{padding:6px 12px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text-muted);font:inherit;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent-soft);color:var(--text)}
+  input[type=date]{padding:5px 8px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text);font:inherit;font-size:12px;color-scheme:dark}
+
+  .card{background:rgba(18,18,58,.85);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:20px;backdrop-filter:blur(6px)}
+  .card-t{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;
+    color:var(--text-muted);font-weight:600;margin-bottom:14px;display:flex;
+    align-items:center;gap:7px;justify-content:space-between}
+
+  /* B — Timeline de fase */
+  .phase{margin-bottom:16px}
+  .phase-track{display:flex;align-items:center;margin:6px 0 10px}
+  .dot{width:11px;height:11px;border-radius:50%;background:var(--stroke);flex:none;
+    border:2px solid var(--bg-deep);box-shadow:0 0 0 1px var(--stroke)}
+  .dot.done{background:var(--accent-soft);box-shadow:0 0 0 1px var(--accent-soft)}
+  .dot.now{background:var(--accent);box-shadow:0 0 0 4px rgba(61,79,245,.25);width:15px;height:15px}
+  .bar{height:2px;flex:1;background:var(--stroke)}
+  .bar.done{background:var(--accent-soft)}
+  .phase-labels{display:flex;justify-content:space-between;font-size:.66rem;color:var(--text-muted)}
+  .phase-labels span.now{color:var(--accent-soft);font-weight:600}
+
+  /* C — KPIs */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+  .kpi-l{font-size:.66rem;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);font-weight:600}
+  .kpi-v{font-size:2.1rem;font-weight:700;margin-top:7px;line-height:1.05}
+  .kpi-c{font-size:.72rem;color:var(--text-muted);margin-top:6px;display:flex;align-items:center;gap:5px}
+  .up{color:var(--positive)} .down{color:var(--negative)}
+
+  /* D — Meta */
+  .goal-bar{height:11px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:99px;overflow:hidden;margin:10px 0 8px}
+  .goal-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-soft));
+    border-radius:99px;transition:width .6s ease-out}
+  .goal-meta{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
+    font-size:.76rem;color:var(--text-muted)}
+
+  /* Grid principal */
+  .grid3{display:grid;grid-template-columns:minmax(280px,1.05fr) minmax(340px,1.6fr);
+    gap:16px;margin-bottom:16px;align-items:start}
+  @media(max-width:1100px){.grid3{grid-template-columns:1fr}}
+
+  /* F — Funil vertical */
+  .funnel{display:flex;flex-direction:column;gap:0}
+  .step{position:relative;background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:14px 16px;margin-bottom:24px}
+  .step:last-child{margin-bottom:0}
+  .step-l{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;
+    letter-spacing:.07em;display:flex;align-items:center;gap:6px}
+  .step-v{font-size:1.65rem;font-weight:700;margin-top:4px}
+  .step-cost{position:absolute;right:14px;top:14px;text-align:right}
+  .step-cost small{display:block;font-size:.6rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
+  .step-cost b{font-size:.95rem;font-weight:600;color:var(--accent-soft)}
+  .rate{position:absolute;right:16px;bottom:-17px;z-index:2;background:var(--accent);
+    color:#fff;border-radius:var(--r-badge);padding:5px 11px;font-size:.72rem;font-weight:600;
+    box-shadow:0 4px 14px rgba(61,79,245,.35);display:flex;align-items:center;gap:6px}
+  .rate small{font-weight:400;opacity:.85;font-size:.64rem}
+  .rate.warn{background:#7c4a11;box-shadow:none}
+
+  /* Tabelas */
+  .tbl-wrap{overflow:auto;max-height:420px;border-radius:var(--r-card)}
+  table{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;
+    font-size:12px;font-variant-numeric:tabular-nums}
+  thead th{position:sticky;top:0;background:var(--surface);color:var(--text-muted);
+    font-size:11px;text-transform:uppercase;letter-spacing:.05em;font-weight:500;
+    padding:9px 10px;text-align:right;border-bottom:1px solid var(--stroke);white-space:nowrap}
+  thead th:first-child{text-align:left}
+  tbody td{padding:8px 10px;text-align:right;border-bottom:1px solid rgba(42,42,94,.5);white-space:nowrap}
+  tbody td:first-child{text-align:left;color:var(--text-muted)}
+  tbody tr:nth-child(even){background:rgba(26,26,74,.4)}
+  tbody tr:hover{background:rgba(61,79,245,.09)}
+  tfoot td{padding:10px;text-align:right;font-weight:600;border-top:1px solid var(--stroke);
+    background:var(--surface);position:sticky;bottom:0}
+  tfoot td:first-child{text-align:left;color:var(--text-muted)}
+  .dim{color:var(--text-muted)}
+
+  #loading{text-align:center;padding:70px 0;color:var(--text-muted)}
+  .sp{display:inline-block;width:22px;height:22px;border:2px solid var(--stroke);
+    border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;
+    vertical-align:middle;margin-right:10px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  #err{display:none;background:rgba(245,94,122,.1);border:1px solid var(--negative);
+    color:var(--negative);border-radius:var(--r-card);padding:14px 18px;margin-bottom:16px}
+  .note{font-size:.7rem;color:var(--text-muted);line-height:1.6;margin-top:18px;
+    padding-top:14px;border-top:1px solid var(--stroke)}
+  .warnbox{background:rgba(124,74,17,.18);border:1px solid #7c4a11;color:#fbbf24;
+    border-radius:var(--r-badge);padding:9px 13px;font-size:.74rem;margin-bottom:14px}
+  .client-hide{}
+  body.mode-cliente .client-hide{display:none!important}
+  /* Abas */
+  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--stroke);padding-bottom:0}
+  .tab{padding:9px 18px;background:none;border:0;border-bottom:2px solid transparent;
+    color:var(--text-muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .tab.on{color:var(--text);border-bottom-color:var(--accent)}
+  .tab-panel{display:none} .tab-panel.on{display:block}
+  .seg{display:inline-flex;gap:2px;background:#11131f;border:1px solid #242843;
+       border-radius:8px;padding:2px;margin-left:12px}
+  .seg-b{background:none;border:0;color:#8a90b8;font:inherit;font-size:11px;
+         padding:4px 11px;border-radius:6px;cursor:pointer;white-space:nowrap}
+  .seg-b:hover{color:#c9cdf0}
+  .seg-b.on{background:#262b4a;color:#fff}
+
+  /* ── Aba Resumo ── */
+  .res-hero-grid{display:grid;grid-template-columns:1.3fr repeat(3,1fr);gap:20px;align-items:end}
+  .res-roi{font-size:3rem;font-weight:700;line-height:1;margin-top:7px}
+  .res-roi.pos,.kpi-v.pos{color:var(--positive)} .res-roi.neg,.kpi-v.neg{color:var(--negative)}
+  .res-cols{display:grid;grid-template-columns:3fr 2fr;gap:14px;margin-top:14px}
+  .res-total td{font-weight:700;border-top:1px solid var(--stroke)}
+  .res-sub td:first-child{padding-left:28px;color:var(--text-muted)}
+  @media(max-width:860px){
+    .res-hero-grid{grid-template-columns:1fr 1fr}
+    .res-cols{grid-template-columns:1fr}
+    .res-roi{font-size:2.3rem}
+  }
+
+  /* ── Aba Pesquisa ── */
+  .pesq-taxa{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .pesq-taxa-num{font-size:2.4rem;font-weight:700;line-height:1;color:var(--accent-soft)}
+  .pesq-taxa-desc{font-size:.82rem;color:var(--text-muted)}
+  .pesq-bar{height:8px;background:var(--surface-alt);border-radius:99px;
+    margin-top:14px;overflow:hidden}
+  .pesq-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-soft));
+    border-radius:99px;width:0;transition:width .5s ease}
+
+  .pesq-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .pesq-chip{display:inline-flex;align-items:center;gap:7px;background:rgba(61,79,245,.18);
+    border:1px solid var(--accent);color:var(--text);border-radius:99px;
+    padding:5px 12px;font-size:.74rem;cursor:pointer}
+  .pesq-chip:hover{background:rgba(245,94,122,.18);border-color:var(--negative)}
+  .pesq-chip b{font-weight:600;color:var(--accent-soft)}
+  .pesq-chip-x{opacity:.7;font-weight:700}
+  .pesq-limpar{background:none;border:1px solid var(--stroke);color:var(--text-muted);
+    border-radius:99px;padding:5px 12px;font:inherit;font-size:.74rem;cursor:pointer}
+  .pesq-limpar:hover{border-color:var(--negative);color:var(--negative)}
+
+  .pesq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));
+    gap:14px;margin-top:14px}
+  .pesq-chart-wrap{position:relative}
+  .pesq-vazio{text-align:center;color:var(--text-muted);font-size:.78rem;padding:24px 0}
+
+  .pesq-txt-sec{border-bottom:1px solid var(--stroke);padding:16px 20px}
+  .pesq-txt-sec:last-child{border-bottom:0}
+  .pesq-txt-h{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--accent-soft);font-weight:700;margin-bottom:10px}
+  .pesq-txt-a{font-size:.82rem;line-height:1.55;color:var(--text);
+    border-left:2px solid var(--stroke);padding:6px 0 6px 12px;margin-bottom:7px}
+  .pesq-txt-a:last-child{margin-bottom:0}
+
+  @media(max-width:720px){
+    .pesq-grid{grid-template-columns:1fr}
+    .pesq-taxa-num{font-size:1.9rem}
+  }
+  /* Cards de post impulsionado */
+  .posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+  .post{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);padding:16px}
+  .post-t{font-size:.82rem;line-height:1.4;margin-bottom:12px;min-height:2.3em;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .post-hero{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+  .post-hero b{font-size:1.5rem;font-weight:700}
+  .post-hero span{font-size:.7rem;color:var(--text-muted)}
+  .post-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:.72rem}
+  .post-grid div{background:var(--bg-deep);border-radius:8px;padding:7px 9px}
+  .post-grid small{display:block;color:var(--text-muted);font-size:.62rem;text-transform:uppercase;letter-spacing:.05em}
+  .post-grid b{font-size:.86rem;font-weight:600}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+
+  /* ── Dash de duas fases ── */
+  .fase-head{display:flex;justify-content:space-between;align-items:baseline;
+    gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .fase-head h2{font-size:1rem;font-weight:600}
+  .ads-tbl th{cursor:pointer;user-select:none}
+  .ads-tbl th:hover{color:var(--text)}
+  .ad-nome{text-align:left;max-width:280px;overflow:hidden;text-overflow:ellipsis}
+  .bar-cell{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+  .mini-bar{height:6px;border-radius:99px;background:var(--surface-alt);width:52px;flex:none}
+  .mini-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-soft))}
+  .vazio-fase{padding:34px 20px;text-align:center;color:var(--text-muted);font-size:.84rem;line-height:1.6}
+  /* Funil em degraus, igual ao do LP11 */
+  .funnel{display:flex;flex-direction:column;gap:0}
+  .step{position:relative;background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:14px 16px;margin-bottom:24px}
+  .step:last-child{margin-bottom:0}
+  .step-l{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;
+    letter-spacing:.07em;display:flex;align-items:center;gap:6px}
+  .step-v{font-size:1.65rem;font-weight:700;margin-top:4px}
+  .step-cost{position:absolute;right:14px;top:14px;text-align:right}
+  .step-cost small{display:block;font-size:.6rem;color:var(--text-muted);
+    text-transform:uppercase;letter-spacing:.06em}
+  .step-cost b{font-size:.95rem;font-weight:600;color:var(--accent-soft)}
+  .rate{position:absolute;right:16px;bottom:-17px;z-index:2;background:var(--accent);
+    color:#fff;border-radius:var(--r-badge);padding:5px 11px;font-size:.72rem;font-weight:600;
+    box-shadow:0 4px 14px rgba(61,79,245,.35);display:flex;align-items:center;gap:6px}
+  .rate small{font-weight:400;opacity:.85;font-size:.64rem}
+  .rate.warn{background:#7c4a11;box-shadow:none}
+
+  .chart-wrap{position:relative;height:260px}
+  @media(max-width:720px){.chart-wrap{height:210px}}
+  .utm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+  .utm-bloco{background:var(--bg-deep);border:1px solid var(--stroke);border-radius:var(--r-badge);
+    overflow:hidden}
+  .utm-bloco h4{font-size:.68rem;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--text-muted);font-weight:600;padding:12px 14px;border-bottom:1px solid var(--stroke)}
+  .utm-bloco table{font-size:.76rem}
+  .utm-bloco td{padding:7px 12px}
+  .utm-bloco td:first-child{max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pesq-taxa{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+  .pesq-taxa-num{font-size:2.4rem;font-weight:700;line-height:1;color:var(--accent-soft);
+    font-family:'IBM Plex Mono',monospace}
+  .pesq-taxa-desc{font-size:.82rem;color:var(--text-muted)}
+  .pesq-bar{height:8px;background:var(--surface-alt);border-radius:99px;margin-top:14px;
+    overflow:hidden}
+  .pesq-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-soft));
+    border-radius:99px;transition:width .4s}
+  .pesq-chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .pesq-chip{display:inline-flex;align-items:center;gap:7px;background:rgba(61,79,245,.18);
+    border:1px solid var(--stroke);border-radius:99px;padding:5px 11px;font-size:.76rem;
+    cursor:pointer}
+  .pesq-chip:hover{background:rgba(245,94,122,.18);border-color:var(--negative)}
+  .pesq-chip b{font-weight:600;color:var(--accent-soft)}
+  .pesq-chip-x{opacity:.7;font-weight:700}
+  .pesq-limpar{background:none;border:1px solid var(--stroke);color:var(--text-muted);
+    border-radius:99px;padding:5px 12px;font:inherit;font-size:.76rem;cursor:pointer}
+  .pesq-limpar:hover{border-color:var(--negative);color:var(--negative)}
+  .pesq-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));
+    gap:14px;margin-top:14px}
+  .pesq-chart-wrap{position:relative}
+  .pesq-vazio{text-align:center;color:var(--text-muted);font-size:.78rem;padding:24px 0}
+  .pesq-txt-sec{border-bottom:1px solid var(--stroke);padding:16px 20px}
+  .pesq-txt-sec:last-child{border-bottom:0}
+  .pesq-txt-h{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--text-muted);margin-bottom:10px}
+  .pesq-txt-a{font-size:.82rem;line-height:1.55;color:var(--text);margin-bottom:10px}
+  .pesq-txt-a:last-child{margin-bottom:0}
+  @media(max-width:760px){
+    .pesq-grid{grid-template-columns:1fr}
+    .pesq-taxa-num{font-size:1.9rem}
+  }
+  .tag-zero{font-size:10px;padding:2px 6px;border-radius:4px;background:#2a2a35;
+  color:var(--text-muted);border:1px solid #3a3a48;vertical-align:middle}
+.toggle{display:inline-flex;align-items:center;gap:7px;padding:6px 13px;cursor:pointer;
+    background:var(--bg-deep);border:1px solid var(--stroke);border-radius:99px;
+    color:var(--text-muted);font:inherit;font-size:.76rem}
+  .toggle:hover{border-color:var(--accent-soft);color:var(--text)}
+  .toggle.on{background:rgba(61,79,245,.18);border-color:var(--accent);color:var(--text)}
+  .toggle .pin{width:8px;height:8px;border-radius:50%;background:var(--stroke)}
+  .toggle.on .pin{background:var(--accent-soft)}
+  /* Tooltip de métrica. Abre para BAIXO de propósito: nos cabeçalhos de
+     tabela, que são sticky dentro de um container com overflow, abrir para
+     cima seria cortado pela borda. */
+  .dica{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;
+    border-radius:50%;border:1px solid var(--stroke);color:var(--text-muted);font-size:9px;
+    font-weight:700;margin-left:5px;cursor:help;position:relative;vertical-align:middle}
+  .dica:hover{border-color:var(--accent-soft);color:var(--accent-soft)}
+  .dica::after{content:attr(data-dica);position:absolute;top:calc(100% + 7px);left:50%;
+    transform:translateX(-50%);background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:8px;padding:9px 11px;width:215px;font-size:11px;line-height:1.5;
+    color:var(--text);text-align:left;white-space:normal;text-transform:none;
+    letter-spacing:0;font-weight:400;font-family:'Inter Tight',sans-serif;
+    opacity:0;visibility:hidden;transition:opacity .12s;z-index:300;pointer-events:none;
+    box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .dica:hover::after{opacity:1;visibility:visible}
+  /* Nas últimas colunas o balão centralizado sairia pela direita */
+  .dica.fim::after{left:auto;right:-6px;transform:none}
+  .ad-link{color:var(--accent-soft);cursor:pointer;text-decoration:underline;
+    text-decoration-style:dotted;text-underline-offset:3px}
+  .ad-link:hover{color:var(--text)}
+  .modal-bg{position:fixed;inset:0;background:rgba(7,7,24,.82);backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;z-index:200;padding:20px}
+  .modal{background:var(--surface);border:1px solid var(--stroke);border-radius:var(--r-card);
+    max-width:460px;width:100%;max-height:88vh;overflow:auto}
+  .modal-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;
+    padding:16px 18px;border-bottom:1px solid var(--stroke)}
+  .modal-top b{font-size:.92rem}
+  .modal-x{background:none;border:0;color:var(--text-muted);font-size:1.3rem;cursor:pointer;line-height:1}
+  .modal-x:hover{color:var(--text)}
+  .modal-body{padding:18px}
+  .modal-body img,.modal-body video{width:100%;border-radius:8px;display:block;
+    background:var(--surface-alt);max-height:62vh}
+  .modal-tit{font-size:.9rem;font-weight:600;margin-top:14px}
+  .modal-txt{font-size:.82rem;color:var(--text-muted);line-height:1.6;margin-top:8px;
+    white-space:pre-wrap}
+
+  /* Próprio da dash de perpétuo: o painel de taxas ao lado do funil. */
+  .taxas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+  .taxa-box{background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:13px 15px}
+  .taxa-l{font-size:.66rem;color:var(--text-muted);text-transform:uppercase;
+    letter-spacing:.07em;display:flex;align-items:center;gap:6px}
+  .taxa-v{font-size:1.5rem;font-weight:700;margin-top:5px}
+  .taxa-c{font-size:.68rem;color:var(--text-muted);margin-top:3px}
+  .taxa-box.destaque{border-color:var(--accent);background:rgba(61,79,245,.12)}
+  .funil-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+  @media(max-width:900px){.funil-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div>
+      <div class="brand">{{ nome }}</div>
+      <div class="dim">{{ expert }} · perpétuo</div>
+    </div>
+    <div class="ctrl">
+      <input type="date" id="dt-since">
+      <input type="date" id="dt-until">
+      <button class="btn" onclick="load(false)">Aplicar</button>
+      <button class="btn" onclick="load(true)" title="ignora o cache de 10 min">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="loading"><span class="sp"></span>Carregando…</div>
+  <div id="err"></div>
+
+  <div id="content" style="display:none">
+    <div id="avisos"></div>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="funil-grid" style="margin-top:14px">
+      <div class="card">
+        <div class="card-t">
+          <span>Do anúncio à compra</span>
+          <span class="dim" id="funil-info"></span>
+        </div>
+        <div class="funnel" id="funil"></div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-t"><span>Taxas de conversão</span></div>
+          <div class="taxas" id="taxas"></div>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <div class="card-t"><span>Custo por etapa</span>
+            <span class="dim">já com imposto</span></div>
+          <div class="taxas" id="custos"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="chart-card" style="margin-top:14px;display:none">
+      <div class="card-t"><span>Compras e investimento por dia</span>
+        <span class="dim" id="chart-info"></span></div>
+      <div class="chart-wrap"><canvas id="grafico"></canvas></div>
+    </div>
+
+    <div class="card" style="padding:0;margin-top:14px">
+      <div class="card-t" style="padding:20px 20px 0;margin-bottom:10px">
+        <span>Criativos</span><span class="dim" id="criativos-info"></span>
+      </div>
+      <div class="tbl-wrap" style="max-height:460px">
+        <table class="ads-tbl"><thead><tr>
+          <th class="ad-nome">Anúncio</th>
+          <th>Investido
+            <span class="dica" data-dica="Gasto do Gerenciador já com os 12,15% de imposto que a Meta cobra sobre a veiculação.">?</span></th>
+          <th>Impressões</th><th>CPM</th><th>Cliques</th><th>CTR</th>
+          <th>Visitas</th><th>Checkouts</th><th>Compras</th>
+          <th>CPA
+            <span class="dica" data-dica="Investido ÷ compras atribuídas pelo Pixel.">?</span></th>
+          <th>ROAS
+            <span class="dica fim" data-dica="Receita do Pixel ÷ investido. Depende do valor que a página envia no evento.">?</span></th>
+        </tr></thead><tbody id="criativos"></tbody></table>
+      </div>
+      <div class="vazio-fase" id="criativos-vazio" style="display:none"></div>
+    </div>
+
+    <div class="card" style="padding:0;margin-top:14px">
+      <div class="card-t" style="padding:20px 20px 0;margin-bottom:10px">
+        <span>Campanhas</span><span class="dim" id="campanhas-info"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table class="ads-tbl"><thead><tr>
+          <th class="ad-nome">Campanha</th><th>Investido</th><th>Impressões</th>
+          <th>CPM</th><th>Cliques</th><th>CTR</th><th>Compras</th><th>CPA</th><th>ROAS</th>
+        </tr></thead><tbody id="campanhas"></tbody></table>
+      </div>
+    </div>
+
+    <div class="card" style="padding:0;margin-top:14px">
+      <div class="card-t" style="padding:20px 20px 0;margin-bottom:10px">
+        <span>Dia a dia</span><span class="dim" id="dia-info"></span>
+      </div>
+      <div class="tbl-wrap" style="max-height:420px">
+        <table class="ads-tbl"><thead><tr>
+          <th class="ad-nome">Dia</th><th>Investido</th><th>Impressões</th>
+          <th>Cliques</th><th>Visitas</th><th>Checkouts</th><th>Compras</th><th>CPA</th>
+        </tr></thead><tbody id="dia"></tbody></table>
+      </div>
+    </div>
+
+    <div class="note" id="rodape"></div>
+  </div>
+</div>
+
+<script>
+const SLUG = {{ slug|tojson }};
+const brl = (v, d = 2) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
+const num = v => v == null ? '—' : Number(v).toLocaleString('pt-BR');
+const pct = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d}) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const dataBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '—';
+const dica = t => `<span class="dica" data-dica="${esc(t)}">?</span>`;
+
+let DADOS = null, grafico = null;
+
+function card(l, v, c, explica) {
+  return `<div class="card"><div class="kpi-l">${l}${explica ? dica(explica) : ''}</div>
+    <div class="kpi-v num">${v}</div><div class="kpi-c">${c || ''}</div></div>`;
+}
+
+async function load(refresh) {
+  const l = document.getElementById('loading'), c = document.getElementById('content'),
+        e = document.getElementById('err');
+  l.style.display = 'block'; c.style.display = 'none'; e.innerHTML = '';
+  const p = new URLSearchParams(location.search);   // preserva o ?t= do link
+  const s = document.getElementById('dt-since').value,
+        u = document.getElementById('dt-until').value;
+  if (s) p.set('since', s);
+  if (u) p.set('until', u);
+  if (refresh) p.set('refresh', '1'); else p.delete('refresh');
+  try {
+    const r = await fetch(`/api/dash/perpetuo/${SLUG}/data?` + p.toString());
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'falha ao carregar');
+    DADOS = d;
+    document.getElementById('dt-since').value = d.periodo.since;
+    document.getElementById('dt-until').value = d.periodo.until;
+    render();
+    l.style.display = 'none'; c.style.display = 'block';
+  } catch (err) {
+    l.style.display = 'none';
+    e.innerHTML = `<div class="warnbox">Não foi possível carregar: ${esc(err.message)}</div>`;
+  }
+}
+
+function render() {
+  const t = DADOS.totais, f = DADOS.funil, al = DADOS.alcance || {};
+
+  document.getElementById('avisos').innerHTML = (DADOS.avisos || []).length
+    ? `<div class="warnbox">${DADOS.avisos.join('<br>')}</div>` : '';
+
+  document.getElementById('kpis').innerHTML = [
+    card('💸 Investido', brl(t.custo), `${t.ads} criativo(s) · com imposto`,
+         'Gasto do Gerenciador já com os 12,15% de imposto da Meta. Por isso não bate com o número do Gerenciador.'),
+    card('🧾 Compras', num(t.compras), t.cpa != null ? `CPA ${brl(t.cpa)}` : 'nenhuma no período',
+         'Compras registradas pelo Pixel e atribuídas a estas campanhas pela Meta.'),
+    card('💰 Receita', brl(t.receita), t.ticket != null ? `ticket ${brl(t.ticket)}` : '',
+         'Valor das compras informado pelo Pixel. Depende do valor que a página envia no evento.'),
+    card('📈 ROAS', t.roas != null ? t.roas.toLocaleString('pt-BR',
+           {minimumFractionDigits: 2, maximumFractionDigits: 2}) + 'x' : '—',
+         t.lucro != null ? `lucro ${brl(t.lucro)}` : 'receita ÷ investido',
+         'Receita do Pixel ÷ investido com imposto. Abaixo de 1x o anúncio não se paga.'),
+    card('👁️ Alcance', num(al.alcance),
+         `${num(t.impressoes)} impressões` + (al.exato === false ? ' · soma de campanhas' : ''),
+         'Pessoas diferentes atingidas. Vem do nível da campanha, onde a Meta não conta a mesma pessoa duas vezes.'),
+    card('🔁 Frequência', (f.frequencia || '—') + 'x',
+         f.frequencia ? 'vezes que cada pessoa viu' : 'sem alcance no período',
+         'Impressões ÷ alcance. Acima de 3 costuma indicar público saturado.'),
+  ].join('');
+
+  renderFunil(f.etapas || []);
+  renderTaxas(t, f);
+  renderCustos(t, f);
+  renderGrafico(DADOS.diario || []);
+  renderCriativos(DADOS.criativos || []);
+  renderCampanhas(DADOS.campanhas || []);
+  renderDia(DADOS.diario || []);
+
+  document.getElementById('rodape').innerHTML =
+    `Investimento com os ${pct(DADOS.config.imposto * 100)} de imposto da Meta. ` +
+    `Compras pelo evento <b>${esc(DADOS.config.evento)}</b> do Pixel, na janela de ` +
+    'atribuição da conta (1 dia de visualização, 7 de clique). ' +
+    'Venda que acontece fora dessa janela não entra aqui.';
+}
+
+function renderFunil(etapas) {
+  const larguras = [100, 95, 90, 85, 80];
+  document.getElementById('funil-info').textContent =
+    `${num((etapas[0] || {}).valor)} → ${num((etapas[etapas.length - 1] || {}).valor)}`;
+  document.getElementById('funil').innerHTML = etapas.map((e, i) => {
+    const temTaxa = e.taxa_label && e.taxa != null;
+    // Taxa acima de 100% é impossível: denuncia evento do pixel subcontando
+    // a etapa anterior, não uma etapa que converteu mais do que recebeu.
+    const suspeita = temTaxa && e.taxa > 100;
+    return `<div class="step" style="width:${larguras[i] || 78}%">
+      <div class="step-l">${esc(e.label)}</div>
+      <div class="step-v num">${num(e.valor)}</div>
+      ${e.custo != null ? `<div class="step-cost"><small>${esc(e.custo_label)}</small>
+        <b class="num">${brl(e.custo)}</b></div>` : ''}
+      ${temTaxa ? `<div class="rate ${suspeita ? 'warn' : ''}">
+          ${suspeita ? '⚠ ' : ''}${pct(e.taxa)} <small>${esc(e.taxa_label)}</small></div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function boxes(alvo, itens) {
+  document.getElementById(alvo).innerHTML = itens.map(i => `
+    <div class="taxa-box ${i.destaque ? 'destaque' : ''}">
+      <div class="taxa-l">${i.label}${i.explica ? dica(i.explica) : ''}</div>
+      <div class="taxa-v num">${i.valor}</div>
+      <div class="taxa-c">${i.contexto || ''}</div>
+    </div>`).join('');
+}
+
+function renderTaxas(t, f) {
+  boxes('taxas', [
+    {label: 'CTR', valor: pct(t.ctr), contexto: 'cliques ÷ impressões',
+     explica: 'Quantos dos que viram clicaram no link.'},
+    {label: 'Connect Rate', valor: pct(t.connect_rate), contexto: 'visitas ÷ cliques',
+     explica: 'Quantos dos que clicaram realmente carregaram a página. Abaixo de 70% costuma ser página lenta ou clique acidental.'},
+    {label: 'Página → checkout', valor: pct(f.etapas ? (f.etapas[3] || {}).taxa : null),
+     contexto: 'checkouts ÷ visitas',
+     explica: 'Quantos dos que viram a página iniciaram o checkout.'},
+    {label: 'Checkout → compra', valor: pct(f.etapas ? (f.etapas[4] || {}).taxa : null),
+     contexto: 'compras ÷ checkouts',
+     explica: 'Quantos dos que iniciaram o checkout finalizaram a compra.'},
+    {label: 'Página → compra', valor: pct(f.pagina_para_compra),
+     contexto: 'compras ÷ visitas', destaque: true,
+     explica: 'A conversão da página de ponta a ponta, pulando o checkout. É a leitura limpa da página, sem o ruído do abandono de carrinho.'},
+  ]);
+}
+
+function renderCustos(t, f) {
+  const porEtapa = {};
+  for (const e of (f.etapas || [])) porEtapa[e.key] = e.custo;
+  boxes('custos', [
+    {label: 'CPM', valor: brl(porEtapa.impressoes), contexto: 'por mil impressões'},
+    {label: 'Custo por clique', valor: brl(t.cpc), contexto: 'cliques no link'},
+    {label: 'Custo por visita', valor: brl(porEtapa.lpv), contexto: 'visualização da página'},
+    {label: 'Custo por checkout', valor: brl(porEtapa.checkout), contexto: 'checkout iniciado'},
+    {label: 'Custo por compra', valor: brl(porEtapa.compra), contexto: 'CPA', destaque: true},
+  ]);
+}
+
+function renderCriativos(ads) {
+  const tb = document.getElementById('criativos'), vz = document.getElementById('criativos-vazio');
+  document.getElementById('criativos-info').textContent =
+    `${ads.length} criativo(s) · ${brl(ads.reduce((x, a) => x + a.custo, 0))}`;
+  if (!ads.length) {
+    tb.innerHTML = ''; vz.style.display = 'block';
+    vz.textContent = 'Sem criativo com entrega no período.';
+    return;
+  }
+  vz.style.display = 'none';
+  tb.innerHTML = ads.map(a => `<tr>
+    <td class="ad-nome">${esc(a.ad)}</td>
+    <td>${brl(a.custo)}</td><td>${num(a.impressoes)}</td><td>${brl(a.cpm)}</td>
+    <td>${num(a.cliques)}</td><td>${pct(a.ctr)}</td>
+    <td>${num(a.lpv)}</td><td>${num(a.checkout)}</td><td>${num(a.compras)}</td>
+    <td>${brl(a.cpa)}</td>
+    <td>${a.roas != null ? a.roas.toFixed(2) + 'x' : '—'}</td></tr>`).join('');
+}
+
+function renderCampanhas(cs) {
+  document.getElementById('campanhas-info').textContent = `${cs.length} campanha(s)`;
+  document.getElementById('campanhas').innerHTML = cs.map(c => `<tr>
+    <td class="ad-nome">${esc(c.campanha)}</td>
+    <td>${brl(c.spend)}</td><td>${num(c.impressions)}</td><td>${brl(c.cpm)}</td>
+    <td>${num(c.clicks)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversions)}</td>
+    <td>${brl(c.cpa)}</td>
+    <td>${c.roas != null ? c.roas.toFixed(2) + 'x' : '—'}</td></tr>`).join('');
+}
+
+function renderDia(serie) {
+  document.getElementById('dia-info').textContent = `${serie.length} dia(s)`;
+  document.getElementById('dia').innerHTML = serie.slice().reverse().map(d => `<tr>
+    <td class="ad-nome">${dataBR(d.data)}</td>
+    <td>${brl(d.custo)}</td><td>${num(d.impressoes)}</td><td>${num(d.cliques)}</td>
+    <td>${num(d.lpv)}</td><td>${num(d.checkout)}</td><td>${num(d.compras)}</td>
+    <td>${brl(d.cpa)}</td></tr>`).join('');
+}
+
+function renderGrafico(serie) {
+  document.getElementById('chart-card').style.display = serie.length ? '' : 'none';
+  if (!serie.length) return;
+  document.getElementById('chart-info').textContent = `${serie.length} dia(s)`;
+  if (grafico) grafico.destroy();
+  grafico = new Chart(document.getElementById('grafico').getContext('2d'), {
+    data: {
+      labels: serie.map(d => dataBR(d.data)),
+      datasets: [
+        {type: 'bar', label: 'Compras', data: serie.map(d => d.compras),
+         backgroundColor: 'rgba(139,147,248,.9)', borderRadius: 4, yAxisID: 'y'},
+        {type: 'line', label: 'Investido (R$)', data: serie.map(d => d.custo),
+         borderColor: '#F5C84E', backgroundColor: '#F5C84E', tension: .3,
+         pointRadius: 3, yAxisID: 'y2'},
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: {mode: 'index', intersect: false},
+      plugins: {
+        legend: {labels: {color: '#9AA0C7', boxWidth: 12}},
+        tooltip: {callbacks: {label: c => c.datasetIndex === 1
+          ? `Investido: ${brl(c.raw)}` : `Compras: ${num(c.raw)}`}},
+      },
+      scales: {
+        x: {ticks: {color: '#9AA0C7'}, grid: {color: 'rgba(42,42,94,.5)'}},
+        y: {position: 'left', beginAtZero: true,
+            ticks: {color: '#9AA0C7', precision: 0}, grid: {color: 'rgba(42,42,94,.5)'}},
+        y2: {position: 'right', beginAtZero: true,
+             ticks: {color: '#F5C84E'}, grid: {display: false}},
+      },
+    },
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => load(false));
+</script>
+</body>
+</html>
