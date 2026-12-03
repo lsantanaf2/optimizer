@@ -386,7 +386,7 @@
     </div>
 
     <div class="card" id="chart-card" style="margin-top:14px;display:none">
-      <div class="card-t"><span>Compras e investimento por dia</span>
+      <div class="card-t"><span>Vendas e investimento por dia</span>
         <span class="dim" id="chart-info"></span></div>
       <div class="chart-wrap"><canvas id="grafico"></canvas></div>
     </div>
@@ -401,9 +401,11 @@
           <th>Investido
             <span class="dica" data-dica="Gasto do Gerenciador já com os 12,15% de imposto que a Meta cobra sobre a veiculação.">?</span></th>
           <th>Impressões</th><th>CPM</th><th>Cliques</th><th>CTR</th>
-          <th>Visitas</th><th>Checkouts</th><th>Compras</th>
+          <th>Visitas</th><th>Checkouts</th>
+          <th>Compras (Pixel)
+            <span class="dica" data-dica="A planilha da Hotmart não diz qual anúncio trouxe a venda. Por criativo, o único rateio que existe é a atribuição do Pixel.">?</span></th>
           <th>Comissão
-            <span class="dica" data-dica="Compras × comissão final da Hotmart por venda.">?</span></th>
+            <span class="dica" data-dica="Compras do Pixel × comissão de referência por venda. Só serve para comparar criativos entre si.">?</span></th>
           <th>CPA
             <span class="dica" data-dica="Investido ÷ compras atribuídas pelo Pixel. Em vermelho quando passa da comissão por venda.">?</span></th>
           <th>ROAS
@@ -420,7 +422,10 @@
       <div class="tbl-wrap">
         <table class="ads-tbl"><thead><tr>
           <th class="ad-nome">Campanha</th><th>Investido</th><th>Impressões</th>
-          <th>CPM</th><th>Cliques</th><th>CTR</th><th>Compras</th><th>CPA</th><th>ROAS</th>
+          <th>CPM</th><th>Cliques</th><th>CTR</th>
+          <th>Compras (Pixel)
+            <span class="dica" data-dica="Atribuição do Pixel. A planilha da Hotmart não separa a venda por campanha.">?</span></th>
+          <th>CPA</th><th>ROAS</th>
         </tr></thead><tbody id="campanhas"></tbody></table>
       </div>
     </div>
@@ -432,7 +437,13 @@
       <div class="tbl-wrap" style="max-height:420px">
         <table class="ads-tbl"><thead><tr>
           <th class="ad-nome">Dia</th><th>Investido</th><th>Impressões</th>
-          <th>Cliques</th><th>Visitas</th><th>Checkouts</th><th>Compras</th><th>CPA</th>
+          <th>Cliques</th><th>Visitas</th><th>Checkouts</th>
+          <th>Vendas
+            <span class="dica" data-dica="Vendas aprovadas na planilha da Hotmart naquele dia.">?</span></th>
+          <th>Compras (Pixel)
+            <span class="dica" data-dica="O que o Pixel atribuiu aos anúncios naquele dia. Serve de conferência de rastreamento.">?</span></th>
+          <th>CPA
+            <span class="dica fim" data-dica="Investido do dia ÷ vendas da planilha no dia.">?</span></th>
         </tr></thead><tbody id="dia"></tbody></table>
       </div>
     </div>
@@ -491,11 +502,17 @@ function render() {
   document.getElementById('kpis').innerHTML = [
     card('💸 Investido', brl(t.custo), `${t.ads} criativo(s) · com imposto`,
          'Gasto do Gerenciador já com os 12,15% de imposto da Meta. Por isso não bate com o número do Gerenciador.'),
-    card('🧾 Compras', num(t.compras), t.cpa != null ? `CPA ${brl(t.cpa)}` : 'nenhuma no período',
-         'Compras registradas pelo Pixel e atribuídas a estas campanhas pela Meta.'),
+    card('🧾 Vendas', num(t.compras),
+         (t.cpa != null ? `CPA ${brl(t.cpa)}` : 'nenhuma no período') +
+         (t.fonte_vendas === 'planilha' ? ` · Pixel: ${num(t.compras_pixel)}` : ''),
+         t.fonte_vendas === 'planilha'
+           ? 'Vendas aprovadas na planilha da Hotmart, do produto e no período da tela. É a venda que de fato aconteceu. O número do Pixel vem ao lado: ele é o que a campanha otimiza, e atribui venda que não é deste produto.'
+           : 'Planilha indisponível — estas são as compras atribuídas pelo Pixel.'),
     card('💰 Comissão', brl(t.receita),
-         t.ticket ? `${num(t.compras)} × ${brl(t.ticket)}` : 'valor do Pixel',
-         'Comissão final da Hotmart por venda, multiplicada pelas compras do período. É o que entra de verdade, depois da taxa da plataforma.'),
+         t.ticket ? `${num(t.compras)} × ${brl(t.ticket)}` : 'sem venda no período',
+         t.fonte_vendas === 'planilha'
+           ? 'Soma da comissão das vendas da planilha — o dinheiro que entrou, depois da taxa da plataforma.'
+           : 'Compras do Pixel × comissão de referência por venda.'),
     card('📈 ROAS', t.roas != null ? t.roas.toLocaleString('pt-BR',
            {minimumFractionDigits: 2, maximumFractionDigits: 2}) + 'x' : '—',
          `lucro ${brl(t.lucro)}`,
@@ -516,17 +533,24 @@ function render() {
   renderCampanhas(DADOS.campanhas || []);
   renderDia(DADOS.diario || []);
 
+  const prods = (DADOS.config.produtos_planilha || []).map(esc).join(', ');
   document.getElementById('rodape').innerHTML =
     `Investimento com os ${pct(DADOS.config.imposto * 100)} de imposto da Meta. ` +
-    `Compras pelo evento <b>${esc(DADOS.config.evento)}</b> do Pixel, na janela de ` +
-    'atribuição da conta (1 dia de visualização, 7 de clique). ' +
-    'Venda que acontece fora dessa janela não entra aqui. ' +
-    (DADOS.config.ticket_comissao
-      ? `Comissão e ROAS usam <b>${brl(DADOS.config.ticket_comissao)}</b> por venda, ` +
-        'a comissão final da Hotmart' +
-        (DADOS.totais.ticket_pixel
-          ? ` (o Pixel registrou ${brl(DADOS.totais.ticket_pixel)} de ticket médio, que é o preço cheio pago pelo comprador).`
-          : '.')
+    (DADOS.config.fonte_vendas === 'planilha'
+      ? '<b>Venda, comissão, CPA e ROAS vêm da planilha de vendas da Hotmart</b>' +
+        (prods ? ` (produto <b>${prods}</b>)` : '') + ', pela data da ' +
+        'transação aprovada. Reembolso e chargeback saem da contagem. A ' +
+        'planilha não diz qual anúncio trouxe a venda, então o funil fecha ' +
+        'com ela e as tabelas por criativo e por campanha seguem com a ' +
+        `compra do Pixel (evento <b>${esc(DADOS.config.evento)}</b>, janela de ` +
+        '1 dia de visualização e 7 de clique) — é o único rateio por anúncio ' +
+        'que existe. '
+      : `Compras pelo evento <b>${esc(DADOS.config.evento)}</b> do Pixel, na ` +
+        'janela de atribuição da conta (1 dia de visualização, 7 de clique), ' +
+        'porque a planilha de vendas não respondeu. ') +
+    (DADOS.totais.cpa_teto
+      ? `O teto de CPA é <b>${brl(DADOS.totais.cpa_teto)}</b>, a comissão de ` +
+        'referência por venda.'
       : '');
 }
 
@@ -568,11 +592,11 @@ function renderTaxas(t, f) {
     {label: 'Página → checkout', valor: pct(f.etapas ? (f.etapas[3] || {}).taxa : null),
      contexto: 'checkouts ÷ visitas',
      explica: 'Quantos dos que viram a página iniciaram o checkout.'},
-    {label: 'Checkout → compra', valor: pct(f.etapas ? (f.etapas[4] || {}).taxa : null),
-     contexto: 'compras ÷ checkouts',
-     explica: 'Quantos dos que iniciaram o checkout finalizaram a compra.'},
-    {label: 'Página → compra', valor: pct(f.pagina_para_compra),
-     contexto: 'compras ÷ visitas', destaque: true,
+    {label: 'Checkout → venda', valor: pct(f.etapas ? (f.etapas[4] || {}).taxa : null),
+     contexto: 'vendas ÷ checkouts',
+     explica: 'Quantos dos que iniciaram o checkout fecharam a venda. A venda vem da planilha; o checkout, do Pixel.'},
+    {label: 'Página → venda', valor: pct(f.pagina_para_compra),
+     contexto: 'vendas ÷ visitas', destaque: true,
      explica: 'A conversão da página de ponta a ponta, pulando o checkout. É a leitura limpa da página, sem o ruído do abandono de carrinho.'},
   ]);
 }
@@ -585,7 +609,7 @@ function renderCustos(t, f) {
     {label: 'Custo por clique', valor: brl(t.cpc), contexto: 'cliques no link'},
     {label: 'Custo por visita', valor: brl(porEtapa.lpv), contexto: 'visualização da página'},
     {label: 'Custo por checkout', valor: brl(porEtapa.checkout), contexto: 'checkout iniciado'},
-    {label: 'Custo por compra', valor: brl(porEtapa.compra),
+    {label: 'Custo por venda', valor: brl(porEtapa.compra),
      contexto: t.cpa_teto ? `teto ${brl(t.cpa_teto)}` : 'CPA', destaque: true,
      explica: t.cpa_teto
        ? `Acima de ${brl(t.cpa_teto)} — a comissão por venda — cada compra sai no prejuízo.`
@@ -629,7 +653,9 @@ function renderDia(serie) {
   document.getElementById('dia').innerHTML = serie.slice().reverse().map(d => `<tr>
     <td class="ad-nome">${dataBR(d.data)}</td>
     <td>${brl(d.custo)}</td><td>${num(d.impressoes)}</td><td>${num(d.cliques)}</td>
-    <td>${num(d.lpv)}</td><td>${num(d.checkout)}</td><td>${num(d.compras)}</td>
+    <td>${num(d.lpv)}</td><td>${num(d.checkout)}</td>
+    <td>${num(d.vendas != null ? d.vendas : d.compras)}</td>
+    <td class="dim">${num(d.compras_pixel != null ? d.compras_pixel : d.compras)}</td>
     <td>${brl(d.cpa)}</td></tr>`).join('');
 }
 
@@ -642,7 +668,8 @@ function renderGrafico(serie) {
     data: {
       labels: serie.map(d => dataBR(d.data)),
       datasets: [
-        {type: 'bar', label: 'Compras', data: serie.map(d => d.compras),
+        {type: 'bar', label: 'Vendas',
+         data: serie.map(d => d.vendas != null ? d.vendas : d.compras),
          backgroundColor: 'rgba(139,147,248,.9)', borderRadius: 4, yAxisID: 'y'},
         {type: 'line', label: 'Investido (R$)', data: serie.map(d => d.custo),
          borderColor: '#F5C84E', backgroundColor: '#F5C84E', tension: .3,
@@ -655,7 +682,7 @@ function renderGrafico(serie) {
       plugins: {
         legend: {labels: {color: '#9AA0C7', boxWidth: 12}},
         tooltip: {callbacks: {label: c => c.datasetIndex === 1
-          ? `Investido: ${brl(c.raw)}` : `Compras: ${num(c.raw)}`}},
+          ? `Investido: ${brl(c.raw)}` : `Vendas: ${num(c.raw)}`}},
       },
       scales: {
         x: {ticks: {color: '#9AA0C7'}, grid: {color: 'rgba(42,42,94,.5)'}},

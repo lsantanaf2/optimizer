@@ -1,10 +1,14 @@
 """
 Dashboard de produto perpétuo — funil de veiculação até a compra.
 
-Diferente da dash de lançamento: aqui não há fase nem planilha de vendas. O
-recorte é o PRODUTO, pelas campanhas que trazem a tag dele no nome, e a venda
-vem do Pixel (decisão do cliente em 02/12/2026: "puxe os dados de vendas do
-facebook ads").
+Diferente da dash de lançamento: aqui não há fase. O recorte é o PRODUTO,
+pelas campanhas que trazem a tag dele no nome.
+
+A VENDA vem da planilha da plataforma, não do Pixel (decisão do cliente em
+03/12/2026). O Pixel marcou duas compras no período e só uma era venda do
+Proteico: a outra foi orgânica/interna e entrou atribuída porque a pessoa
+havia interagido no Facebook. O número do Pixel continua na tela, ao lado,
+como conferência de rastreamento — ele é o que a campanha otimiza.
 
 O que é reaproveitado de modules/dash.py, para a regra de métrica viver num
 lugar só:
@@ -50,8 +54,17 @@ PERPETUOS = {
         # Comissão final da Hotmart por venda (informado pelo cliente em
         # 02/12/2026). É o que entra de verdade, depois da taxa da plataforma —
         # diferente do valor do Pixel, que é o preço cheio pago pelo comprador.
-        # ROAS e lucro saem daqui, não do action_value.
+        # Serve de TETO de CPA e de conferência. A receita da tela vem da
+        # comissão de cada linha da planilha, que é o valor que entrou.
         'ticket_comissao': 1543.48,
+        # Planilha de vendas da Hotmart do expert (a mesma da dash de
+        # lançamento). Tem a conta inteira dele: o recorte é o nome do produto
+        # mais a janela de datas da tela.
+        'vendas': {
+            'spreadsheet_id': '1ADWoRJg4MSTgf7mWZfRybFRvwNwwv9aNobjLHd_OqTY',
+            'gid': '0',
+            'produtos': ['Proteico Raiz'],
+        },
     },
 }
 
@@ -143,7 +156,102 @@ def _fetch_diario(cfg, since, until, token):
     return saida
 
 
-def _funil_com_custo(rows, cfg, alcance=None):
+def _fetch_vendas_planilha(cfg, since, until):
+    """Vendas do produto na planilha da plataforma, por dia e no total.
+
+    Mesma estratégia da dash de lançamento: CSV público primeiro (responde em
+    segundos; o values/A:Z da Sheets API trava nesta planilha, que tem centenas
+    de colunas vazias) e Service Account como reserva.
+
+    Reembolso e chargeback não entram como venda negativa: saem da contagem e
+    aparecem em separado, porque CPA e ROAS do período precisam falar do que
+    foi vendido ali.
+    """
+    import csv
+    import io as _io
+
+    import requests
+
+    from modules.lancamento_dash import _parse_brl, _parse_data_br
+
+    vcfg = cfg.get('vendas') or {}
+    sid = vcfg.get('spreadsheet_id')
+    if not sid:
+        return {'configurada': False}
+
+    linhas = None
+    try:
+        url = (f'https://docs.google.com/spreadsheets/d/{sid}'
+               f'/gviz/tq?tqx=out:csv&gid={vcfg.get("gid", "0")}')
+        resp = requests.get(url, timeout=25)
+        resp.raise_for_status()
+        if resp.text.lstrip().startswith('<'):
+            raise RuntimeError('retornou HTML (planilha não é pública)')
+        linhas = list(csv.DictReader(_io.StringIO(resp.text)))
+    except Exception as e:
+        logger.warning(f'[perpetuo] CSV público falhou ({e}) — Service Account')
+
+    if linhas is None:
+        from modules.cruzamento import _get_google_token
+        tok = _get_google_token()
+        url = f'https://sheets.googleapis.com/v4/spreadsheets/{sid}/values/A1:I20000'
+        resp = requests.get(url, headers={'Authorization': f'Bearer {tok}'},
+                            timeout=30)
+        resp.raise_for_status()
+        vals = resp.json().get('values', [])
+        if not vals:
+            raise RuntimeError('Planilha de vendas vazia ou inacessível')
+        hdr = [h.strip() for h in vals[0]]
+        linhas = [dict(zip(hdr, r + [''] * (len(hdr) - len(r)))) for r in vals[1:]]
+
+    alvo = [p.lower() for p in (vcfg.get('produtos') or [])]
+    since_d = datetime.strptime(since, '%Y-%m-%d').date()
+    until_d = datetime.strptime(until, '%Y-%m-%d').date()
+
+    por_dia = {}
+    tot = {'vendas': 0, 'faturamento': 0.0, 'comissao': 0.0,
+           'reembolsos': 0, 'reembolso_valor': 0.0}
+    for r in linhas:
+        if not (r.get('TRANSAÇÃO') or '').strip():
+            continue
+        nome = (r.get('PRODUTO') or '').strip()
+        if alvo and not any(p in nome.lower() for p in alvo):
+            continue
+        d = _parse_data_br(r.get('DATA'))
+        if not d or d < since_d or d > until_d:
+            continue
+
+        evento = (r.get('EVENTO') or '').strip().upper()
+        fat = _parse_brl(r.get('FATURAMENTO'))
+        com = _parse_brl(r.get('COMISSÃO'))
+        dia = por_dia.setdefault(d.isoformat(), {
+            'vendas': 0, 'faturamento': 0.0, 'comissao': 0.0, 'reembolsos': 0})
+
+        if 'REFUND' in evento or 'CHARGEBACK' in evento:
+            dia['reembolsos'] += 1
+            tot['reembolsos'] += 1
+            tot['reembolso_valor'] += com
+            continue
+
+        dia['vendas'] += 1
+        dia['faturamento'] += fat
+        dia['comissao'] += com
+        tot['vendas'] += 1
+        tot['faturamento'] += fat
+        tot['comissao'] += com
+
+    return {
+        'configurada': True,
+        'produtos': vcfg.get('produtos') or [],
+        'totais': {k: (round(v, 2) if isinstance(v, float) else v)
+                   for k, v in tot.items()},
+        'por_dia': {k: {kk: (round(vv, 2) if isinstance(vv, float) else vv)
+                        for kk, vv in v.items()}
+                    for k, v in por_dia.items()},
+    }
+
+
+def _funil_com_custo(rows, cfg, alcance=None, vendas=None):
     """O funil do dash.py mais o custo de cada etapa.
 
     O pedido foi "desde o CPM até o custo por compra": cada degrau mostra
@@ -154,13 +262,27 @@ def _funil_com_custo(rows, cfg, alcance=None):
     base = funil_de(rows, alcance)
     custo = sum(r['spend'] for r in rows)
 
+    # A última etapa é a venda da planilha, não a do Pixel. A taxa de passagem
+    # é recalculada com ela: o checkout continua sendo o do Pixel, mas o que
+    # fechou é o que a plataforma registrou.
+    if vendas is not None:
+        por_etapa = {e['key']: e['valor'] for e in base['etapas']}
+        chk = por_etapa.get('checkout', 0)
+        for e in base['etapas']:
+            if e['key'] == 'compra':
+                e['valor'] = vendas
+                e['label'] = 'Vendas'
+                e['taxa'] = round(vendas / chk * 100, 2) if chk else None
+                e['taxa_label'] = 'venda por checkout'
+                e['fonte'] = 'planilha'
+
     # Por etapa: rótulo do custo unitário e o divisor que faz sentido nela.
     rotulos = {
         'impressoes': ('CPM', 1000),
         'cliques':    ('por clique', 1),
         'lpv':        ('por visita', 1),
         'checkout':   ('por checkout', 1),
-        'compra':     ('por compra', 1),
+        'compra':     ('por venda', 1),
     }
     for e in base['etapas']:
         rotulo, fator = rotulos.get(e['key'], ('por unidade', 1))
@@ -179,25 +301,44 @@ def _funil_com_custo(rows, cfg, alcance=None):
     return base
 
 
-def _totais(rows, diario, cfg):
+def _totais(rows, diario, cfg, vendas=None):
     """Totais do período, com as taxas e custos que a tela mostra no topo.
 
-    A receita que manda é `compras × ticket_comissao` — a comissão final da
-    Hotmart, que é o dinheiro que de fato entra. O valor do Pixel fica à parte
-    (`receita_pixel`), como conferência: ele traz o preço cheio pago pelo
-    comprador, e quando a página não envia valor no evento vem zerado.
+    Venda e receita vêm da PLANILHA da plataforma: `vendas` é a contagem de
+    linhas do produto na janela e a receita é a soma das comissões, que é o
+    dinheiro que entrou. CPA, ROAS e lucro saem daí.
+
+    O Pixel fica ao lado como conferência de rastreamento (`compras_pixel`,
+    `receita_pixel`): é o número que a campanha otimiza, e ele atribui venda
+    que não é do produto — foi o que derrubou a confiança nele aqui.
     """
     custo = sum(r['spend'] for r in rows)
     imp = sum(r['impressions'] for r in rows)
     cliques = sum(r['clicks'] for r in rows)
     lpv = sum(r['funil']['lpv'] for r in rows)
     checkout = sum(r['funil']['checkout'] for r in rows)
-    compras = sum(r['conversions'] for r in rows)
+    compras_pixel = sum(r['conversions'] for r in rows)
     receita_pixel = sum(r['revenue_real'] for r in rows)
 
-    ticket = cfg.get('ticket_comissao')
-    receita = round(compras * ticket, 2) if ticket else round(receita_pixel, 2)
+    vt = (vendas or {}).get('totais') or {}
+    tem_planilha = bool((vendas or {}).get('configurada'))
+
+    ticket_ref = cfg.get('ticket_comissao')
+    if tem_planilha:
+        compras = vt.get('vendas', 0)
+        receita = round(vt.get('comissao', 0.0), 2)
+    else:
+        # Reserva: planilha fora do ar. Volta para o Pixel com o ticket de
+        # referência, e a tela avisa de onde o número está vindo.
+        compras = compras_pixel
+        receita = (round(compras * ticket_ref, 2) if ticket_ref
+                   else round(receita_pixel, 2))
     return {
+        'fonte_vendas': 'planilha' if tem_planilha else 'pixel',
+        'compras_pixel': compras_pixel,
+        'faturamento': vt.get('faturamento'),
+        'reembolsos': vt.get('reembolsos'),
+        'reembolso_valor': vt.get('reembolso_valor'),
         'custo': round(custo, 2),
         'impressoes': imp,
         'cliques': cliques,
@@ -206,8 +347,11 @@ def _totais(rows, diario, cfg):
         'compras': compras,
         'receita': receita,
         'receita_pixel': round(receita_pixel, 2),
-        'ticket': ticket,
-        'ticket_pixel': round(receita_pixel / compras, 2) if compras and receita_pixel else None,
+        # Comissão média que realmente entrou por venda no período.
+        'ticket': round(receita / compras, 2) if compras else None,
+        'ticket_ref': ticket_ref,
+        'ticket_pixel': (round(receita_pixel / compras_pixel, 2)
+                         if compras_pixel and receita_pixel else None),
         'ads': len(rows),
         'dias': len(diario),
         'cpm': round(custo / imp * 1000, 2) if imp else None,
@@ -219,7 +363,7 @@ def _totais(rows, diario, cfg):
         'lucro': round(receita - custo, 2),
         # Teto de CPA para o produto se pagar: acima disso cada venda dá
         # prejuízo, porque a comissão não cobre o anúncio.
-        'cpa_teto': ticket,
+        'cpa_teto': ticket_ref,
     }
 
 
@@ -318,6 +462,31 @@ def perpetuo_data(slug):
         avisos.append(f'Alcance indisponível: {e}')
         logger.warning(f'[perpetuo:{slug}] alcance falhou: {e}')
 
+    # Vendas da planilha: é a fonte de venda da tela. Se cair, a tela não fica
+    # sem número — volta para o Pixel e avisa, em vez de mostrar zero venda.
+    vendas = {'configurada': False}
+    try:
+        vendas = get_or_fetch((f'perpetuo:{slug}', 'vendas', since, until),
+                              CACHE_TTL,
+                              lambda: _fetch_vendas_planilha(cfg, since, until))
+    except Exception as e:
+        avisos.append(f'Planilha de vendas indisponível ({e}) — as vendas '
+                      'abaixo são as do Pixel.')
+        logger.warning(f'[perpetuo:{slug}] planilha falhou: {e}')
+
+    # Venda da planilha entra na série diária ao lado da compra do Pixel, e o
+    # CPA do dia passa a ser calculado com ela.
+    if vendas.get('configurada'):
+        pd = vendas.get('por_dia') or {}
+        for d in diario:
+            v = pd.get(d['data']) or {}
+            d['vendas'] = v.get('vendas', 0)
+            d['receita_planilha'] = v.get('comissao', 0.0)
+            d['reembolsos'] = v.get('reembolsos', 0)
+            d['compras_pixel'] = d['compras']
+            d['cpa'] = (round(d['custo'] / d['vendas'], 2)
+                        if d['vendas'] else None)
+
     from modules.dash import campanhas_de
 
     campanhas = campanhas_de(rows)
@@ -327,18 +496,35 @@ def perpetuo_data(slug):
             c['roas'] = (round(c['comissao'] / c['spend'], 2)
                          if c['spend'] else None)
 
-    totais = _totais(rows, diario, cfg)
-    funil = _funil_com_custo(rows, cfg, alcance.get('alcance'))
+    totais = _totais(rows, diario, cfg, vendas)
+    # A planilha não diz qual anúncio trouxe a venda, só que a venda existiu.
+    # Então o funil fecha com ela, mas as tabelas por criativo e por campanha
+    # seguem no Pixel — é o único rateio que existe, e a tela rotula assim.
+    funil = _funil_com_custo(
+        rows, cfg, alcance.get('alcance'),
+        vendas=(vendas.get('totais') or {}).get('vendas')
+        if vendas.get('configurada') else None)
 
     if alcance and not alcance.get('exato'):
         avisos.append(
             f'O alcance soma {alcance.get("campanhas")} campanhas — quem foi '
             'atingido por mais de uma conta duas vezes, então o número é um '
             'teto e a frequência, um piso.')
-    if totais['compras'] and not totais['receita_pixel']:
-        avisos.append('O Pixel registrou compra sem valor no evento. Não afeta '
-                      'a receita desta tela, que vem da comissão por venda, mas '
-                      'impede a conferência contra o que o comprador pagou.')
+    if vendas.get('configurada'):
+        pix, pla = totais['compras_pixel'], totais['compras']
+        if pix != pla:
+            avisos.append(
+                f'O Pixel marcou <b>{pix}</b> compra(s) e a planilha da '
+                f'plataforma, <b>{pla}</b>. A tela usa a planilha — o Pixel '
+                'atribui venda que não é deste produto (quem interagiu no '
+                'Facebook e comprou outra coisa no orgânico entra ali). As '
+                'tabelas por criativo e por campanha continuam no Pixel: a '
+                'planilha não diz qual anúncio trouxe a venda.')
+        if totais.get('reembolsos'):
+            avisos.append(
+                f'{totais["reembolsos"]} reembolso/chargeback no período '
+                f'(R$ {totais["reembolso_valor"]:.2f} de comissão). Não entra '
+                'como venda negativa: sai da contagem e aparece aqui.')
     if not rows:
         avisos.append('Nenhuma campanha com <b>PROTEICO</b> no nome entregou '
                       'no período.')
@@ -381,11 +567,14 @@ def perpetuo_data(slug):
         'config': {'nome': cfg['nome'], 'expert': cfg['expert'],
                    'imposto': META_TAX_RATE,
                    'evento': cfg['conversion_event'],
-                   'ticket_comissao': cfg.get('ticket_comissao')},
+                   'ticket_comissao': cfg.get('ticket_comissao'),
+                   'fonte_vendas': totais.get('fonte_vendas'),
+                   'produtos_planilha': vendas.get('produtos') or []},
         'periodo': {'since': since, 'until': until},
         'totais': totais,
         'funil': funil,
         'alcance': alcance,
+        'vendas': vendas,
         'diario': diario,
         'campanhas': campanhas,
         'criativos': criativos,
