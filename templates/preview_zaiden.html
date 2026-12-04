@@ -29,11 +29,11 @@
   --line-soft:rgba(34,30,26,.08);
   /* UMA LINHA troca a tipografia de toda a pagina. Cormorant saiu porque o
      algarismo 1 dela e um traco com serifa, identico ao I maiusculo: "1133"
-     lia como "II33". Jost entrou porque e a fonte da yachthouse.net.br, a LP
-     que o cliente apontou como referencia, e e geometrica como a Termina.
-     Quando vier o kit da Termina (Adobe Fonts): trocar o valor aqui e o
-     <link> do Google Fonts por <link href="https://use.typekit.net/XXX.css">. */
-  --display:"Jost","Helvetica Neue",Arial,sans-serif;
+     lia como "II33". Spectral tem bandeira e pe no 1, e altura-x maior, o que
+     tambem ajuda na queixa de texto pequeno. A Termina que o cliente sugeriu
+     e da Fort Foundry e so existe no Adobe Fonts: quando vier o kit, trocar o
+     valor aqui e o <link> do Google Fonts por use.typekit.net/XXX.css. */
+  --display:"Spectral",Georgia,"Times New Roman",serif;
   --sans:"Jost","Helvetica Neue",Arial,sans-serif;
   --gut: max(20px, env(safe-area-inset-left, 0px));
   --gutr: max(20px, env(safe-area-inset-right, 0px));
@@ -51,7 +51,7 @@ p{margin:0;line-height:1.65}
 /* rótulo de seção — curto, caixa alta */
 .label{font-size:.72rem;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:var(--brand)}
 .label--light{color:#D6C7BF}
-.hl{font-family:var(--display);font-weight:300;font-size:clamp(2rem,8.4vw,4rem);letter-spacing:-.022em}
+.hl{font-family:var(--display);font-weight:300;font-size:clamp(2rem,8.4vw,4rem);letter-spacing:-.015em}
 .hl em{font-style:italic;color:var(--brand)}
 
 .btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:.6em;
@@ -109,7 +109,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .hero__mark{display:none;height:clamp(26px,7vw,40px);width:auto;filter:brightness(0) invert(1);margin-bottom:clamp(16px,3.4vw,24px)}
 .hero__t span{display:block}
 .hero__t{display:inline-block;font-family:var(--sans);font-size:clamp(.86rem,3.5vw,.98rem);font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:#fff;text-shadow:0 1px 16px rgba(18,15,13,.75)}
-.hero__h{margin-top:12px;font-family:var(--display);font-weight:300;letter-spacing:-.022em;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
+.hero__h{margin-top:12px;font-family:var(--display);font-weight:400;letter-spacing:-.012em;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
 .hero__scroll{display:none}
 
 /* ---------- FAIXA DE NÚMEROS ---------- */
@@ -131,7 +131,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .bleed__cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(80px,18vw,150px) var(--gutr) clamp(18px,3.4vw,32px) var(--gut);
   background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
 .bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em}
-.bleed__cap p{font-family:var(--display);font-weight:300;letter-spacing:-.02em;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
+.bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
 
 /* ---------- TIPOLOGIAS (abas) ---------- */
 .tabs{display:flex;gap:0;border:1px solid var(--line);width:100%;max-width:420px}
@@ -292,7 +292,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:ital,wght@0,300;0,400;0,500;1,300&family=Jost:wght@300;400;500&display=swap">
 </head>
 <body>
 <nav class="nav">
