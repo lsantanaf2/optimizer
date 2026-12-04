@@ -19,7 +19,7 @@
   --ink:#221E1A;
   --ink-70:rgba(34,30,26,.72);
   --ink-45:rgba(34,30,26,.45);
-  --brand:#67534A;       /* marrom Le Prime — cor de texto do leprimee.com.br */
+  --brand:#67534A;
   --brand-soft:#BAA9A2;  /* taupe que acompanha o marrom na marca */
   --brand-deep:#4A3932;
   --brand-grad:linear-gradient(135deg,#7E6557 0%,#6B564C 45%,#4F3E36 100%);
@@ -27,7 +27,13 @@
   --brand-grad-lite:linear-gradient(135deg,#D8CCC6 0%,#BAA9A2 55%,#A3908A 100%);
   --line:rgba(34,30,26,.16);
   --line-soft:rgba(34,30,26,.08);
-  --display:"Cormorant Garamond","Times New Roman",serif;
+  /* UMA LINHA troca a tipografia de toda a pagina. Cormorant saiu porque o
+     algarismo 1 dela e um traco com serifa, identico ao I maiusculo: "1133"
+     lia como "II33". Jost entrou porque e a fonte da yachthouse.net.br, a LP
+     que o cliente apontou como referencia, e e geometrica como a Termina.
+     Quando vier o kit da Termina (Adobe Fonts): trocar o valor aqui e o
+     <link> do Google Fonts por <link href="https://use.typekit.net/XXX.css">. */
+  --display:"Jost","Helvetica Neue",Arial,sans-serif;
   --sans:"Jost","Helvetica Neue",Arial,sans-serif;
   --gut: max(20px, env(safe-area-inset-left, 0px));
   --gutr: max(20px, env(safe-area-inset-right, 0px));
@@ -43,14 +49,14 @@ h1,h2,h3{margin:0;line-height:1.05;text-wrap:balance}
 p{margin:0;line-height:1.65}
 
 /* rótulo de seção — curto, caixa alta */
-.label{font-size:.63rem;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:var(--brand)}
+.label{font-size:.72rem;font-weight:500;letter-spacing:.34em;text-transform:uppercase;color:var(--brand)}
 .label--light{color:#D6C7BF}
-.hl{font-family:var(--display);font-weight:300;font-size:clamp(2rem,8.4vw,4rem);letter-spacing:-.015em}
+.hl{font-family:var(--display);font-weight:300;font-size:clamp(2rem,8.4vw,4rem);letter-spacing:-.022em}
 .hl em{font-style:italic;color:var(--brand)}
 
 .btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:.6em;
   background-color:var(--brand);background-image:var(--brand-grad);color:#fff;border:1px solid var(--brand-deep);
-  font-family:var(--sans);font-size:.68rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;
+  font-family:var(--sans);font-size:.73rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;
   padding:1.1em 1.9em;border-radius:0;text-decoration:none;cursor:pointer;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.15);
   transition:background-image .25s,border-color .25s,box-shadow .25s,transform .25s}
@@ -84,9 +90,9 @@ html.nav-solid .nav{background-color:rgba(243,239,232,.93);backdrop-filter:blur(
 .nav__z{height:23px;width:auto;opacity:1;filter:brightness(0) invert(1);transition:height .32s ease,filter .32s ease,opacity .32s ease}
 html.nav-solid .nav__z{height:17px;opacity:.9;filter:none}
 .nav__links{display:none;gap:26px}
-.nav__links a{font-size:.64rem;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-70);text-decoration:none;transition:color .2s}
+.nav__links a{font-size:.70rem;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-70);text-decoration:none;transition:color .2s}
 .nav__links a:hover{color:var(--brand)}
-.nav .btn{padding:.78em 1.25em;font-size:.6rem;opacity:0;visibility:hidden;transform:translateY(-5px);
+.nav .btn{padding:.78em 1.25em;font-size:.66rem;opacity:0;visibility:hidden;transform:translateY(-5px);
   transition:opacity .28s ease,transform .28s ease,visibility .28s}
 html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 
@@ -102,35 +108,35 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .hero__in{position:relative;width:100%;max-width:1320px;margin:0 auto;padding:0 var(--gutr) clamp(30px,6vw,58px) var(--gut);color:#fff}
 .hero__mark{display:none;height:clamp(26px,7vw,40px);width:auto;filter:brightness(0) invert(1);margin-bottom:clamp(16px,3.4vw,24px)}
 .hero__t span{display:block}
-.hero__t{display:inline-block;font-family:var(--sans);font-size:clamp(.8rem,3.3vw,.9rem);font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:#fff;text-shadow:0 1px 16px rgba(18,15,13,.75)}
-.hero__h{margin-top:12px;font-family:var(--display);font-weight:400;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
+.hero__t{display:inline-block;font-family:var(--sans);font-size:clamp(.86rem,3.5vw,.98rem);font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:#fff;text-shadow:0 1px 16px rgba(18,15,13,.75)}
+.hero__h{margin-top:12px;font-family:var(--display);font-weight:300;letter-spacing:-.022em;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
 .hero__scroll{display:none}
 
 /* ---------- FAIXA DE NÚMEROS ---------- */
 .nums{background:var(--sand-2);border-bottom:1px solid var(--line-soft)}
 .nums__in{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);border-left:1px solid var(--line-soft);border-right:1px solid var(--line-soft);max-width:1320px;margin:0 auto}
 .nums__in > div{background:var(--sand-2);padding:clamp(20px,4.2vw,30px) clamp(14px,3vw,22px);display:grid;gap:6px;align-content:start}
-.nums dt{font-size:.57rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
+.nums dt{font-size:.66rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
 .nums dd{font-family:var(--display);font-weight:300;font-size:clamp(1.3rem,5.4vw,2rem);line-height:1.1;font-variant-numeric:tabular-nums;text-wrap:balance}
-.nums dd small{display:block;font-family:var(--sans);font-size:.7rem;letter-spacing:.06em;color:var(--brand);margin-top:5px}
+.nums dd small{display:block;font-family:var(--sans);font-size:.78rem;letter-spacing:.06em;color:var(--brand);margin-top:5px}
 
 /* ---------- SEÇÕES ---------- */
 .sec{padding-block:clamp(46px,9vw,88px)}
 .sec__head{display:grid;gap:13px;margin-bottom:clamp(22px,4.4vw,38px)}
-.say{font-size:clamp(.95rem,3.5vw,1.05rem);color:var(--ink-70);max-width:46ch}
+.say{font-size:clamp(1.02rem,3.7vw,1.14rem);color:var(--ink-70);max-width:46ch}
 
 /* imagem sangrando */
 .bleed{position:relative}
 .bleed img{width:100%;height:clamp(300px,74svh,720px);object-fit:cover}
 .bleed__cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(80px,18vw,150px) var(--gutr) clamp(18px,3.4vw,32px) var(--gut);
   background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
-.bleed__cap .label{color:#fff;font-size:.68rem;letter-spacing:.3em}
-.bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
+.bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em}
+.bleed__cap p{font-family:var(--display);font-weight:300;letter-spacing:-.02em;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
 
 /* ---------- TIPOLOGIAS (abas) ---------- */
 .tabs{display:flex;gap:0;border:1px solid var(--line);width:100%;max-width:420px}
 .tab{flex:1;min-width:0;background:transparent;border:0;border-right:1px solid var(--line);cursor:pointer;
-  font-family:var(--sans);font-size:.64rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
+  font-family:var(--sans);font-size:.71rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
   color:var(--ink-70);padding:1.05em .6em;transition:background .2s,color .2s}
 .tab:last-child{border-right:0}
 .tab[aria-selected="true"]{background-color:var(--brand);background-image:var(--brand-grad);color:#fff}
@@ -139,13 +145,13 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .panel__m{font-family:var(--display);font-weight:300;font-size:clamp(2.6rem,12vw,4.4rem);line-height:1;color:var(--brand);font-variant-numeric:tabular-nums}
 .panel h3{font-family:var(--sans);font-size:clamp(1rem,4vw,1.2rem);font-weight:500;letter-spacing:.02em;margin-top:6px}
 .panel ul{list-style:none;padding:0;display:grid;gap:0;margin-top:18px;border-top:1px solid var(--line)}
-.panel li{font-size:.9rem;color:var(--ink-70);padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.panel li{font-size:.97rem;color:var(--ink-70);padding:12px 0;border-bottom:1px solid var(--line-soft)}
 .panel img{width:100%;height:clamp(230px,48vw,420px);object-fit:cover}
 
 /* ---------- GALERIA FILTRÁVEL ---------- */
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{background:transparent;border:1px solid var(--line);cursor:pointer;
-  font-family:var(--sans);font-size:.6rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
+  font-family:var(--sans);font-size:.67rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
   color:var(--ink-70);padding:.75em 1.1em;transition:background .2s,color .2s,border-color .2s}
 .chip[aria-pressed="true"]{background-color:var(--brand);background-image:var(--brand-grad);color:#fff;border-color:var(--brand-deep)}
 .chip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
@@ -156,7 +162,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .cell:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .cell .cap{display:block;position:absolute;left:0;right:0;bottom:0;padding:34px 11px 11px;text-align:left;
   background:linear-gradient(to top,rgba(18,15,13,.92) 0%,rgba(18,15,13,.6) 52%,rgba(18,15,13,0) 100%);color:#fff;
-  font-size:.62rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
+  font-size:.69rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
 .cell.big{grid-column:span 2}
 .cell.big img{height:clamp(210px,50vw,400px)}
 
@@ -164,7 +170,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .lb{position:fixed;inset:0;z-index:80;background:rgba(18,16,14,.94);display:grid;place-items:center;
   padding:calc(16px + env(safe-area-inset-top,0px)) var(--gutr) calc(16px + env(safe-area-inset-bottom,0px)) var(--gut)}
 .lb img{max-width:100%;max-height:78svh;object-fit:contain;width:auto}
-.lb__cap{margin-top:14px;text-align:center;color:#fff;font-size:.62rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
+.lb__cap{margin-top:14px;text-align:center;color:#fff;font-size:.69rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;opacity:.8}
 .lb__x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));
   background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;cursor:pointer;
   width:42px;height:42px;font-size:1.1rem;line-height:1;display:grid;place-items:center}
@@ -187,14 +193,14 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .player__btn:hover .player__play{background:#fff;transform:translate(-50%,-50%) scale(1.07)}
 .player__t{position:absolute;left:0;right:0;bottom:0;padding:44px 14px 13px;text-align:left;color:#fff;
   background:linear-gradient(to top,rgba(18,15,13,.92) 0%,rgba(18,15,13,.55) 50%,rgba(18,15,13,0) 100%);
-  font-size:.62rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
+  font-size:.69rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
 .player iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.video-alt{margin-top:13px;font-size:.78rem;color:var(--ink-45)}
+.video-alt{margin-top:13px;font-size:.85rem;color:var(--ink-45)}
 .video-alt a{color:var(--brand)}
 .loc{display:grid;gap:clamp(22px,4vw,44px)}
 .loc dl{border-top:1px solid var(--ink)}
 .loc dl > div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--line-soft)}
-.loc dt{font-size:.93rem}
+.loc dt{font-size:1rem}
 .loc dd{font-family:var(--display);font-size:1.3rem;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
 .loc img{width:100%;height:clamp(230px,46vw,420px);object-fit:cover}
 .aerea{position:relative;line-height:0}
@@ -207,10 +213,10 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 /* ---------- PAGAMENTO ---------- */
 .pay{border-top:1px solid var(--ink)}
 .pay__r{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line-soft)}
-.pay__k{grid-column:1/-1;font-size:.57rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
+.pay__k{grid-column:1/-1;font-size:.66rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
 .pay__v{font-family:var(--display);font-weight:300;font-size:clamp(1.5rem,6.4vw,2.2rem);font-variant-numeric:tabular-nums}
-.pay__n{font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--brand);text-align:right;white-space:nowrap}
-.note{margin-top:16px;font-size:.73rem;line-height:1.75;color:var(--ink-45);max-width:62ch}
+.pay__n{font-size:.82rem;letter-spacing:.12em;text-transform:uppercase;color:var(--brand);text-align:right;white-space:nowrap}
+.note{margin-top:16px;font-size:.81rem;line-height:1.75;color:var(--ink-45);max-width:62ch}
 
 /* ---------- FORM ---------- */
 .form-sec{color:var(--sand);position:relative;overflow:hidden;
@@ -223,7 +229,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .form-sec .say{color:rgba(243,239,232,.82)}
 form{display:grid;gap:16px}
 .field{display:grid;gap:7px}
-label{font-size:.6rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:rgba(243,239,232,.74)}
+label{font-size:.68rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:rgba(243,239,232,.74)}
 input{font-family:var(--sans);font-size:1rem;font-weight:400;padding:.95em 1em;border:1px solid rgba(243,239,232,.34);
   background:rgba(243,239,232,.06);color:var(--sand);border-radius:0;width:100%}
 input:focus{outline:none;border-color:var(--brand-soft);background:rgba(243,239,232,.12)}
@@ -233,8 +239,8 @@ input::placeholder{color:rgba(243,239,232,.5)}
 .form-sec .btn::after{background:linear-gradient(105deg,transparent 32%,rgba(255,255,255,.55) 50%,transparent 68%)}
 .form-sec .btn:hover{background-image:linear-gradient(135deg,#E6DCD7 0%,#CBBBB4 55%,#B09D97 100%);border-color:#B09D97;color:var(--ink);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 6px 18px rgba(20,14,11,.3)}
-.consent{font-size:.74rem;line-height:1.65;color:rgba(243,239,232,.7)}
-.err{font-size:.72rem;color:#F2B79B;letter-spacing:.03em}
+.consent{font-size:.82rem;line-height:1.65;color:rgba(243,239,232,.7)}
+.err{font-size:.78rem;color:#F2B79B;letter-spacing:.03em}
 .ok{border:1px solid rgba(243,239,232,.26);padding:clamp(24px,5vw,38px);display:grid;gap:12px;align-content:center;min-height:250px}
 .ok h3{font-family:var(--display);font-weight:300;font-size:2rem}
 .ok p{color:rgba(243,239,232,.82);font-size:.94rem}
@@ -245,14 +251,14 @@ footer{background:var(--sand-2)}
 .foot__m{display:flex;align-items:center;gap:24px;flex-wrap:wrap}
 .foot__m img{height:14px;opacity:.6}
 .foot__m img.z{height:18px}
-.foot small{font-size:.71rem;line-height:1.85;color:var(--ink-45)}
+.foot small{font-size:.79rem;line-height:1.85;color:var(--ink-45)}
 
 /* ---------- CTA FIXA MOBILE ---------- */
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;gap:11px;align-items:center;
   background:rgba(243,239,232,.95);backdrop-filter:blur(14px);border-top:1px solid var(--line);
   padding:10px var(--gutr) calc(10px + env(safe-area-inset-bottom,0px)) var(--gut)}
-.dock__t{flex:1;min-width:0;font-size:.62rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-70)}
-.dock .btn{padding:.85em 1.2em;font-size:.6rem}
+.dock__t{flex:1;min-width:0;font-size:.68rem;font-weight:500;letter-spacing:.09em;text-transform:uppercase;color:var(--ink-70);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock .btn{padding:.85em 1.2em;font-size:.66rem}
 
 @media (min-width:880px){
   /* a foto do desktop ja e noturna atras do texto: aqui o degrade pode ser bem leve
@@ -286,7 +292,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Jost:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&display=swap">
 </head>
 <body>
 <nav class="nav">
@@ -321,16 +327,16 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   <dl class="nums__in">
     <div><dt>Privativos</dt><dd>133–160 m²<small>duas metragens</small></dd></div>
     <div><dt>Lazer</dt><dd>12 ambientes<small>um andar inteiro</small></dd></div>
-    <div><dt>Posição</dt><dd>Frente mar<small>vista permanente</small></dd></div>
-    <div><dt>Plantas</dt><dd>2 suítes + 2 dorm.<small>ou 3 suítes</small></dd></div>
+    <div><dt>Posição</dt><dd>Frente mar<small>um dos últimos da orla</small></dd></div>
+    <div><dt>Plantas</dt><dd>3 suítes<small>ou 2 suítes + 2 dorm.</small></dd></div>
   </dl>
 </section>
 
 <section class="sec wrap" id="empreendimento">
   <div class="sec__head">
     <p class="label">O empreendimento</p>
-    <h2 class="hl">Onde o mar deixa de ser paisagem<br>e vira <em>endereço.</em></h2>
-    <p class="say">Balneário Perequê, o endereço mais exclusivo de Porto Belo — no mesmo litoral de Balneário Camboriú, logo ao sul.</p>
+    <h2 class="hl">Um dos últimos terrenos<br>frente mar <em>do Perequê.</em></h2>
+    <p class="say">A primeira linha do mar em Porto Belo já está quase toda ocupada. O Zaiden nasce em um dos poucos lotes que restavam na orla — no mesmo litoral de Balneário Camboriú, logo ao sul.</p>
   </div>
 </section>
 
@@ -356,12 +362,12 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   <div class="panel" id="p-133" role="tabpanel" aria-labelledby="tab-133">
     <div>
       <p class="panel__m">133 m²</p>
-      <h3>2 suítes + 2 dormitórios</h3>
+      <h3>3 suítes</h3>
       <ul>
+        <li>Três suítes completas</li>
         <li>Living e varanda voltados ao mar</li>
         <li>Cozinha integrada ao estar</li>
-        <li>Suíte principal com closet</li>
-        <li>Quatro dormitórios ao todo</li>
+        <li>Suíte máster com closet</li>
       </ul>
     </div>
     <img src="/static/zaiden/living-01.webp" alt="Estar com cozinha integrada, ilha curva e banquetas altas">
@@ -370,12 +376,12 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   <div class="panel" id="p-160" role="tabpanel" aria-labelledby="tab-160" hidden>
     <div>
       <p class="panel__m">160 m²</p>
-      <h3>3 suítes</h3>
+      <h3>2 suítes + 2 dormitórios</h3>
       <ul>
-        <li>Três suítes completas</li>
+        <li>Quatro dormitórios ao todo</li>
         <li>Living ampliado com varanda</li>
         <li>Suíte máster com closet e vista</li>
-        <li>Metragem concentrada em privacidade</li>
+        <li>Cozinha integrada ao estar</li>
       </ul>
     </div>
     <img src="/static/zaiden/suite-02.webp" alt="Suíte máster com cama baixa, paredes curvas e luz natural">
@@ -500,7 +506,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
           <p class="label label--light">Fale com um especialista</p>
           <h2 class="hl">Tabela, plantas e <em>disponibilidade.</em></h2>
         </div>
-        <p class="say">Preencha seus dados e um especialista da Le Prime entra em contato com as unidades frente mar ainda disponíveis.</p>
+        <p class="say">Preencha seus dados e um especialista entra em contato com as unidades frente mar ainda disponíveis.</p>
       </div>
       <div>
         <form id="lead" novalidate>
@@ -521,12 +527,12 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
           <input type="hidden" name="anuncio" id="d-utm-content">
           <p class="err" id="d-err" hidden></p>
           <button class="btn" type="submit">Receber informações</button>
-          <p class="consent">Ao enviar, você autoriza o contato da Le Prime Empreendimentos sobre o Zaiden Oásis Residence.</p>
+          <p class="consent">Ao enviar, você autoriza o contato sobre o Zaiden Oásis Residence.</p>
         </form>
         <div class="ok" id="d-ok" hidden>
           <p class="label label--light">Recebido</p>
           <h3>Obrigado.</h3>
-          <p>Um especialista da Le Prime entra em contato pelo WhatsApp informado com a tabela completa e a disponibilidade das unidades.</p>
+          <p>Um especialista entra em contato pelo WhatsApp informado com a tabela completa e a disponibilidade das unidades.</p>
         </div>
       </div>
     </div>
@@ -536,13 +542,12 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 <footer>
   <div class="foot wrap">
     <div class="foot__m">
-      <img src="/static/zaiden/logo-leprime.svg" alt="Le Prime Empreendimentos">
       <img class="z" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden Oásis Residence">
     </div>
     <small>
       Zaiden Oásis Residence — Av. Senador Atílio Fontana, esq. Rua Pedro Reig, Balneário Perequê, Porto Belo/SC.<br>
       Imagens meramente ilustrativas. Projeto e condições sujeitos a alteração sem aviso prévio.<br>
-      © Le Prime Empreendimentos — todos os direitos reservados.
+      © Zaiden Oásis Residence — todos os direitos reservados.
     </small>
   </div>
 </footer>
