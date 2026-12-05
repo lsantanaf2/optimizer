@@ -98,8 +98,8 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 
 /* ---------- HERO: imagem na primeira tela ---------- */
 .hero{position:relative;min-height:88svh;display:flex;align-items:flex-end;overflow:hidden;background:var(--sand-3)}
-.hero__pic,.hero__pic img{position:absolute;inset:0;width:100%;height:100%}
-.hero__pic img{object-fit:cover;object-position:50% 50%}
+.hero__pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;
+  background:var(--sand-3);border:0;display:block}
 /* topo limpo: o escurecimento so comeca na metade da imagem e termina suave.
    O foco no canto inferior esquerdo e quem garante a leitura de logo, titulo e botoes. */
 .hero__veil{position:absolute;inset:0;background:
@@ -311,10 +311,9 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 </nav>
 
 <header class="hero">
-  <picture class="hero__pic">
-    <source media="(min-width:880px)" srcset="/static/zaiden/hero-desktop.webp">
-    <img src="/static/zaiden/torre.webp" alt="Torre do Zaiden Oásis Residence, fachada branca em curvas iluminada ao entardecer">
-  </picture>
+  <video class="hero__pic" id="heroVid" autoplay muted loop playsinline preload="metadata"
+         poster="/static/zaiden/hero-poster.jpg"
+         aria-label="Filme do Zaiden Oásis Residence"></video>
   <div class="hero__veil"></div>
   <div class="hero__in">
     <img class="hero__mark" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden">
@@ -559,6 +558,33 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 
 <script>
 (function () {
+  /* ---- video do hero -------------------------------------------------
+     Dentro de <video> o atributo media no <source> nao funciona (os
+     navegadores removeram; so <picture> tem isso), entao a escolha entre
+     16:9 e 9:16 e feita aqui pela largura da tela. Quem pediu menos
+     movimento no sistema nao recebe video: fica so o poster. */
+  var vid = document.getElementById('heroVid');
+  if (vid) {
+    var largo = window.matchMedia('(min-width: 880px)');
+    var parado = window.matchMedia('(prefers-reduced-motion: reduce)');
+    var aplicar = function () {
+      // a capa certa vale tambem para quem nao recebe video
+      vid.poster = largo.matches ? '/static/zaiden/hero-poster.jpg'
+                                 : '/static/zaiden/hero-poster-9x16.jpg';
+      if (parado.matches) { vid.removeAttribute('autoplay'); vid.removeAttribute('src'); vid.load(); return; }
+      var alvo = largo.matches ? '/static/zaiden/hero-16x9.mp4'
+                               : '/static/zaiden/hero-9x16.mp4';
+      if (vid.getAttribute('src') === alvo) return;
+      vid.setAttribute('src', alvo);
+      vid.load();
+      var pr = vid.play();
+      if (pr && pr.catch) pr.catch(function () {});   // autoplay negado: fica o poster
+    };
+    aplicar();
+    largo.addEventListener('change', aplicar);
+    parado.addEventListener('change', aplicar);
+  }
+
   /* ---- barra do topo: transparente na primeira tela, solida ao rolar ---- */
   var root = document.documentElement;
   function navState() { root.classList.toggle('nav-solid', window.scrollY > 24); }
