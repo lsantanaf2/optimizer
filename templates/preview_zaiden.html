@@ -114,6 +114,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
    O foco no canto inferior esquerdo e quem garante a leitura de logo, titulo e botoes. */
 .hero__veil{position:absolute;inset:0;background:
   radial-gradient(95% 110% at 8% 95%,rgba(14,11,9,.70) 0%,rgba(14,11,9,.40) 38%,rgba(14,11,9,.10) 65%,rgba(14,11,9,0) 80%),
+  linear-gradient(to bottom,rgba(10,8,7,.66) 0%,rgba(10,8,7,.40) 6%,rgba(10,8,7,.12) 13%,rgba(10,8,7,0) 20%),
   linear-gradient(to bottom,rgba(18,15,13,0) 0%,rgba(18,15,13,0) 48%,rgba(18,15,13,.34) 68%,rgba(18,15,13,.62) 86%,rgba(18,15,13,.78) 100%)}
 .hero__in{position:relative;width:100%;max-width:1320px;margin:0 auto;padding:0 var(--gutr) clamp(30px,6vw,58px) var(--gut);color:#fff}
 .hero__mark{display:none;height:clamp(26px,7vw,40px);width:auto;filter:brightness(0) invert(1);margin-bottom:clamp(16px,3.4vw,24px)}
@@ -321,7 +322,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 </nav>
 
 <header class="hero">
-  <video class="hero__pic" id="heroVid" autoplay muted loop playsinline preload="metadata"
+  <video class="hero__pic" id="heroVid" autoplay muted loop playsinline preload="auto"
          poster="/static/zaiden/hero-poster.jpg?v={{ version }}"
          aria-label="Filme do Zaiden Oásis Residence"></video>
   <div class="hero__veil"></div>
@@ -602,7 +603,17 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     parado.addEventListener('change', aplicar);
     // redes: alguns navegadores so liberam depois que ha dados, ou depois do
     // primeiro gesto na pagina
-    vid.addEventListener('canplay', tentarTocar);
+    ['canplay','loadeddata','loadedmetadata'].forEach(function (ev) {
+      vid.addEventListener(ev, tentarTocar);
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden && vid.paused) tentarTocar();
+    });
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting && vid.paused) tentarTocar(); });
+      }, { threshold: 0.1 }).observe(vid);
+    }
     ['pointerdown','touchstart','keydown','scroll'].forEach(function (ev) {
       window.addEventListener(ev, function uma() {
         window.removeEventListener(ev, uma);
