@@ -6,10 +6,12 @@ Fluxo: Login/Registro → Conectar Meta (se primeiro acesso) → Dashboard
 import os
 import hashlib
 import hmac
+import json
 import secrets
 import logging
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from functools import wraps
 from flask import Blueprint, request, redirect, session, url_for, render_template
 from urllib.parse import quote
@@ -20,6 +22,8 @@ from modules.database import fetch_one, execute_returning, execute
 from modules.token_crypto import encrypt_token, decrypt_token, is_encrypted
 
 logger = logging.getLogger(__name__)
+
+_BR_TZ = ZoneInfo('America/Sao_Paulo')
 
 auth_bp = Blueprint('auth', __name__, url_prefix='/auth')
 
@@ -36,32 +40,122 @@ MSG_REGISTRO_FECHADO = 'Cadastro fechado. Peça acesso ao administrador.'
 
 # --- Autorização ---
 
-_acesso_cache = {}          # user_id -> (liberado, monotonic de quando checou)
-_ACESSO_TTL = 60
+_conta_cache = {}           # user_id -> (estado, monotonic de quando checou)
+_CONTA_TTL = 60
+
+# Sessão aberta há mais que isto é derrubada, mesmo em uso contínuo. Sem uso,
+# ela cai antes: PERMANENT_SESSION_LIFETIME (7 dias, modules/seguranca.py).
+SESSAO_MAX_SEGUNDOS = 30 * 86400
+
+
+def _estado_conta(user_id):
+    """{'liberado', 'versao'} da conta, com cache curto por worker. None se não existe.
+
+    Erro de banco devolve None (fail closed) e não entra no cache.
+    """
+    if not user_id:
+        return None
+    chave = str(user_id)
+    agora = time.monotonic()
+    hit = _conta_cache.get(chave)
+    if hit and agora - hit[1] < _CONTA_TTL:
+        return hit[0]
+    try:
+        row = fetch_one("SELECT acesso_liberado, sessao_versao FROM app_users WHERE id = %s",
+                        (chave,))
+    except Exception as e:
+        logger.error(f"Falha ao checar acesso de {chave}: {e}")
+        return None
+    estado = ({'liberado': bool(row.get('acesso_liberado')),
+               'versao': row.get('sessao_versao')} if row else None)
+    _conta_cache[chave] = (estado, agora)
+    return estado
+
+
+def _esquecer_conta(user_id):
+    _conta_cache.pop(str(user_id), None)
 
 
 def acesso_liberado(user_id):
     """True só para usuário que existe E tem app_users.acesso_liberado.
 
     Estar logado não basta: o cookie de sessão sobrevive à exclusão da conta,
-    então a checagem é contra o banco, com cache curto por worker. Erro de
-    banco nega (fail closed) — sem banco a aplicação não funciona mesmo.
+    então a checagem é contra o banco, com cache curto por worker.
     """
-    if not user_id:
+    estado = _estado_conta(user_id)
+    return bool(estado and estado['liberado'])
+
+
+def sessao_valida():
+    """A sessão logada atual ainda vale?
+
+    O cookie é assinado e o servidor não guarda sessão, então revogar é trocar
+    o número: app_users.sessao_versao sobe na troca de senha, no "encerrar
+    sessões" e ao ativar o segundo fator; cookie com número velho cai. Sessão
+    sem número é de antes do segundo fator e também cai.
+    """
+    estado = _estado_conta(session.get('user_id'))
+    if not estado or not estado['liberado']:
         return False
+    sv = session.get('sv')
+    if sv is None or sv != estado['versao']:
+        return False
+    return time.time() - (session.get('login_em') or 0) < SESSAO_MAX_SEGUNDOS
+
+
+def _abrir_sessao(user_id, email):
+    """Login concluído (senha + segundo fator): sessão nova do zero."""
+    _esquecer_conta(user_id)
+    estado = _estado_conta(user_id) or {}
+    session.clear()
+    session.permanent = True
+    session['user_id'] = str(user_id)
+    session['user_email'] = email
+    session['sv'] = estado.get('versao')
+    session['login_em'] = int(time.time())
+
+
+def _revogar_sessoes(user_id):
+    """Derruba todas as sessões da conta; a atual continua se reabrir com o número novo."""
+    row = execute_returning(
+        "UPDATE app_users SET sessao_versao = sessao_versao + 1 WHERE id = %s "
+        "RETURNING sessao_versao", (str(user_id),))
+    _esquecer_conta(user_id)
+    return row['sessao_versao'] if row else None
+
+
+# --- Token Meta do usuário ---
+#
+# Fica no banco (cifrado) e num cache de 60 s por worker. Antes ia para o
+# cookie de sessão, que é assinado mas legível: quem pegasse o cookie levava
+# um token com ads_management que vale 60 dias fora daqui.
+
+_token_cache = {}           # user_id -> (token ou None, monotonic)
+
+
+def token_meta_do_usuario(user_id):
+    if not user_id:
+        return None
     chave = str(user_id)
     agora = time.monotonic()
-    hit = _acesso_cache.get(chave)
-    if hit and agora - hit[1] < _ACESSO_TTL:
+    hit = _token_cache.get(chave)
+    if hit and agora - hit[1] < _CONTA_TTL:
         return hit[0]
     try:
-        row = fetch_one("SELECT acesso_liberado FROM app_users WHERE id = %s", (chave,))
-        ok = bool(row and row.get('acesso_liberado'))
+        row = fetch_one(
+            """SELECT access_token FROM user_meta_tokens
+               WHERE user_id = %s AND (expires_at IS NULL OR expires_at > NOW())""",
+            (chave,))
+        token = decrypt_token(row['access_token']) if row else None
     except Exception as e:
-        logger.error(f"Falha ao checar acesso de {chave}: {e}")
-        return False
-    _acesso_cache[chave] = (ok, agora)
-    return ok
+        logger.error(f"Falha ao ler token Meta de {chave}: {e}")
+        return None
+    _token_cache[chave] = (token, agora)
+    return token
+
+
+def esquecer_token_meta(user_id):
+    _token_cache.pop(str(user_id), None)
 
 
 # --- Helpers de senha ---
@@ -144,7 +238,7 @@ def meta_required(f):
     def decorated(*args, **kwargs):
         if not session.get('user_id'):
             return redirect(url_for('auth.login_page'))
-        if not session.get('access_token'):
+        if not token_meta_do_usuario(session['user_id']):
             return redirect(url_for('auth.connect_meta_page'))
         return f(*args, **kwargs)
     return decorated
@@ -176,7 +270,8 @@ def login_submit():
         return render_template('auth/login.html',
                                error='Muitas tentativas. Aguarde alguns minutos.'), 429
 
-    user = fetch_one("SELECT id, email, password_hash FROM app_users WHERE email = %s", (email,))
+    user = fetch_one("SELECT id, email, password_hash, totp_segredo IS NOT NULL AS tem_2fa "
+                     "FROM app_users WHERE email = %s", (email,))
 
     if not user or not verify_password(password, user['password_hash']):
         return render_template('auth/login.html', error='Email ou senha incorretos.')
@@ -193,28 +288,37 @@ def login_submit():
         return render_template('auth/login.html',
                                error='Acesso ainda não liberado. Fale com o administrador.'), 403
 
-    # Login OK — setar sessão
-    session['user_id'] = str(user['id'])
-    session['user_email'] = user['email']
+    # Senha certa ainda não é login: falta o segundo fator. A sessão guarda
+    # só "senha conferida para tal conta", válida por 10 min.
+    session.clear()
+    session['pre_2fa'] = {'uid': str(user['id']), 'email': user['email'],
+                          'em': int(time.time())}
+    if user.get('tem_2fa'):
+        return redirect(url_for('auth.segundo_fator'))
+    return redirect(url_for('auth.configurar_segundo_fator'))
 
-    # Verificar se tem Meta token no banco (decifra se necessário).
-    # Defense in depth: NADA neste bloco pode derrubar o login — pior caso,
-    # o usuário é mandado reconectar o Meta.
+
+def _destino_pos_login(user_id):
+    """Para onde vai quem acabou de entrar: painel, ou reconectar a Meta.
+
+    Defense in depth: NADA aqui pode derrubar o login — pior caso, o usuário
+    é mandado reconectar o Meta.
+    """
     try:
         token_row = fetch_one(
             "SELECT access_token, expires_at FROM user_meta_tokens WHERE user_id = %s",
-            (user['id'],)
+            (user_id,)
         )
         if token_row and token_row.get('expires_at') and \
                 token_row['expires_at'].replace(tzinfo=None) < datetime.utcnow():
             # Platform Terms 3.d.ii: token expirado não deve ser retido — deleta e
             # manda reconectar (o token não funcionaria de qualquer forma)
-            logger.info(f"Token Meta expirado para user {user['id']} — removendo do banco.")
+            logger.info(f"Token Meta expirado para user {user_id} — removendo do banco.")
             try:
-                execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user['id'],))
+                execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user_id,))
             except Exception as e:
                 logger.error(f"Falha ao remover token expirado: {e}")
-            return redirect(url_for('auth.connect_meta_page'))
+            return url_for('auth.connect_meta_page')
         if token_row:
             stored = token_row['access_token']
             # Re-criptografa tokens legados em plaintext encontrados no banco
@@ -222,24 +326,227 @@ def login_submit():
                 try:
                     execute(
                         "UPDATE user_meta_tokens SET access_token = %s WHERE user_id = %s",
-                        (encrypt_token(stored), user['id'])
+                        (encrypt_token(stored), user_id)
                     )
                 except Exception as e:
                     logger.warning(f"Falha ao re-criptografar token legado: {e}")
-            session['access_token'] = decrypt_token(stored)
-            return redirect(url_for('index'))
+            decrypt_token(stored)           # levanta se a chave não bate
+            esquecer_token_meta(user_id)
+            return url_for('index')
     except Exception as e:
         # Token cifrado com APP_SECRET antigo, corrompido, ou erro inesperado →
         # remove e manda reconectar. Loga o traceback para diagnóstico.
-        logger.exception(f"Falha no bloco de token Meta do login para user {user['id']}: {e}")
+        logger.exception(f"Falha no bloco de token Meta do login para user {user_id}: {e}")
         try:
-            execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user['id'],))
+            execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user_id,))
         except Exception as ee:
             logger.error(f"Falha ao remover token problemático: {ee}")
-        return redirect(url_for('auth.connect_meta_page'))
+        return url_for('auth.connect_meta_page')
 
     # Sem Meta conectado — redirecionar para conectar
-    return redirect(url_for('auth.connect_meta_page'))
+    return url_for('auth.connect_meta_page')
+
+
+# --- Segundo fator (Google Authenticator) ---
+#
+# Login = senha + código de 6 dígitos do app no celular. Sem o celular, a
+# senha sozinha não abre nada. Primeiro login depois da ativação: mostra o QR
+# para parear e 8 códigos de recuperação (uso único) para o caso de perder o
+# celular. Perdeu os dois: zerar no banco (ver migration 2026-12-05).
+
+_PRE_2FA_VALIDADE = 600         # segundos entre senha conferida e código
+_FALHAS_PARA_BLOQUEIO = 5       # códigos errados seguidos → bloqueia 15 min
+
+
+def _pre_2fa():
+    """Dados do login em andamento (senha já conferida), ou None."""
+    pre = session.get('pre_2fa')
+    if not pre or time.time() - (pre.get('em') or 0) > _PRE_2FA_VALIDADE:
+        return None
+    if not acesso_liberado(pre.get('uid')):
+        return None
+    return pre
+
+
+def _agora_do_banco():
+    """Epoch do Postgres. O relógio do container anda ~100 s atrás (CLAUDE.md)."""
+    return int(fetch_one("SELECT EXTRACT(EPOCH FROM NOW())::bigint AS agora")['agora'])
+
+
+def _conferir_codigo_totp(uid, segredo_cifrado, digitado):
+    """Código válido e ainda não usado? Grava o passo para impedir reuso."""
+    from modules import totp
+    passo = totp.passo_do_codigo(decrypt_token(segredo_cifrado), digitado, _agora_do_banco())
+    if passo is None:
+        return False
+    usados = execute(
+        "UPDATE app_users SET totp_ultimo_passo = %s WHERE id = %s "
+        "AND (totp_ultimo_passo IS NULL OR totp_ultimo_passo < %s)",
+        (passo, uid, passo))
+    return bool(usados)
+
+
+def _normalizar_recuperacao(digitado):
+    return ''.join(ch for ch in str(digitado or '').lower() if ch.isalnum())
+
+
+def _conferir_recuperacao(uid, digitado):
+    """Código de recuperação válido? Consome (cada um vale uma vez)."""
+    alvo = _normalizar_recuperacao(digitado)
+    if len(alvo) != 10:
+        return False
+    row = fetch_one("SELECT totp_recuperacao FROM app_users WHERE id = %s", (uid,))
+    hashes = list((row or {}).get('totp_recuperacao') or [])
+    for h in hashes:
+        if check_password_hash(h, alvo):
+            hashes.remove(h)
+            execute("UPDATE app_users SET totp_recuperacao = %s::jsonb WHERE id = %s",
+                    (json.dumps(hashes), uid))
+            logger.warning(f"2FA: código de recuperação usado ({uid}); restam {len(hashes)}.")
+            return True
+    return False
+
+
+def _novos_codigos_recuperacao():
+    """8 códigos legíveis (sem 0/o/1/l/i) e os hashes que vão para o banco."""
+    alfabeto = 'abcdefghjkmnpqrstuvwxyz23456789'
+    codigos = [''.join(secrets.choice(alfabeto) for _ in range(10)) for _ in range(8)]
+    hashes = [generate_password_hash(c, method='pbkdf2:sha256:100000') for c in codigos]
+    return [f'{c[:5]}-{c[5:]}' for c in codigos], hashes
+
+
+def _bloqueado(uid):
+    row = fetch_one("SELECT totp_bloqueado_ate > NOW() AS bloqueado FROM app_users WHERE id = %s",
+                    (uid,))
+    return bool(row and row.get('bloqueado'))
+
+
+def _registrar_falha(uid, email):
+    """Conta o erro; na 5ª seguida bloqueia 15 min e avisa por push."""
+    row = execute_returning(
+        """UPDATE app_users SET
+              totp_falhas = CASE WHEN totp_falhas + 1 >= %s THEN 0 ELSE totp_falhas + 1 END,
+              totp_bloqueado_ate = CASE WHEN totp_falhas + 1 >= %s
+                                        THEN NOW() + INTERVAL '15 minutes'
+                                        ELSE totp_bloqueado_ate END
+            WHERE id = %s
+            RETURNING totp_falhas = 0 AS bloqueou""",
+        (_FALHAS_PARA_BLOQUEIO, _FALHAS_PARA_BLOQUEIO, uid))
+    if row and row.get('bloqueou'):
+        from modules.rate_limiter import _client_ip
+        logger.warning(f"2FA: {_FALHAS_PARA_BLOQUEIO} códigos errados para {uid} "
+                       f"(ip={_client_ip()}) — bloqueado 15 min.")
+        try:
+            from modules import crm_push
+            crm_push.avisar(
+                titulo='⚠️ Senha certa, código errado',
+                corpo=(f'{_FALHAS_PARA_BLOQUEIO} códigos errados no login de {email}. '
+                       'Se não foi você, troque a senha.'),
+                url='/auth/account/profile', tag='alerta-2fa')
+        except Exception as e:
+            logger.error(f"2FA: falha ao mandar alerta push: {e}")
+
+
+def _zerar_falhas(uid):
+    execute("UPDATE app_users SET totp_falhas = 0, totp_bloqueado_ate = NULL WHERE id = %s",
+            (uid,))
+
+
+@auth_bp.route('/2fa', methods=['GET', 'POST'])
+def segundo_fator():
+    pre = _pre_2fa()
+    if not pre:
+        return redirect(url_for('auth.login_page'))
+    uid = pre['uid']
+    row = fetch_one("SELECT totp_segredo FROM app_users WHERE id = %s", (uid,))
+    if not (row and row.get('totp_segredo')):
+        return redirect(url_for('auth.configurar_segundo_fator'))
+
+    if request.method == 'GET':
+        return render_template('auth/segundo_fator.html')
+
+    from modules.rate_limiter import _client_ip, is_allowed
+    if not is_allowed(f'2fa-ip|{_client_ip()}', 10, 300) or _bloqueado(uid):
+        return render_template('auth/segundo_fator.html',
+                               error='Muitas tentativas. Aguarde 15 minutos.'), 429
+
+    digitado = (request.form.get('codigo') or '').strip()
+    ok = (_conferir_codigo_totp(uid, row['totp_segredo'], digitado)
+          or _conferir_recuperacao(uid, digitado))
+    if not ok:
+        _registrar_falha(uid, pre['email'])
+        return render_template('auth/segundo_fator.html',
+                               error='Código inválido ou já usado. Use o código atual do app.'), 400
+
+    _zerar_falhas(uid)
+    _abrir_sessao(uid, pre['email'])
+    return redirect(_destino_pos_login(uid))
+
+
+@auth_bp.route('/2fa/configurar', methods=['GET', 'POST'])
+def configurar_segundo_fator():
+    """Pareamento: QR → código do app → ativa e mostra os códigos de recuperação."""
+    from modules import totp
+    pre = _pre_2fa()
+    if not pre:
+        return redirect(url_for('auth.login_page'))
+    uid, email = pre['uid'], pre['email']
+    row = fetch_one("SELECT totp_segredo, totp_pendente FROM app_users WHERE id = %s", (uid,))
+    if row and row.get('totp_segredo'):
+        return redirect(url_for('auth.segundo_fator'))
+
+    # Segredo pendente fica no banco (cifrado), não no cookie: o cookie é legível.
+    pendente = (row or {}).get('totp_pendente')
+    if not pendente:
+        pendente = encrypt_token(totp.novo_segredo())
+        execute("UPDATE app_users SET totp_pendente = %s WHERE id = %s", (pendente, uid))
+    segredo = decrypt_token(pendente)
+
+    def _tela(error=None, status=200):
+        return render_template(
+            'auth/configurar_2fa.html', error=error,
+            qr_svg=totp.qr_svg(totp.uri(segredo, email)),
+            segredo_legivel=' '.join(segredo[i:i + 4] for i in range(0, len(segredo), 4)),
+        ), status
+
+    if request.method == 'GET':
+        return _tela()
+
+    from modules.rate_limiter import _client_ip, is_allowed
+    if not is_allowed(f'2fa-ip|{_client_ip()}', 10, 300):
+        return _tela('Muitas tentativas. Aguarde alguns minutos.', 429)
+
+    passo = totp.passo_do_codigo(segredo, request.form.get('codigo'), _agora_do_banco())
+    if passo is None:
+        return _tela('Código não confere. Confira se o app mostra a conta OPTIMIZER e '
+                     'digite o código atual.', 400)
+
+    codigos, hashes = _novos_codigos_recuperacao()
+    ativou = execute(
+        """UPDATE app_users SET totp_segredo = totp_pendente, totp_pendente = NULL,
+                  totp_ativado_em = NOW(), totp_ultimo_passo = %s,
+                  totp_recuperacao = %s::jsonb, totp_falhas = 0,
+                  totp_bloqueado_ate = NULL, sessao_versao = sessao_versao + 1
+           WHERE id = %s AND totp_segredo IS NULL AND totp_pendente = %s""",
+        (passo, json.dumps(hashes), uid, pendente))
+    if not ativou:
+        return redirect(url_for('auth.login_page'))
+    logger.warning(f"2FA ativado para {uid}.")
+
+    _abrir_sessao(uid, email)
+    return render_template('auth/codigos_recuperacao.html', codigos=codigos,
+                           destino=_destino_pos_login(uid))
+
+
+@auth_bp.route('/encerrar-sessoes', methods=['POST'])
+@login_required
+def encerrar_sessoes():
+    """Derruba as sessões de todos os aparelhos; esta continua aberta."""
+    uid = session['user_id']
+    versao = _revogar_sessoes(uid)
+    session['sv'] = versao
+    logger.warning(f"Sessões encerradas a pedido ({uid}).")
+    return {'success': True}
 
 
 @auth_bp.route('/register', methods=['GET'])
@@ -324,7 +631,7 @@ def meta_callback():
         f"client_secret={APP_SECRET}&code={code}"
     )
 
-    response = req.get(token_url).json()
+    response = req.get(token_url, timeout=15).json()
     access_token = response.get('access_token')
 
     if not access_token:
@@ -396,8 +703,8 @@ def meta_callback():
     except Exception as e:
         logger.warning(f"Falha ao registrar consent (coluna pode não existir ainda): {e}")
 
-    # Setar na sessão (plaintext — nunca armazenamos o token cifrado na sessão)
-    session['access_token'] = access_token
+    # O token não vai para a sessão (cookie legível); obter_token lê do banco.
+    esquecer_token_meta(user_id)
 
     # Compatibilidade: salvar token.json para funções legadas
     import json
@@ -424,7 +731,9 @@ def account_profile():
 
     # Dados do usuário
     user = fetch_one(
-        "SELECT email, plan, created_at FROM app_users WHERE id = %s",
+        "SELECT email, plan, created_at, totp_ativado_em, "
+        "COALESCE(jsonb_array_length(totp_recuperacao), 0) AS codigos_restantes "
+        "FROM app_users WHERE id = %s",
         (user_id,)
     )
     if not user:
@@ -500,7 +809,10 @@ def account_profile():
         ga_configured=ga_configured,
         ga_connected=ga_connected,
         ga_customer_id=ga_customer_id,
-        ga_connected_at=ga_connected_at
+        ga_connected_at=ga_connected_at,
+        totp_ativado_em=(user['totp_ativado_em'].astimezone(_BR_TZ).strftime('%d/%m/%Y')
+                         if user.get('totp_ativado_em') else None),
+        codigos_restantes=user.get('codigos_restantes') or 0,
     )
 
 
@@ -516,8 +828,8 @@ def change_password():
     if not current_pwd or not new_pwd:
         return {'error': 'Preencha todos os campos.'}, 400
 
-    if len(new_pwd) < 6:
-        return {'error': 'A nova senha deve ter pelo menos 6 caracteres.'}, 400
+    if len(new_pwd) < 10:
+        return {'error': 'A nova senha deve ter pelo menos 10 caracteres.'}, 400
 
     user = fetch_one(
         "SELECT password_hash FROM app_users WHERE id = %s",
@@ -530,6 +842,9 @@ def change_password():
         "UPDATE app_users SET password_hash = %s, updated_at = NOW() WHERE id = %s",
         (hash_password(new_pwd), session['user_id'])
     )
+    # Senha nova derruba as sessões abertas em outros aparelhos (quem trocou
+    # porque desconfiou de vazamento não precisa lembrar de fazer mais nada).
+    session['sv'] = _revogar_sessoes(session['user_id'])
     return {'success': True}
 
 
@@ -539,6 +854,7 @@ def disconnect_meta():
     """Remove token Meta do banco e da sessão."""
     user_id = session['user_id']
     execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user_id,))
+    esquecer_token_meta(user_id)
     session.pop('access_token', None)
     session.pop('account_id', None)
     session.pop('account_name', None)
@@ -564,7 +880,7 @@ def account_presets():
     accounts = list_imported_accounts(user_id)
 
     # Tentar preencher nomes faltantes via Meta API
-    access_token = session.get('access_token')
+    access_token = token_meta_do_usuario(user_id)
     if access_token:
         from facebook_business.api import FacebookAdsApi
         from facebook_business.adobjects.adaccount import AdAccount

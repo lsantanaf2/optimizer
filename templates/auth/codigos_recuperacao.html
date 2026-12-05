@@ -1,0 +1,30 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}Códigos de recuperação — OPTIMIZER{% endblock %}
+
+{% block auth_content %}
+<div class="auth-logo">
+    <div class="icon">✅</div>
+    <h1>Verificação ativa</h1>
+    <p>Guarde estes códigos agora — eles não aparecem de novo</p>
+</div>
+
+<div style="font-size: 13px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 16px;">
+    Se perder o celular, cada código abaixo substitui o do app <strong>uma vez</strong>.
+    Salve num lugar fora deste computador (gerenciador de senhas, papel).
+</div>
+
+<pre id="codigos" style="background: var(--bg-deep); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px; font-size: 15px; line-height: 1.8; text-align: center; color: var(--text-primary);
+    user-select: all; margin-bottom: 12px;">{% for c in codigos %}{{ c }}
+{% endfor %}</pre>
+
+<button type="button" class="auth-btn" style="background: var(--bg-deep); color: var(--text-primary); border: 1px solid var(--border);"
+    onclick="navigator.clipboard.writeText(document.getElementById('codigos').textContent.trim()); this.textContent='Copiado ✓';">
+    Copiar códigos
+</button>
+<a href="{{ destino }}" class="auth-btn auth-btn-primary"
+    style="display: block; text-align: center; text-decoration: none; box-sizing: border-box;">
+    Já guardei — entrar
+</a>
+{% endblock %}

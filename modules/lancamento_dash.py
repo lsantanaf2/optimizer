@@ -1403,12 +1403,18 @@ def lancamento_criativo(slug, ad_id):
     try:
         d = meta_get(f'{GRAPH_BASE}/{ad_id}', {
             'access_token': token,
-            'fields': ('name,creative{thumbnail_url,image_url,title,body,'
+            'fields': ('name,account_id,creative{thumbnail_url,image_url,title,body,'
                        'object_story_spec,asset_feed_spec}'),
         })
     except Exception as e:
         logger.warning(f'[lancamento:{slug}] criativo {ad_id} falhou: {e}')
         return jsonify({'success': False, 'error': str(e)}), 502
+
+    # O token da agência enxerga todas as contas: sem esta conferência, quem
+    # tem o link de um lançamento lia criativo de cliente alheio pelo ad_id.
+    conta_do_lancamento = str(_cfg(slug).get('ad_account_id', '')).replace('act_', '')
+    if str(d.get('account_id', '')).replace('act_', '') != conta_do_lancamento:
+        return jsonify({'success': False, 'error': 'Anúncio não pertence a este lançamento'}), 404
 
     c = d.get('creative') or {}
     spec = c.get('object_story_spec') or {}

@@ -202,7 +202,14 @@ def meta_get(url, params=None, *, timeout=30):
     """
     for attempt in range(MAX_RETRIES + 1):
         _throttle()
-        resp = requests.get(url, params=params, timeout=timeout)
+        try:
+            resp = requests.get(url, params=params, timeout=timeout)
+        except requests.RequestException as e:
+            # A mensagem do requests traz a URL com access_token. `from None`
+            # também tira a exceção original do traceback impresso no log.
+            from modules.seguranca import sem_segredos
+            raise Exception(f'Meta API: falha de rede ({type(e).__name__}): '
+                            f'{sem_segredos(e)}') from None
         usage_pct = _update_usage_state(resp.headers)
         _log_api_call(url, resp.status_code, usage_pct)
 

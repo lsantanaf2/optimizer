@@ -39,6 +39,11 @@ if _missing:
 app = Flask(__name__, static_folder='static')
 app.secret_key = os.getenv('FLASK_SECRET_KEY') or os.urandom(32)
 
+# Cookie seguro, checagem de origem dos POSTs, cabeçalhos e limpeza de token
+# nas respostas públicas (ver modules/seguranca.py).
+from modules import seguranca
+seguranca.instalar(app)
+
 # ── Cache-busting para assets estáticos (hot-reload via ?v=VERSION) ────────────
 # Flask por padrão envia Cache-Control: public, max-age=43200 (12h). Isso faz
 # com que navegadores segurem CSS/JS antigos mesmo depois de novo deploy.
@@ -58,7 +63,7 @@ app.register_blueprint(anuncios_bp)
 from modules.instagram_downloader import instagram_dl_bp
 app.register_blueprint(instagram_dl_bp)
 
-from modules.auth import auth_bp, login_required, meta_required, acesso_liberado
+from modules.auth import auth_bp, login_required, meta_required, sessao_valida, token_meta_do_usuario
 app.register_blueprint(auth_bp)
 
 from modules.meta_compliance import compliance_bp
@@ -99,7 +104,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.85.0"
+VERSION = "v2.86.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -156,6 +161,22 @@ def ensure_db():
     if not _compliance_swept:
         _compliance_swept = True
         from modules.database import execute
+        # Login depende destas colunas (segundo fator e sessão revogável):
+        # bloco próprio para não ser pulado por falha nas outras migrações.
+        # Ver database/migrations/2026-12-05-segundo-fator-e-sessao.sql.
+        try:
+            execute("""
+                ALTER TABLE app_users
+                    ADD COLUMN IF NOT EXISTS sessao_versao integer NOT NULL DEFAULT 1,
+                    ADD COLUMN IF NOT EXISTS totp_segredo text,
+                    ADD COLUMN IF NOT EXISTS totp_pendente text,
+                    ADD COLUMN IF NOT EXISTS totp_ativado_em timestamptz,
+                    ADD COLUMN IF NOT EXISTS totp_ultimo_passo bigint,
+                    ADD COLUMN IF NOT EXISTS totp_recuperacao jsonb,
+                    ADD COLUMN IF NOT EXISTS totp_falhas integer NOT NULL DEFAULT 0,
+                    ADD COLUMN IF NOT EXISTS totp_bloqueado_ate timestamptz""")
+        except Exception as e:
+            print(f"🚨 Migração do segundo fator falhou — login vai quebrar: {e}")
         # Migrações idempotentes (CREATE/ALTER IF NOT EXISTS — seguras em 4 workers)
         try:
             execute("""
@@ -197,15 +218,16 @@ def ensure_db():
 
 @app.before_request
 def barrar_sessao_sem_acesso():
-    """Sessão de conta sem acesso liberado (ou excluída) vira anônima.
+    """Sessão inválida vira anônima: conta sem acesso liberado ou excluída,
+    sessão de antes do segundo fator, revogada (troca de senha, "encerrar
+    sessões") ou aberta há mais de 30 dias.
 
     Os decorators de login só olham session['user_id']; o cookie é assinado
     pelo FLASK_SECRET_KEY e não expira sozinho. Sem isto, quem se cadastrou
     enquanto o registro estava aberto continuaria entrando no CRM.
     Registrado depois de ensure_db: precisa do pool.
     """
-    uid = session.get('user_id')
-    if uid and not acesso_liberado(uid):
+    if session.get('user_id') and not sessao_valida():
         session.clear()
 
 @app.context_processor
@@ -315,25 +337,19 @@ def _rota_publica_com_token():
 def obter_token():
     """Token Meta para o request atual.
 
-    Logado: o da sessão, senão o do arquivo, senão o do banco.
-    Anônimo: só nas rotas públicas acima, e nunca gravado na sessão — o cookie
-    do Flask é assinado, não cifrado; quem recebe consegue ler o token.
+    Logado: o do usuário no banco, senão o do arquivo, senão o mais recente.
+    Anônimo: só nas rotas públicas acima.
+    Nunca vai para a sessão: o cookie do Flask é assinado, não cifrado — quem
+    pegasse o cookie leria o token, que funciona fora daqui por 60 dias.
     """
-    if not session.get('user_id'):
-        if 'access_token' in session:      # cookie antigo com token vazado
-            session.pop('access_token')
+    if 'access_token' in session:          # cookie antigo com o token dentro
+        session.pop('access_token')
+    uid = session.get('user_id')
+    if not uid:
         if not _rota_publica_com_token():
             return None
         return carregar_token() or _token_from_db()
-
-    token = session.get('access_token')
-    if not token:
-        token = carregar_token()
-        if token:
-            session['access_token'] = token
-    if not token:
-        token = _token_from_db()
-    return token
+    return token_meta_do_usuario(uid) or carregar_token() or _token_from_db()
 
 def inicializar_api(access_token):
     """Inicializa a API do Facebook com o token fornecido."""
@@ -1922,6 +1938,12 @@ def ping_vps():
         from modules.database import fetch_one
         fetch_one("SELECT 1 AS ok")
         db = 'db:ok'
+        # Conferência de deploy: o login depende das colunas do segundo fator.
+        try:
+            fetch_one("SELECT sessao_versao, totp_segredo FROM app_users LIMIT 0")
+            db += ' 2fa:ok'
+        except Exception:
+            db += ' 2fa:sem-colunas'
     except Exception:
         db = 'db:down'
     # Vigia da sessão do WhatsApp (lead do corretor). Pega carona neste ping
