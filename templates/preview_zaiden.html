@@ -102,6 +102,9 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
   background:var(--sand-3);border:0;display:block;
   /* leve ganho de cor e um toque de calor, para puxar o filme ao marrom da marca */
   filter:saturate(1.06) contrast(1.04) sepia(.07)}
+.hero__pic::-webkit-media-controls,
+.hero__pic::-webkit-media-controls-start-playback-button,
+.hero__pic::-webkit-media-controls-overlay-play-button{display:none!important;-webkit-appearance:none}
 /* Vinheta e grao de filme por cima do video. O grao existe por um motivo
    tecnico, nao so estetico: ruido fino quebra o bloco e o degrau de banda que
    a compressao deixa em ceu e parede lisa, e o olho le como textura. */
@@ -344,9 +347,23 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 </nav>
 
 <header class="hero">
-  <video class="hero__pic" id="heroVid" autoplay muted loop playsinline preload="auto"
+  <video class="hero__pic" id="heroVid" autoplay muted loop playsinline webkit-playsinline preload="auto"
+         disablepictureinpicture disableremoteplayback
          poster="/static/zaiden/hero-poster.jpg?v={{ version }}"
          aria-label="Filme do Zaiden Oásis Residence"></video>
+  <script>
+  /* A fonte entra aqui, durante a leitura do HTML, e nao no fim da pagina:
+     no iPhone o autoplay e mais confiavel quando o video ja nasce com fonte.
+     muted/playsInline tambem vao como propriedade, nao so como atributo. */
+  (function () {
+    var v = document.getElementById('heroVid'), q = '?v={{ version }}';
+    var largo = window.matchMedia('(min-width: 880px)').matches;
+    v.muted = true; v.defaultMuted = true; v.playsInline = true;
+    v.poster = (largo ? '/static/zaiden/hero-poster.jpg' : '/static/zaiden/hero-poster-9x16.jpg') + q;
+    v.setAttribute('src', (largo ? '/static/zaiden/hero-16x9.mp4' : '/static/zaiden/hero-9x16.mp4') + q);
+    var p = v.play(); if (p && p.catch) p.catch(function () {});
+  })();
+  </script>
   <div class="hero__veil"></div>
   <div class="hero__in">
     <img class="hero__mark" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden">
@@ -615,8 +632,8 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   /* ---- video do hero -------------------------------------------------
      Dentro de <video> o atributo media no <source> nao funciona (os
      navegadores removeram; so <picture> tem isso), entao a escolha entre
-     16:9 e 9:16 e feita aqui pela largura da tela. Quem pediu menos
-     movimento no sistema nao recebe video: fica so o poster. */
+     16:9 e 9:16 e feita pela largura da tela - na carga, pelo script logo
+     depois do <video>; aqui, quando a janela muda de largura. */
   var vid = document.getElementById('heroVid');
   if (vid) {
     var largo = window.matchMedia('(min-width: 880px)');
@@ -657,7 +674,9 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
         es.forEach(function (e) { if (e.isIntersecting && vid.paused) tentarTocar(); });
       }, { threshold: 0.1 }).observe(vid);
     }
-    ['pointerdown','touchstart','keydown','scroll'].forEach(function (ev) {
+    // No toque, o navegador so libera video em touchend/pointerup/click;
+    // touchstart e rolagem nunca liberam.
+    ['touchend','pointerup','pointerdown','click','keydown'].forEach(function (ev) {
       window.addEventListener(ev, function uma() {
         window.removeEventListener(ev, uma);
         if (vid.paused) tentarTocar();
