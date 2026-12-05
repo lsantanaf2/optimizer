@@ -35,8 +35,8 @@
      valor aqui e o <link> do Google Fonts por use.typekit.net/XXX.css. */
   --display:"Spectral",Georgia,"Times New Roman",serif;
   --sans:"Jost","Helvetica Neue",Arial,sans-serif;
-  --gut: max(20px, env(safe-area-inset-left, 0px));
-  --gutr: max(20px, env(safe-area-inset-right, 0px));
+  --gut: max(clamp(24px, 6vw, 64px), env(safe-area-inset-left, 0px));
+  --gutr: max(clamp(24px, 6vw, 64px), env(safe-area-inset-right, 0px));
   --navh: 58px;
 }
 *{box-sizing:border-box}
@@ -128,8 +128,8 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 
 /* ---------- FAIXA DE NÚMEROS ---------- */
 .nums{background:var(--sand-2);border-bottom:1px solid var(--line-soft)}
-.nums__in{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);border-left:1px solid var(--line-soft);border-right:1px solid var(--line-soft);max-width:1320px;margin:0 auto}
-.nums__in > div{background:var(--sand-2);padding:clamp(20px,4.2vw,30px) clamp(14px,3vw,22px);display:grid;gap:6px;align-content:start}
+.nums__in{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line-soft);border-left:1px solid var(--line-soft);border-right:1px solid var(--line-soft);width:calc(100% - var(--gut) - var(--gutr));max-width:calc(1320px - var(--gut) - var(--gutr));margin:0 auto}
+.nums__in > div{background:var(--sand-2);padding:clamp(22px,4.6vw,32px) clamp(16px,3.4vw,26px);display:grid;gap:6px;align-content:start}
 .nums dt{font-size:.66rem;font-weight:500;letter-spacing:.26em;text-transform:uppercase;color:var(--ink-45)}
 .nums dd{font-family:var(--display);font-weight:300;font-size:clamp(1.3rem,5.4vw,2rem);line-height:1.1;font-variant-numeric:tabular-nums;text-wrap:balance}
 .nums dd small{display:block;font-family:var(--sans);font-size:.78rem;letter-spacing:.06em;color:var(--brand);margin-top:5px}
@@ -152,12 +152,12 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 
 /* ---------- PRACA ---------- */
 .praca{display:grid;gap:clamp(24px,4vw,44px);align-items:center}
-.praca__g{display:grid;gap:8px;grid-template-columns:1fr 1fr;margin:0}
+.praca__g{display:grid;gap:12px;grid-template-columns:1fr 1fr;margin:0}
 .praca__g img{width:100%;height:clamp(150px,34vw,240px);object-fit:cover;display:block}
 .praca__g .praca__a{grid-column:1/-1;height:clamp(230px,56vw,430px)}
 
 /* ---------- NUMEROS GRANDES + DIFERENCIAIS ---------- */
-.grandes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(14px,4vw,28px) 12px;margin:0 0 clamp(44px,9vw,80px)}
+.grandes{display:grid;grid-template-columns:1fr 1fr;gap:clamp(18px,4vw,32px) 16px;margin:0 0 clamp(44px,9vw,80px)}
 .grandes > div{display:grid;place-items:center;text-align:center;min-height:clamp(96px,22vw,150px)}
 .grandes dt,.grandes dd{grid-area:1/1;margin:0}
 .grandes dd{font-family:var(--display);font-weight:300;font-size:clamp(4.8rem,23vw,8.4rem);line-height:1;
@@ -165,7 +165,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .grandes dt{position:relative;z-index:1;font-size:clamp(.8rem,3.4vw,.95rem);font-weight:500;letter-spacing:.14em;
   text-transform:uppercase;color:var(--ink)}
 .dif__head{text-align:left}
-.dif{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(26px,5vw,42px) 14px}
+.dif{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(34px,6vw,54px) clamp(16px,3vw,28px)}
 .dif li{display:grid;justify-items:center;align-content:start;gap:12px;text-align:center;
   font-size:clamp(.78rem,3.3vw,.88rem);font-weight:500;letter-spacing:.08em;text-transform:uppercase;line-height:1.45;color:var(--ink)}
 .dif__i{width:clamp(64px,17vw,82px);height:clamp(64px,17vw,82px);border:1px solid var(--brand);border-radius:50%;
@@ -193,8 +193,8 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .cta-final__in{display:grid;gap:22px;align-items:end}
 
 /* ---------- SEÇÕES ---------- */
-.sec{padding-block:clamp(46px,9vw,88px)}
-.sec__head{display:grid;gap:13px;margin-bottom:clamp(22px,4.4vw,38px)}
+.sec{padding-block:clamp(60px,11vw,112px)}
+.sec__head{display:grid;gap:16px;margin-bottom:clamp(28px,5vw,48px)}
 .say{font-size:clamp(1.02rem,3.7vw,1.14rem);color:var(--ink-70);max-width:46ch}
 
 /* imagem sangrando */
@@ -203,11 +203,11 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 /* O degrade atravessa a tela inteira, mas o TEXTO cai na mesma coluna do
    resto do site: o recuo cresce com a janela ate alcancar os 1320px. */
 .bleed__cap{position:absolute;left:0;right:0;bottom:0;
-  padding-block:clamp(80px,18vw,150px) clamp(18px,3.4vw,32px);
+  padding-block:clamp(120px,34vw,180px) clamp(24px,4.4vw,38px);
   padding-left:max(var(--gut), calc((100% - 1320px)/2 + var(--gut)));
   padding-right:max(var(--gutr), calc((100% - 1320px)/2 + var(--gutr)));
-  background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
-.bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em}
+  background:linear-gradient(to top,rgba(14,11,9,.97) 0%,rgba(14,11,9,.90) 34%,rgba(14,11,9,.68) 60%,rgba(14,11,9,.30) 84%,rgba(14,11,9,0) 100%);color:#fff}
+.bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em;text-shadow:0 1px 12px rgba(14,11,9,.85)}
 .bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
 
 /* ---------- TIPOLOGIAS (abas) ---------- */
@@ -226,7 +226,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .panel img{width:100%;height:clamp(230px,48vw,420px);object-fit:cover}
 
 /* ---------- GALERIA FILTRÁVEL ---------- */
-.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:20px}
 .chip{background:transparent;border:1px solid var(--line);cursor:pointer;
   font-family:var(--sans);font-size:.67rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;
   color:var(--ink-70);padding:.75em 1.1em;transition:background .2s,color .2s,border-color .2s}
@@ -242,6 +242,25 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
   font-size:.69rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase}
 .cell.big{grid-column:span 2}
 .cell.big img{height:clamp(210px,50vw,400px)}
+
+/* ---------- VITRINE (galeria com destaque) ----------
+   Quadro de proporcao fixa com object-fit:cover: a foto sempre preenche, sem
+   faixa vazia em cima, embaixo ou dos lados. */
+.vitrine__quadro{position:relative;width:100%;aspect-ratio:4/3;max-width:100%;overflow:hidden;background:var(--sand-3);touch-action:pan-y;user-select:none}
+.vitrine__img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .26s ease;-webkit-user-drag:none}
+.vitrine__img.troca{opacity:0}
+.vitrine__seta{position:absolute;top:50%;transform:translateY(-50%);width:clamp(46px,10vw,58px);height:clamp(46px,10vw,58px);
+  border-radius:50%;border:1px solid rgba(255,255,255,.6);background:rgba(14,11,9,.40);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;transition:background .2s}
+.vitrine__seta:hover{background:rgba(14,11,9,.66)}
+.vitrine__seta:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.vitrine__seta--ant{left:clamp(12px,2.4vw,24px)}
+.vitrine__seta--prox{right:clamp(12px,2.4vw,24px)}
+.vitrine__seta svg{width:42%;height:42%}
+.vitrine__rodape{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.vitrine__cap{font-family:var(--display);font-weight:300;font-size:clamp(1.25rem,5vw,1.7rem);min-width:0}
+.vitrine__cont{font-size:.82rem;letter-spacing:.14em;color:var(--ink-45);font-variant-numeric:tabular-nums;white-space:nowrap}
+.vitrine__barra{margin:0 .5em}
 
 /* lightbox */
 .lb{position:fixed;inset:0;z-index:80;background:rgba(18,16,14,.94);display:grid;place-items:center;
@@ -358,6 +377,7 @@ footer{background:var(--sand-2)}
   .praca__g .praca__b,.praca__g .praca__c{height:100%}
   .grandes{grid-template-columns:repeat(4,1fr)}
   .dif{grid-template-columns:repeat(5,1fr)}
+  .vitrine__quadro{aspect-ratio:3/2;max-height:74svh}
   .panel.planta{grid-template-columns:1.2fr .8fr}
   .cta-final__in{grid-template-columns:1fr auto}
   .dupla{grid-template-columns:1fr 1fr}
@@ -595,7 +615,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 
 <section class="sec wrap" id="galeria" style="padding-top:0">
   <div class="sec__head">
-    <p class="label">Galeria</p>
+    <p class="label label--traco">Galeria</p>
     <h2 class="hl">12 ambientes de lazer,<br>um <em>andar inteiro.</em></h2>
   </div>
 
@@ -606,33 +626,16 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     <button class="chip" type="button" data-f="fachada" aria-pressed="false">Fachada</button>
   </div>
 
-  <div class="grid" id="grid">
-    <button class="cell big" data-c="lazer" data-src="/static/zaiden/piscina-03.webp" data-cap="Piscina" type="button"><img src="/static/zaiden/piscina-03.webp" alt="Piscina na cobertura com espreguiçadeiras e guarda-sóis brancos"><span class="cap">Piscina</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/academia.webp" data-cap="Academia" type="button"><img src="/static/zaiden/academia.webp" alt="Academia equipada com esteiras e vista para a cidade"><span class="cap">Academia</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/ofuro.webp" data-cap="Ofurô" type="button"><img src="/static/zaiden/ofuro.webp" alt="Ofurô com chaises e vista para o verde"><span class="cap">Ofurô</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/sauna-seca.webp" data-cap="Sauna seca" type="button"><img src="/static/zaiden/sauna-seca.webp" alt="Sauna seca revestida em madeira clara"><span class="cap">Sauna seca</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/sauna-molhada.webp" data-cap="Sauna úmida" type="button"><img src="/static/zaiden/sauna-molhada.webp" alt="Sauna úmida em pedra clara"><span class="cap">Sauna úmida</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/massagem.webp" data-cap="Massagem" type="button"><img src="/static/zaiden/massagem.webp" alt="Sala de massagem com maca e luz suave"><span class="cap">Massagem</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/beauty.webp" data-cap="Beauty space" type="button"><img src="/static/zaiden/beauty.webp" alt="Beauty space com bancada curva e lavatório"><span class="cap">Beauty space</span></button>
-    <button class="cell big" data-c="lazer" data-src="/static/zaiden/fireplace.webp" data-cap="Fire place" type="button"><img src="/static/zaiden/fireplace.webp" alt="Fire place com lareira externa e sofás ao entardecer"><span class="cap">Fire place</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/minimarket.webp" data-cap="Mini market" type="button"><img src="/static/zaiden/minimarket.webp" alt="Mini market com geladeiras e mesa de apoio"><span class="cap">Mini market</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/kids.webp" data-cap="Espaço kids" type="button"><img src="/static/zaiden/kids.webp" alt="Brinquedoteca com piscina de bolinhas e toboágua"><span class="cap">Espaço kids</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/playground.webp" data-cap="Playground" type="button"><img src="/static/zaiden/playground.webp" alt="Playground descoberto com brinquedos claros"><span class="cap">Playground</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/pet.webp" data-cap="Espaço pet" type="button"><img src="/static/zaiden/pet.webp" alt="Espaço pet gramado com obstáculos"><span class="cap">Espaço pet</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/praca-05.webp" data-cap="Praça coberta" type="button"><img src="/static/zaiden/praca-05.webp" alt="Praça coberta com mesas e bancos sob cobertura orgânica"><span class="cap">Praça coberta</span></button>
-    <button class="cell" data-c="lazer" data-src="/static/zaiden/hall.webp" data-cap="Hall social" type="button"><img src="/static/zaiden/hall.webp" alt="Hall social com poltronas curvas e tapete claro"><span class="cap">Hall social</span></button>
-
-    <button class="cell big" data-c="interiores" data-src="/static/zaiden/suite-02.webp" data-cap="Suíte máster" type="button"><img src="/static/zaiden/suite-02.webp" alt="Suíte máster com cama baixa e paredes curvas"><span class="cap">Suíte máster</span></button>
-    <button class="cell" data-c="interiores" data-src="/static/zaiden/closet.webp" data-cap="Closet" type="button"><img src="/static/zaiden/closet.webp" alt="Closet com araras abertas e iluminação embutida"><span class="cap">Closet</span></button>
-    <button class="cell" data-c="interiores" data-src="/static/zaiden/living-01.webp" data-cap="Estar e ilha" type="button"><img src="/static/zaiden/living-01.webp" alt="Estar com ilha curva e banquetas"><span class="cap">Estar e ilha</span></button>
-    <button class="cell" data-c="interiores" data-src="/static/zaiden/living-03.webp" data-cap="Living ampliado" type="button"><img src="/static/zaiden/living-03.webp" alt="Living ampliado com bancada e banquetas altas"><span class="cap">Living ampliado</span></button>
-    <button class="cell" data-c="interiores" data-src="/static/zaiden/suite-01.webp" data-cap="Suíte" type="button"><img src="/static/zaiden/suite-01.webp" alt="Suíte com vista e mobiliário claro"><span class="cap">Suíte</span></button>
-
-    <button class="cell big" data-c="fachada" data-src="/static/zaiden/fachada.webp" data-cap="Embasamento" type="button"><img src="/static/zaiden/fachada.webp" alt="Base da torre com fachada branca em curvas e paisagismo"><span class="cap">Embasamento</span></button>
-    <button class="cell" data-c="fachada" data-src="/static/zaiden/geral.webp" data-cap="Volumetria" type="button"><img src="/static/zaiden/geral.webp" alt="Torre inteira vista de baixo contra o céu"><span class="cap">Volumetria</span></button>
-    <button class="cell" data-c="fachada" data-src="/static/zaiden/praca-01.webp" data-cap="Térreo" type="button"><img src="/static/zaiden/praca-01.webp" alt="Praça coberta sob o embasamento com pilares brancos"><span class="cap">Térreo</span></button>
-    <button class="cell" data-c="fachada" data-src="/static/zaiden/praca-dusk.webp" data-cap="Praça ao entardecer" type="button"><img src="/static/zaiden/praca-dusk.webp" alt="Praça ao entardecer com escultura iluminada"><span class="cap">Praça ao entardecer</span></button>
-    <button class="cell" data-c="fachada" data-src="/static/zaiden/masterplan.webp" data-cap="Implantação do lazer" type="button"><img src="/static/zaiden/masterplan.webp" alt="Implantação do pavimento de lazer vista de cima"><span class="cap">Implantação do lazer</span></button>
+  <div class="vitrine" id="vitrine" role="region" aria-roledescription="carrossel" aria-label="Galeria do Zaiden">
+    <div class="vitrine__quadro">
+      <img class="vitrine__img" id="vitImg" src="/static/zaiden/piscina-03.webp" alt="Piscina na cobertura com espreguiçadeiras e guarda-sóis brancos" decoding="async">
+      <button class="vitrine__seta vitrine__seta--ant" id="vitAnt" type="button" aria-label="Imagem anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="vitrine__seta vitrine__seta--prox" id="vitProx" type="button" aria-label="Próxima imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="vitrine__rodape">
+      <p class="vitrine__cap" id="vitCap" aria-live="polite">Piscina</p>
+      <p class="vitrine__cont"><span id="vitN">01</span><span class="vitrine__barra">/</span><span id="vitT">24</span></p>
+    </div>
   </div>
 </section>
 
@@ -820,52 +823,56 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     });
   });
 
-  /* ---- filtros da galeria ---- */
-  var chips = [].slice.call(document.querySelectorAll('.chip'));
-  var cells = [].slice.call(document.querySelectorAll('.cell'));
-  chips.forEach(function (c) {
-    c.addEventListener('click', function () {
-      var f = c.dataset.f;
-      chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); });
-      cells.forEach(function (cell) { cell.hidden = !(f === 'todos' || cell.dataset.c === f); });
+  /* ---- vitrine da galeria: uma imagem de destaque e setas ---- */
+  var FOTOS = [{"c": "lazer", "src": "/static/zaiden/piscina-03.webp", "cap": "Piscina", "alt": "Piscina na cobertura com espreguiçadeiras e guarda-sóis brancos"}, {"c": "lazer", "src": "/static/zaiden/academia.webp", "cap": "Academia", "alt": "Academia equipada com esteiras e vista para a cidade"}, {"c": "lazer", "src": "/static/zaiden/ofuro.webp", "cap": "Ofurô", "alt": "Ofurô com chaises e vista para o verde"}, {"c": "lazer", "src": "/static/zaiden/sauna-seca.webp", "cap": "Sauna seca", "alt": "Sauna seca revestida em madeira clara"}, {"c": "lazer", "src": "/static/zaiden/sauna-molhada.webp", "cap": "Sauna úmida", "alt": "Sauna úmida em pedra clara"}, {"c": "lazer", "src": "/static/zaiden/massagem.webp", "cap": "Massagem", "alt": "Sala de massagem com maca e luz suave"}, {"c": "lazer", "src": "/static/zaiden/beauty.webp", "cap": "Beauty space", "alt": "Beauty space com bancada curva e lavatório"}, {"c": "lazer", "src": "/static/zaiden/fireplace.webp", "cap": "Fire place", "alt": "Fire place com lareira externa e sofás ao entardecer"}, {"c": "lazer", "src": "/static/zaiden/minimarket.webp", "cap": "Mini market", "alt": "Mini market com geladeiras e mesa de apoio"}, {"c": "lazer", "src": "/static/zaiden/kids.webp", "cap": "Espaço kids", "alt": "Brinquedoteca com piscina de bolinhas e toboágua"}, {"c": "lazer", "src": "/static/zaiden/playground.webp", "cap": "Playground", "alt": "Playground descoberto com brinquedos claros"}, {"c": "lazer", "src": "/static/zaiden/pet.webp", "cap": "Espaço pet", "alt": "Espaço pet gramado com obstáculos"}, {"c": "lazer", "src": "/static/zaiden/praca-05.webp", "cap": "Praça coberta", "alt": "Praça coberta com mesas e bancos sob cobertura orgânica"}, {"c": "lazer", "src": "/static/zaiden/hall.webp", "cap": "Hall social", "alt": "Hall social com poltronas curvas e tapete claro"}, {"c": "interiores", "src": "/static/zaiden/suite-02.webp", "cap": "Suíte máster", "alt": "Suíte máster com cama baixa e paredes curvas"}, {"c": "interiores", "src": "/static/zaiden/closet.webp", "cap": "Closet", "alt": "Closet com araras abertas e iluminação embutida"}, {"c": "interiores", "src": "/static/zaiden/living-01.webp", "cap": "Estar e ilha", "alt": "Estar com ilha curva e banquetas"}, {"c": "interiores", "src": "/static/zaiden/living-03.webp", "cap": "Living ampliado", "alt": "Living ampliado com bancada e banquetas altas"}, {"c": "interiores", "src": "/static/zaiden/suite-01.webp", "cap": "Suíte", "alt": "Suíte com vista e mobiliário claro"}, {"c": "fachada", "src": "/static/zaiden/fachada.webp", "cap": "Embasamento", "alt": "Base da torre com fachada branca em curvas e paisagismo"}, {"c": "fachada", "src": "/static/zaiden/geral.webp", "cap": "Volumetria", "alt": "Torre inteira vista de baixo contra o céu", "pos": "50% 38%"}, {"c": "fachada", "src": "/static/zaiden/praca-01.webp", "cap": "Térreo", "alt": "Praça coberta sob o embasamento com pilares brancos"}, {"c": "fachada", "src": "/static/zaiden/praca-dusk.webp", "cap": "Praça ao entardecer", "alt": "Praça ao entardecer com escultura iluminada"}, {"c": "fachada", "src": "/static/zaiden/masterplan.webp", "cap": "Implantação do lazer", "alt": "Implantação do pavimento de lazer vista de cima"}];
+  var vImg = document.getElementById('vitImg');
+  if (vImg) {
+    var vCap = document.getElementById('vitCap'), vN = document.getElementById('vitN'), vT = document.getElementById('vitT');
+    var lista = FOTOS.slice(), atual = 0, timer = null;
+    var dois = function (n) { return (n < 10 ? '0' : '') + n; };
+    var mostra = function (i) {
+      atual = (i % lista.length + lista.length) % lista.length;
+      var f = lista[atual];
+      vN.textContent = dois(atual + 1); vT.textContent = dois(lista.length);
+      if (vImg.getAttribute('src') === f.src) { vImg.classList.remove('troca'); vCap.textContent = f.cap; return; }
+      vImg.classList.add('troca');
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        vImg.src = f.src; vImg.alt = f.alt;
+        vImg.style.objectPosition = f.pos || '50% 50%';
+        vCap.textContent = f.cap;
+      }, 160);
+      var viz = lista[(atual + 1) % lista.length];       // ja deixa a proxima carregando
+      (new Image()).src = viz.src;
+    };
+    vImg.addEventListener('load', function () { vImg.classList.remove('troca'); });
+    document.getElementById('vitAnt').addEventListener('click', function () { mostra(atual - 1); });
+    document.getElementById('vitProx').addEventListener('click', function () { mostra(atual + 1); });
+    document.getElementById('vitrine').addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowLeft')  { e.preventDefault(); mostra(atual - 1); }
+      if (e.key === 'ArrowRight') { e.preventDefault(); mostra(atual + 1); }
     });
-  });
-
-  /* ---- lightbox ---- */
-  var lb = null, lastFocus = null;
-  function close() {
-    if (!lb) return;
-    lb.remove(); lb = null;
-    document.body.style.overflow = '';
-    if (lastFocus) lastFocus.focus();
+    // arrastar para o lado no celular
+    var quadro = document.querySelector('.vitrine__quadro'), x0 = null;
+    quadro.addEventListener('pointerdown', function (e) { if (!e.target.closest('button')) x0 = e.clientX; });
+    quadro.addEventListener('pointerup', function (e) {
+      if (x0 === null) return;
+      var dx = e.clientX - x0; x0 = null;
+      if (Math.abs(dx) > 40) mostra(atual + (dx < 0 ? 1 : -1));
+    });
+    quadro.addEventListener('pointercancel', function () { x0 = null; });
+    // filtros por categoria
+    var chips = [].slice.call(document.querySelectorAll('.chip'));
+    chips.forEach(function (c) {
+      c.addEventListener('click', function () {
+        var f = c.dataset.f;
+        chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); });
+        lista = FOTOS.filter(function (x) { return f === 'todos' || x.c === f; });
+        mostra(0);
+      });
+    });
+    (new Image()).src = lista[1].src;
   }
-  function open(src, cap, trigger) {
-    close();
-    lastFocus = trigger;
-    lb = document.createElement('div');
-    lb.className = 'lb';
-    lb.setAttribute('role', 'dialog');
-    lb.setAttribute('aria-modal', 'true');
-    lb.setAttribute('aria-label', cap);
-    var x = document.createElement('button');
-    x.className = 'lb__x'; x.type = 'button'; x.textContent = '✕';
-    x.setAttribute('aria-label', 'Fechar');
-    var box = document.createElement('div');
-    var im = document.createElement('img');
-    im.src = src; im.alt = cap;
-    var p = document.createElement('p');
-    p.className = 'lb__cap'; p.textContent = cap;
-    box.appendChild(im); box.appendChild(p);
-    lb.appendChild(x); lb.appendChild(box);
-    lb.addEventListener('click', function (e) { if (e.target === lb || e.target === x) close(); });
-    document.body.appendChild(lb);
-    document.body.style.overflow = 'hidden';
-    x.focus();
-  }
-  cells.forEach(function (cell) {
-    cell.addEventListener('click', function () { open(cell.dataset.src, cell.dataset.cap, cell); });
-  });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
 
   /* ---- player: so carrega o YouTube depois do clique ---- */
   var player = document.getElementById('player');
