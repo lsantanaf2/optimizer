@@ -424,7 +424,7 @@ def perpetuo_data(slug):
     until = min(request.args.get('until') or padrao_until, hoje)
 
     from modules.meta_cache import get_or_fetch, invalidate
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'perpetuo:{slug}')
 
     from app import obter_token
@@ -581,3 +581,10 @@ def perpetuo_data(slug):
         'avisos': avisos,
         'gerado_em': datetime.now().isoformat(),
     })
+
+def _atualizar_liberado():
+    """"Atualizar" do link público apaga o cache: no máximo 1x a cada 5 min
+    por rota+cliente, para quem tem o link não forçar buscas seguidas na Meta."""
+    from flask import request as _rq
+    from modules.meta_guard import allow_refresh
+    return allow_refresh(f'{_rq.endpoint}:{sorted((_rq.view_args or {}).items())}')

@@ -79,6 +79,56 @@ def get_or_fetch(key, ttl, producer):
     return value
 
 
+# ── Cache persistente (tabela meta_insights_cache) ───────────────────────────
+# Para blocos que não mudam mais (semana encerrada de série diária). Diferente
+# do cache em memória acima, vale para todos os workers e sobrevive a deploy.
+# Tudo best-effort: banco fora = cache miss, nunca erro.
+
+_DB_MAX_BYTES = 8 * 1024 * 1024
+
+
+def db_get(key):
+    """Linhas guardadas para a chave, ou None (ausente, vencida ou erro)."""
+    if not key:
+        return None
+    try:
+        from modules.database import fetch_one
+        row = fetch_one(
+            "SELECT rows FROM meta_insights_cache WHERE cache_key = %s AND expires_at > NOW()",
+            (key,))
+        if not row:
+            return None
+        val = row['rows'] if isinstance(row, dict) else row[0]
+        if isinstance(val, str):
+            import json
+            val = json.loads(val)
+        return val if isinstance(val, list) else None
+    except Exception as e:
+        print(f"⚠️ meta_insights_cache leitura falhou (segue sem cache): {e}")
+        return None
+
+
+def db_put(key, rows, ttl_seconds):
+    """Guarda as linhas por ttl_seconds (contados pelo relógio do banco)."""
+    if not key or rows is None:
+        return
+    try:
+        import json
+        payload = json.dumps(rows, separators=(',', ':'))
+        if len(payload) > _DB_MAX_BYTES:
+            return
+        from modules.database import execute
+        execute(
+            """INSERT INTO meta_insights_cache (cache_key, rows, fetched_at, expires_at)
+               VALUES (%s, %s::jsonb, NOW(), NOW() + make_interval(secs => %s))
+               ON CONFLICT (cache_key) DO UPDATE
+                  SET rows = EXCLUDED.rows, fetched_at = EXCLUDED.fetched_at,
+                      expires_at = EXCLUDED.expires_at""",
+            (key, payload, int(ttl_seconds)))
+    except Exception as e:
+        print(f"⚠️ meta_insights_cache gravação falhou (segue sem cache): {e}")
+
+
 def invalidate(prefix=None):
     """Limpa o cache inteiro ou apenas chaves cujo primeiro elemento == prefix."""
     with _lock:

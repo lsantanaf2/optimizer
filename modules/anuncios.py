@@ -14,7 +14,7 @@ em paralelo com o request de vídeo.
 import json
 import concurrent.futures
 
-from modules.meta_client import GRAPH_BASE, apply_meta_tax
+from modules.meta_client import GRAPH_BASE, apply_meta_tax, periodo_invalido
 from flask import Blueprint, jsonify, render_template, request, session, redirect, url_for
 
 anuncios_bp = Blueprint('anuncios', __name__)
@@ -145,79 +145,89 @@ def api_anuncios_data(account_id):
             return {'time_range': json.dumps({'since': since, 'until': until}, separators=(',', ':'))}
         return {'date_preset': date_preset}
 
+    erro_periodo = periodo_invalido(since, until)
+    if erro_periodo:
+        return jsonify({'success': False, 'error': erro_periodo}), 400
+
+    # Cache curto: "Atualizar" repetido ou troca de filtro não refaz as três
+    # consultas à Meta. Curto porque o status dos anúncios muda.
+    from modules.meta_cache import get_or_fetch
+    chave = ('anuncios', account_id, since, until, None if (since and until) else date_preset)
     try:
-        # ── PASSO 1: Insights core ─────────────────────────────────────────────
-        core_params = {
+        return jsonify({'success': True,
+                        'data': get_or_fetch(chave, 120, lambda: _anuncios_live(account_id, token, _date_params))})
+    except Exception as e:
+        print(f'❌ [anuncios] {e}')
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+def _anuncios_live(account_id, token, _date_params):
+    # ── PASSO 1: Insights core ─────────────────────────────────────────────
+    core_params = {
+        'level':        'ad',
+        'fields':       'ad_id,ad_name,spend,impressions,clicks,ctr,actions',
+        'limit':        500,
+        'access_token': token,
+        **_date_params(),
+    }
+    insights = _paginate(f'{BASE_URL}/{account_id}/insights', core_params)
+    print(f'ℹ️ [anuncios] {len(insights)} linhas de insight no período')
+
+    if not insights:
+        return []
+
+    ad_ids = list({item['ad_id'] for item in insights if item.get('ad_id')})
+
+    # ── PASSO 2: Parallel — effective_status + video ───────────────────────
+    def fetch_video():
+        video_params = {
             'level':        'ad',
-            'fields':       'ad_id,ad_name,spend,impressions,clicks,ctr,actions',
+            'fields':       'ad_id,video_play_actions,video_p75_watched_actions',
             'limit':        500,
             'access_token': token,
             **_date_params(),
         }
-        insights = _paginate(f'{BASE_URL}/{account_id}/insights', core_params)
-        print(f'ℹ️ [anuncios] {len(insights)} linhas de insight no período')
+        try:
+            return _paginate(f'{BASE_URL}/{account_id}/insights', video_params)
+        except Exception as e:
+            print(f'⚠️ [anuncios] video insights indisponível: {e}')
+            return []
 
-        if not insights:
-            return jsonify({'success': True, 'data': []})
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        f_status = ex.submit(_batch_effective_status, ad_ids, token)
+        f_video  = ex.submit(fetch_video)
+        status_map = f_status.result()
+        video_rows = f_video.result()
 
-        ad_ids = list({item['ad_id'] for item in insights if item.get('ad_id')})
-
-        # ── PASSO 2: Parallel — effective_status + video ───────────────────────
-        def fetch_video():
-            video_params = {
-                'level':        'ad',
-                'fields':       'ad_id,video_play_actions,video_p75_watched_actions',
-                'limit':        500,
-                'access_token': token,
-                **_date_params(),
+    # ── PASSO 3: Mapa de vídeo por ad_id ──────────────────────────────────
+    video_map = {}
+    for v in video_rows:
+        vid = v.get('ad_id', '')
+        if vid:
+            video_map[vid] = {
+                'video_3s':  _action_value(v.get('video_play_actions'),        'video_view'),
+                'video_p75': _action_value(v.get('video_p75_watched_actions'), 'video_view'),
             }
-            try:
-                return _paginate(f'{BASE_URL}/{account_id}/insights', video_params)
-            except Exception as e:
-                print(f'⚠️ [anuncios] video insights indisponível: {e}')
-                return []
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
-            f_status = ex.submit(_batch_effective_status, ad_ids, token)
-            f_video  = ex.submit(fetch_video)
-            status_map = f_status.result()
-            video_rows = f_video.result()
+    # ── PASSO 4: Monta resultado normalizado ───────────────────────────────
+    result = []
+    for item in insights:
+        ad_id   = item.get('ad_id', '')
+        actions = item.get('actions') or []
+        vid     = video_map.get(ad_id, {})
 
-        # ── PASSO 3: Mapa de vídeo por ad_id ──────────────────────────────────
-        video_map = {}
-        for v in video_rows:
-            vid = v.get('ad_id', '')
-            if vid:
-                video_map[vid] = {
-                    'video_3s':  _action_value(v.get('video_play_actions'),        'video_view'),
-                    'video_p75': _action_value(v.get('video_p75_watched_actions'), 'video_view'),
-                }
+        result.append({
+            'ad_id':            ad_id,
+            'ad_name':          item.get('ad_name', ''),
+            'spend':            apply_meta_tax(item.get('spend', 0)),
+            'impressions':      int(item.get('impressions', 0) or 0),
+            'clicks':           int(item.get('clicks', 0) or 0),
+            'ctr':              float(item.get('ctr', 0) or 0),
+            'purchases':        _purchases(actions),
+            'video_3s':         vid.get('video_3s',  0.0),
+            'video_p75':        vid.get('video_p75', 0.0),
+            'effective_status': status_map.get(ad_id, 'UNKNOWN'),
+        })
 
-        # ── PASSO 4: Monta resultado normalizado ───────────────────────────────
-        result = []
-        for item in insights:
-            ad_id   = item.get('ad_id', '')
-            actions = item.get('actions') or []
-            vid     = video_map.get(ad_id, {})
-
-            result.append({
-                'ad_id':            ad_id,
-                'ad_name':          item.get('ad_name', ''),
-                'spend':            apply_meta_tax(item.get('spend', 0)),
-                'impressions':      int(item.get('impressions', 0) or 0),
-                'clicks':           int(item.get('clicks', 0) or 0),
-                'ctr':              float(item.get('ctr', 0) or 0),
-                'purchases':        _purchases(actions),
-                'video_3s':         vid.get('video_3s',  0.0),
-                'video_p75':        vid.get('video_p75', 0.0),
-                'effective_status': status_map.get(ad_id, 'UNKNOWN'),
-            })
-
-        print(f'✅ [anuncios] retornando {len(result)} registros')
-        return jsonify({'success': True, 'data': result})
-
-    except Exception as e:
-        import traceback
-        tb = traceback.format_exc()
-        print(f'❌ [anuncios] Erro: {tb}')
-        return jsonify({'success': False, 'error': str(e), 'traceback': tb}), 500
+    print(f'✅ [anuncios] retornando {len(result)} registros')
+    return result

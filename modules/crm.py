@@ -355,6 +355,9 @@ def checar_instagram():
         return jsonify({'status': 'indeterminado'}), 404
     if not is_allowed(f'crm-ig|{_client_ip()}', 15, 300):
         return jsonify({'status': 'indeterminado'}), 429
+    # Teto geral (todos os IPs): vários IPs não somam uma rajada na Meta
+    if not is_allowed('crm-ig|todos', 100, 3600):
+        return jsonify({'status': 'indeterminado'})
     return jsonify({'status': instagram_check.checar(request.args.get('u'))})
 
 

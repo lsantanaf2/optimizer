@@ -20,9 +20,7 @@ import logging
 import re
 import time
 
-import requests
-
-from modules.meta_client import GRAPH_BASE, _log_api_call
+from modules.meta_client import GRAPH_BASE, meta_request
 
 logger = logging.getLogger(__name__)
 
@@ -66,9 +64,8 @@ def _conta_ig(token):
 
     if not ig:
         url = f'{GRAPH_BASE}/me/accounts'
-        resp = requests.get(url, params={'fields': 'instagram_business_account', 'limit': 50,
+        resp = meta_request('GET', url, params={'fields': 'instagram_business_account', 'limit': 50,
                                          'access_token': token}, timeout=8)
-        _log_api_call(url, resp.status_code, None)
         if resp.ok:
             for pagina in resp.json().get('data', []):
                 ig = (pagina.get('instagram_business_account') or {}).get('id')
@@ -80,9 +77,8 @@ def _conta_ig(token):
         contas = {c.get('ad_account_id') for c in LANCAMENTOS.values() if c.get('ad_account_id')}
         for conta in sorted(contas):
             url = f'{GRAPH_BASE}/act_{conta}/connected_instagram_accounts'
-            resp = requests.get(url, params={'fields': 'id', 'limit': 5,
+            resp = meta_request('GET', url, params={'fields': 'id', 'limit': 5,
                                              'access_token': token}, timeout=8)
-            _log_api_call(url, resp.status_code, None)
             if resp.ok and resp.json().get('data'):
                 ig = resp.json()['data'][0].get('id')
                 break
@@ -148,11 +144,10 @@ def _consultar(usuario):
             return status
         ig_id = _conta_ig(token)
         url = f'{GRAPH_BASE}/{ig_id}'
-        resp = requests.get(url, params={
+        resp = meta_request('GET', url, params={
             'fields': f'business_discovery.username({usuario}){{username}}',
             'access_token': token,
         }, timeout=8)
-        _log_api_call(url, resp.status_code, None)
         if resp.ok and (resp.json().get('business_discovery') or {}).get('username'):
             status = 'ok'
         else:

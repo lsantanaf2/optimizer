@@ -1321,7 +1321,7 @@ def lancamento_instagram(slug):
         fetch_boosted_posts, totais_boosted, fetch_ig_account,
         fetch_follower_growth, fetch_organic_posts,
     )
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'lancamento-ig:{slug}')
 
     acct = cfg['ad_account_id']
@@ -1464,7 +1464,7 @@ def lancamento_fases(slug):
     until = min(request.args.get('until') or hoje, hoje)
 
     from modules.meta_cache import get_or_fetch, invalidate
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'lancamento:{slug}')
 
     try:
@@ -1631,7 +1631,7 @@ def lancamento_resumo(slug):
     until = min(pcfg.get('fim_vendas') or hoje, hoje)
 
     from modules.meta_cache import get_or_fetch, invalidate
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'lancamento:{slug}')
 
     try:
@@ -1730,7 +1730,7 @@ def lancamento_pesquisa(slug):
         return jsonify({'success': False, 'error': 'Pesquisa não configurada'}), 404
 
     from modules.meta_cache import get_or_fetch, invalidate
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'lancamento:{slug}')
 
     try:
@@ -1800,7 +1800,7 @@ def lancamento_data(slug):
         until = hoje
 
     from modules.meta_cache import get_or_fetch, invalidate
-    if request.args.get('refresh') == '1':
+    if request.args.get('refresh') == '1' and _atualizar_liberado():
         invalidate(f'lancamento:{slug}')
 
     try:
@@ -1861,3 +1861,10 @@ def lancamento_data(slug):
         'campanhas': _tabela_entidades(rows, 'campanha'),
         'gerado_em': datetime.now().isoformat(),
     })
+
+def _atualizar_liberado():
+    """"Atualizar" do link público apaga o cache: no máximo 1x a cada 5 min
+    por rota+cliente, para quem tem o link não forçar buscas seguidas na Meta."""
+    from flask import request as _rq
+    from modules.meta_guard import allow_refresh
+    return allow_refresh(f'{_rq.endpoint}:{sorted((_rq.view_args or {}).items())}')

@@ -1,4 +1,4 @@
-import os
+﻿import os
 import json
 import time
 import glob
@@ -29,25 +29,25 @@ APP_SECRET = os.getenv('APP_SECRET')
 REDIRECT_URI = os.getenv('REDIRECT_URI', 'http://localhost:5000/callback')
 TOKEN_FILE = 'token.json'
 
-# ── Validação de variáveis obrigatórias ────────────────────────────────────────
+# â”€â”€ ValidaÃ§Ã£o de variÃ¡veis obrigatÃ³rias â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 _missing = [k for k, v in {'APP_ID': APP_ID, 'APP_SECRET': APP_SECRET}.items() if not v]
 if _missing:
-    print(f"🚨 ATENÇÃO: Variáveis de ambiente AUSENTES: {', '.join(_missing)}")
-    print("   O login via Facebook NÃO funcionará até que estas variáveis sejam definidas.")
+    print(f"ðŸš¨ ATENÃ‡ÃƒO: VariÃ¡veis de ambiente AUSENTES: {', '.join(_missing)}")
+    print("   O login via Facebook NÃƒO funcionarÃ¡ atÃ© que estas variÃ¡veis sejam definidas.")
     print("   Use: docker run ... -e APP_ID=<valor> -e APP_SECRET=<valor> ...")
 
 app = Flask(__name__, static_folder='static')
 app.secret_key = os.getenv('FLASK_SECRET_KEY') or os.urandom(32)
 
-# Cookie seguro, checagem de origem dos POSTs, cabeçalhos e limpeza de token
-# nas respostas públicas (ver modules/seguranca.py).
+# Cookie seguro, checagem de origem dos POSTs, cabeÃ§alhos e limpeza de token
+# nas respostas pÃºblicas (ver modules/seguranca.py).
 from modules import seguranca
 seguranca.instalar(app)
 
-# ── Cache-busting para assets estáticos (hot-reload via ?v=VERSION) ────────────
-# Flask por padrão envia Cache-Control: public, max-age=43200 (12h). Isso faz
+# â”€â”€ Cache-busting para assets estÃ¡ticos (hot-reload via ?v=VERSION) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# Flask por padrÃ£o envia Cache-Control: public, max-age=43200 (12h). Isso faz
 # com que navegadores segurem CSS/JS antigos mesmo depois de novo deploy.
-# Setamos max-age=0 para forçar revalidação; combinado com ?v={{ version }} nos
+# Setamos max-age=0 para forÃ§ar revalidaÃ§Ã£o; combinado com ?v={{ version }} nos
 # templates, cada bump de VERSION invalida o cache imediatamente.
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
@@ -107,18 +107,18 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.88.0"
+VERSION = "v2.89.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
-# e o request SSE de criação do anúncio só referencia o arquivo já salvo via stage_id.
-# Elimina o transfer duplo (browser→VPS + VPS→Meta) dentro do mesmo request limitado
-# pelo timeout do Gunicorn (300s) — que matava o worker em vídeos grandes (155-187MB).
+# e o request SSE de criaÃ§Ã£o do anÃºncio sÃ³ referencia o arquivo jÃ¡ salvo via stage_id.
+# Elimina o transfer duplo (browserâ†’VPS + VPSâ†’Meta) dentro do mesmo request limitado
+# pelo timeout do Gunicorn (300s) â€” que matava o worker em vÃ­deos grandes (155-187MB).
 STAGE_DIR = os.path.join(tempfile.gettempdir(), 'optimizer_stage')
 
 
 def _sweep_stage_dir(max_age_seconds=6 * 3600):
-    """Remove arquivos staged órfãos mais velhos que max_age_seconds."""
+    """Remove arquivos staged Ã³rfÃ£os mais velhos que max_age_seconds."""
     try:
         now = time.time()
         for p in glob.glob(os.path.join(STAGE_DIR, '*')):
@@ -144,7 +144,7 @@ def _resolve_stage(stage_id):
 
 @app.route('/sw.js')
 def service_worker():
-    """Serve o Service Worker no root scope (necessário para interceptar rotas)."""
+    """Serve o Service Worker no root scope (necessÃ¡rio para interceptar rotas)."""
     from flask import send_from_directory, make_response
     resp = make_response(send_from_directory('static', 'sw.js'))
     resp.headers['Content-Type'] = 'application/javascript'
@@ -157,15 +157,15 @@ _compliance_swept = False
 @app.before_request
 def ensure_db():
     """Inicializa pool de DB no primeiro request de cada worker.
-    No primeiro request, roda o sweep de conformidade (Platform Terms 3.d.ii —
-    retenção mínima de Platform Data) e migrações idempotentes leves."""
+    No primeiro request, roda o sweep de conformidade (Platform Terms 3.d.ii â€”
+    retenÃ§Ã£o mÃ­nima de Platform Data) e migraÃ§Ãµes idempotentes leves."""
     global _compliance_swept
     init_db()
     if not _compliance_swept:
         _compliance_swept = True
         from modules.database import execute
-        # Login depende destas colunas (segundo fator e sessão revogável):
-        # bloco próprio para não ser pulado por falha nas outras migrações.
+        # Login depende destas colunas (segundo fator e sessÃ£o revogÃ¡vel):
+        # bloco prÃ³prio para nÃ£o ser pulado por falha nas outras migraÃ§Ãµes.
         # Ver database/migrations/2026-12-05-segundo-fator-e-sessao.sql.
         try:
             execute("""
@@ -179,8 +179,8 @@ def ensure_db():
                     ADD COLUMN IF NOT EXISTS totp_falhas integer NOT NULL DEFAULT 0,
                     ADD COLUMN IF NOT EXISTS totp_bloqueado_ate timestamptz""")
         except Exception as e:
-            print(f"🚨 Migração do segundo fator falhou — login vai quebrar: {e}")
-        # Migrações idempotentes (CREATE/ALTER IF NOT EXISTS — seguras em 4 workers)
+            print(f"ðŸš¨ MigraÃ§Ã£o do segundo fator falhou â€” login vai quebrar: {e}")
+        # MigraÃ§Ãµes idempotentes (CREATE/ALTER IF NOT EXISTS â€” seguras em 4 workers)
         try:
             execute("""
                 CREATE TABLE IF NOT EXISTS api_call_logs (
@@ -202,8 +202,22 @@ def ensure_db():
                     PRIMARY KEY (slug, endpoint, period_key)
                 )""")
         except Exception as e:
-            print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
-        # Sweep de retenção
+            print(f"âš ï¸ MigraÃ§Ã£o idempotente falhou (nÃ£o-fatal): {e}")
+        # Semanas encerradas de sÃ©rie diÃ¡ria da Meta (meta_client). Server-only:
+        # RLS ligado, zero policies. Ver database/migrations/2026-12-05-meta-insights-cache.sql.
+        try:
+            execute("""
+                CREATE TABLE IF NOT EXISTS meta_insights_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    rows JSONB NOT NULL,
+                    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                    expires_at TIMESTAMPTZ NOT NULL
+                )""")
+            execute("ALTER TABLE meta_insights_cache ENABLE ROW LEVEL SECURITY")
+            execute("CREATE INDEX IF NOT EXISTS idx_meta_insights_cache_expires ON meta_insights_cache (expires_at)")
+        except Exception as e:
+            print(f"âš ï¸ MigraÃ§Ã£o idempotente falhou (nÃ£o-fatal): {e}")
+        # Sweep de retenÃ§Ã£o
         for label, sql in (
             ('tokens Meta expirados',
              "DELETE FROM user_meta_tokens WHERE expires_at IS NOT NULL AND expires_at < NOW()"),
@@ -211,23 +225,25 @@ def ensure_db():
              "DELETE FROM api_call_logs WHERE called_at < NOW() - INTERVAL '90 days'"),
             ('upload_history > 90 dias',
              "DELETE FROM upload_history WHERE created_at < NOW() - INTERVAL '90 days'"),
+            ('meta_insights_cache vencido hÃ¡ 7+ dias',
+             "DELETE FROM meta_insights_cache WHERE expires_at < NOW() - INTERVAL '7 days'"),
         ):
             try:
                 removed = execute(sql)
                 if removed:
-                    print(f"🧹 Sweep: {removed} registro(s) removido(s) — {label}.")
+                    print(f"ðŸ§¹ Sweep: {removed} registro(s) removido(s) â€” {label}.")
             except Exception as e:
-                print(f"⚠️ Sweep '{label}' falhou (não-fatal): {e}")
+                print(f"âš ï¸ Sweep '{label}' falhou (nÃ£o-fatal): {e}")
 
 @app.before_request
 def barrar_sessao_sem_acesso():
-    """Sessão inválida vira anônima: conta sem acesso liberado ou excluída,
-    sessão de antes do segundo fator, revogada (troca de senha, "encerrar
-    sessões") ou aberta há mais de 7 dias. Sessão que segue valendo passa
+    """SessÃ£o invÃ¡lida vira anÃ´nima: conta sem acesso liberado ou excluÃ­da,
+    sessÃ£o de antes do segundo fator, revogada (troca de senha, "encerrar
+    sessÃµes") ou aberta hÃ¡ mais de 7 dias. SessÃ£o que segue valendo passa
     pelo vigiar_origem: rede ou navegador novo nela gera alerta por push.
 
-    Os decorators de login só olham session['user_id']; o cookie é assinado
-    pelo FLASK_SECRET_KEY e não expira sozinho. Sem isto, quem se cadastrou
+    Os decorators de login sÃ³ olham session['user_id']; o cookie Ã© assinado
+    pelo FLASK_SECRET_KEY e nÃ£o expira sozinho. Sem isto, quem se cadastrou
     enquanto o registro estava aberto continuaria entrando no CRM.
     Registrado depois de ensure_db: precisa do pool.
     """
@@ -246,29 +262,29 @@ def add_no_cache_headers(response):
     """
     Cache-busting em duas frentes:
 
-    1. /static/* (CSS/JS/imagens) → no-cache + must-revalidate
+    1. /static/* (CSS/JS/imagens) â†’ no-cache + must-revalidate
        O browser sempre revalida com o servidor. Combinado com
        ?v={{ version }} nos templates, cada bump de VERSION invalida
        o cache imediatamente.
 
-    2. HTML dinâmico (render_template) → no-cache também.
-       Crítico: se o HTML ficar cacheado, o navegador nunca re-busca
-       a página e continua apontando pra URLs de CSS antigas (sem o
-       ?v= novo). Força HTML sempre fresco.
+    2. HTML dinÃ¢mico (render_template) â†’ no-cache tambÃ©m.
+       CrÃ­tico: se o HTML ficar cacheado, o navegador nunca re-busca
+       a pÃ¡gina e continua apontando pra URLs de CSS antigas (sem o
+       ?v= novo). ForÃ§a HTML sempre fresco.
 
-    Content-Type image/*, font/* e outros binários em /static/ já são
+    Content-Type image/*, font/* e outros binÃ¡rios em /static/ jÃ¡ sÃ£o
     cobertos pelo branch 1. Assets servidos por CDN externa (Google
-    Fonts) não passam por aqui.
+    Fonts) nÃ£o passam por aqui.
     """
     path = request.path or ''
     ctype = (response.headers.get('Content-Type') or '').lower()
 
-    # Exceção: /static/zaiden/ é a proposta de LP servida para fora, com ~4,7 MB
-    # de render. O 'no-store' global proíbe guardar o arquivo, então nem o 304
+    # ExceÃ§Ã£o: /static/zaiden/ Ã© a proposta de LP servida para fora, com ~4,7 MB
+    # de render. O 'no-store' global proÃ­be guardar o arquivo, entÃ£o nem o 304
     # acontece e o visitante rebaixa tudo a cada visita. Uma hora de cache com
-    # revalidação resolve sem risco de versão velha: passada a hora o browser
-    # revalida pelo ETag e leva 304 se nada mudou. Não vale o ?v=VERSION aqui,
-    # porque os nomes dos arquivos não mudam a cada release.
+    # revalidaÃ§Ã£o resolve sem risco de versÃ£o velha: passada a hora o browser
+    # revalida pelo ETag e leva 304 se nada mudou. NÃ£o vale o ?v=VERSION aqui,
+    # porque os nomes dos arquivos nÃ£o mudam a cada release.
     if path.startswith(('/static/zaiden/', '/static/hub240/')):
         response.headers['Cache-Control'] = 'public, max-age=3600, must-revalidate'
         return response
@@ -283,7 +299,7 @@ def add_no_cache_headers(response):
 
     return response
 
-# --- Funções auxiliares para persistência do token ---
+# --- FunÃ§Ãµes auxiliares para persistÃªncia do token ---
 
 def salvar_token(access_token):
     """Salva o access_token em um arquivo local."""
@@ -301,12 +317,12 @@ def carregar_token():
 _db_token_cache = {'token': None, 'at': 0.0}
 
 def _token_from_db():
-    """Fallback: token Meta válido mais recente do banco (decifrado).
+    """Fallback: token Meta vÃ¡lido mais recente do banco (decifrado).
 
-    O token.json morre a cada rebuild do container (deploy) — antes disso,
-    os dashboards públicos ficavam 503 até alguém reconectar o OAuth. O banco
-    é a fonte durável: pega o token não-expirado atualizado mais recentemente.
-    Cache de 60s em memória para não bater no banco a cada request de dash.
+    O token.json morre a cada rebuild do container (deploy) â€” antes disso,
+    os dashboards pÃºblicos ficavam 503 atÃ© alguÃ©m reconectar o OAuth. O banco
+    Ã© a fonte durÃ¡vel: pega o token nÃ£o-expirado atualizado mais recentemente.
+    Cache de 60s em memÃ³ria para nÃ£o bater no banco a cada request de dash.
     """
     now = time.time()
     if _db_token_cache['token'] and now - _db_token_cache['at'] < 60:
@@ -325,15 +341,15 @@ def _token_from_db():
             _db_token_cache['at'] = now
             return token
     except Exception as e:
-        print(f"⚠️ [obter_token] fallback do banco falhou: {e}")
+        print(f"âš ï¸ [obter_token] fallback do banco falhou: {e}")
     return None
 
-# Rotas que um visitante SEM login pode abrir usando o token Meta da agência:
-# as dashboards de cliente, que validam ?t=. Fora daqui, sem login não há token.
+# Rotas que um visitante SEM login pode abrir usando o token Meta da agÃªncia:
+# as dashboards de cliente, que validam ?t=. Fora daqui, sem login nÃ£o hÃ¡ token.
 #
-# Antes o fallback valia para qualquer rota: anônimo listava as contas de
-# anúncio de todos os clientes, abria o /dash admin com os links de todos e
-# podia pausar campanha ou mudar orçamento via /api/account/<id>/entity/*.
+# Antes o fallback valia para qualquer rota: anÃ´nimo listava as contas de
+# anÃºncio de todos os clientes, abria o /dash admin com os links de todos e
+# podia pausar campanha ou mudar orÃ§amento via /api/account/<id>/entity/*.
 _PREFIXOS_PUBLICOS_COM_TOKEN = ('/dash/', '/api/dash/')
 
 
@@ -344,9 +360,9 @@ def _rota_publica_com_token():
 def obter_token():
     """Token Meta para o request atual.
 
-    Logado: o do usuário no banco, senão o do arquivo, senão o mais recente.
-    Anônimo: só nas rotas públicas acima.
-    Nunca vai para a sessão: o cookie do Flask é assinado, não cifrado — quem
+    Logado: o do usuÃ¡rio no banco, senÃ£o o do arquivo, senÃ£o o mais recente.
+    AnÃ´nimo: sÃ³ nas rotas pÃºblicas acima.
+    Nunca vai para a sessÃ£o: o cookie do Flask Ã© assinado, nÃ£o cifrado â€” quem
     pegasse o cookie leria o token, que funciona fora daqui por 60 dias.
     """
     if 'access_token' in session:          # cookie antigo com o token dentro
@@ -363,7 +379,7 @@ def inicializar_api(access_token):
     FacebookAdsApi.init(APP_ID, APP_SECRET, access_token)
 
 def limpar_token():
-    """Remove o token da sessão e do arquivo."""
+    """Remove o token da sessÃ£o e do arquivo."""
     session.pop('access_token', None)
     if os.path.exists(TOKEN_FILE):
         os.remove(TOKEN_FILE)
@@ -403,7 +419,7 @@ def logout():
 
 @app.route('/set_account/<account_id>')
 def set_account(account_id):
-    """Define a conta globalmente na sessão e redireciona para a página de campanhas."""
+    """Define a conta globalmente na sessÃ£o e redireciona para a pÃ¡gina de campanhas."""
     access_token = obter_token()
     if not access_token:
         return redirect(url_for('auth.login_page'))
@@ -418,12 +434,12 @@ def set_account(account_id):
         inicializar_api(access_token)
         conta = AdAccount(account_id)
         info = conta.api_get(fields=['name'])
-        session['account_name'] = info.get('name', 'Conta de Anúncios')
+        session['account_name'] = info.get('name', 'Conta de AnÃºncios')
     except Exception as e:
-        print(f"❌ Erro ao buscar nome da conta {account_id}: {e}")
+        print(f"âŒ Erro ao buscar nome da conta {account_id}: {e}")
         session['account_name'] = account_id
 
-    # Squad 1.3 — persistir conta no banco
+    # Squad 1.3 â€” persistir conta no banco
     user_id = session.get('user_id')
     if user_id:
         get_or_create_imported_account(user_id, account_id, session['account_name'])
@@ -485,13 +501,13 @@ def listar_contas():
         return render_template('accounts.html', accounts=contas)
 
     except Exception as e:
-        print(f"❌ Error listing accounts: {e}")
+        print(f"âŒ Error listing accounts: {e}")
         limpar_token()
         return redirect(url_for('index'))
 
 @app.route('/api/accounts/saved')
 def api_accounts_saved():
-    """Retorna contas salvas no banco para o usuário logado (resposta imediata)."""
+    """Retorna contas salvas no banco para o usuÃ¡rio logado (resposta imediata)."""
     from modules.database import fetch_all
     user_id = session.get('user_id')
     if not user_id:
@@ -514,7 +530,7 @@ def api_accounts_json():
     if not token:
         return jsonify({'error': 'Not authenticated'}), 401
 
-    # Usar cache se disponível
+    # Usar cache se disponÃ­vel
     if token in ACCOUNTS_CACHE:
         if time.time() - ACCOUNTS_CACHE[token]['time'] < 3600:
             return jsonify({'accounts': ACCOUNTS_CACHE[token]['accounts']})
@@ -543,10 +559,10 @@ def api_accounts_json():
 
 @app.route('/api/businesses')
 def api_businesses():
-    """Retorna lista de Business Portfolios (BMs) que o usuário tem acesso."""
+    """Retorna lista de Business Portfolios (BMs) que o usuÃ¡rio tem acesso."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     
     try:
         inicializar_api(access_token)
@@ -565,7 +581,7 @@ def api_businesses():
 
 @app.route('/conta/<account_id>')
 def listar_campanhas(account_id):
-    """Renderiza a página de campanhas. Dados carregados via AJAX (lazy)."""
+    """Renderiza a pÃ¡gina de campanhas. Dados carregados via AJAX (lazy)."""
     if not account_id.startswith('act_'):
         account_id = f"act_{account_id}"
     access_token = obter_token()
@@ -576,20 +592,20 @@ def listar_campanhas(account_id):
 
 @app.route('/api/conta/<account_id>/campanhas')
 def api_campanhas(account_id):
-    """API: lista campanhas da conta. Parâmetros:
+    """API: lista campanhas da conta. ParÃ¢metros:
        - status: 'ACTIVE' (default) ou 'PAUSED' ou 'ACTIVE,PAUSED'
-       - after: cursor para paginação (só para PAUSED)
-       - limit: máximo de resultados (default 50)
+       - after: cursor para paginaÃ§Ã£o (sÃ³ para PAUSED)
+       - limit: mÃ¡ximo de resultados (default 50)
     """
     if not account_id.startswith('act_'):
         account_id = f"act_{account_id}"
     access_token = obter_token()
     if not access_token:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     try:
         inicializar_api(access_token)
 
-        # Aproveita para setar o nome da conta na sessão se ainda não foi feito
+        # Aproveita para setar o nome da conta na sessÃ£o se ainda nÃ£o foi feito
         if not session.get('account_name'):
             try:
                 info = AdAccount(account_id).api_get(fields=['name'])
@@ -603,7 +619,7 @@ def api_campanhas(account_id):
 
         statuses = [s.strip() for s in status_filter.split(',')]
 
-        # Chamada direta (não o SDK) para controlar a paginação por cursor,
+        # Chamada direta (nÃ£o o SDK) para controlar a paginaÃ§Ã£o por cursor,
         # mas via meta_get: throttle, backoff e monitor de uso da API
         url = f"{GRAPH_BASE}/{account_id}/campaigns"
         params = {
@@ -626,7 +642,7 @@ def api_campanhas(account_id):
                 'status': c.get('effective_status', 'UNKNOWN')
             })
 
-        # Cursor para próxima página
+        # Cursor para prÃ³xima pÃ¡gina
         paging = body.get('paging', {})
         next_cursor = paging.get('cursors', {}).get('after', '') if paging.get('next') else ''
 
@@ -650,6 +666,12 @@ def setup_campanha(campaign_id):
         inicializar_api(access_token)
         account_id = session.get('account_id', '')
 
+        # O SDK nÃ£o passa pelo freio compartilhado: ao menos respeita o descanso
+        from modules.meta_guard import blocked_for, MetaRateLimited
+        restante = blocked_for(account_id)
+        if restante:
+            raise MetaRateLimited(restante, account_id)
+
         campanha = Campaign(campaign_id)
         campanha_info = campanha.api_get(fields=['name'])
         campaign_name = campanha_info.get('name', campaign_id)
@@ -669,19 +691,21 @@ def setup_campanha(campaign_id):
 
     except Exception as e:
         err_str = str(e)
-        if 'User request limit reached' in err_str or 'error_subcode": 2446079' in err_str or 'code": 17' in err_str:
+        from modules.meta_guard import MetaRateLimited as _Pausa
+        if (isinstance(e, _Pausa) or 'User request limit reached' in err_str
+                or 'error_subcode": 2446079' in err_str or 'code": 17' in err_str):
             return (
                 "<div style='font-family:sans-serif;padding:40px;max-width:600px;margin:40px auto;"
                 "background:#1a1a2e;color:#e0e0e0;border-radius:12px;border:1px solid #ff6b35;'>"
-                "<h2 style='color:#ff6b35'>⚠️ Limite de Requisições da Meta</h2>"
-                "<p>A conta de anúncios atingiu o limite temporário de chamadas à API do Facebook.</p>"
-                "<p style='color:#aaa;font-size:0.9em'>Isso não é um erro do sistema — é uma proteção automática da Meta.</p>"
+                "<h2 style='color:#ff6b35'>âš ï¸ Limite de RequisiÃ§Ãµes da Meta</h2>"
+                "<p>A conta de anÃºncios atingiu o limite temporÃ¡rio de chamadas Ã  API do Facebook.</p>"
+                "<p style='color:#aaa;font-size:0.9em'>Isso nÃ£o Ã© um erro do sistema â€” Ã© uma proteÃ§Ã£o automÃ¡tica da Meta.</p>"
                 "<p><strong>O que fazer:</strong> Aguarde <strong>15 a 30 minutos</strong> e tente novamente.</p>"
                 f"<a href='/campanha/{campaign_id}/setup' style='display:inline-block;margin-top:16px;"
                 "padding:10px 20px;background:#ff6b35;color:#fff;border-radius:8px;text-decoration:none;'>"
-                "🔄 Tentar novamente</a>&nbsp;&nbsp;"
+                "ðŸ”„ Tentar novamente</a>&nbsp;&nbsp;"
                 "<a href='/' style='display:inline-block;margin-top:16px;padding:10px 20px;"
-                "background:#333;color:#fff;border-radius:8px;text-decoration:none;'>← Voltar</a>"
+                "background:#333;color:#fff;border-radius:8px;text-decoration:none;'>â† Voltar</a>"
                 "</div>"
             )
         return f"Erro ao carregar setup: {e}<br><a href='/'>Voltar</a>"
@@ -690,7 +714,7 @@ def setup_campanha(campaign_id):
 
 @app.route('/api/conta/<account_id>/identity')
 def api_identity(account_id):
-    """Endpoint combinado: páginas + instagrams + pixels em 1 chamada."""
+    """Endpoint combinado: pÃ¡ginas + instagrams + pixels em 1 chamada."""
     access_token = obter_token()
     if not access_token: return jsonify({'error': 'Not authenticated'}), 401
     try:
@@ -701,14 +725,14 @@ def api_identity(account_id):
         data = uploader.get_identity_data()
         return jsonify(data)
     except Exception as e:
-        print(f"❌ Error fetching identity: {e}")
+        print(f"âŒ Error fetching identity: {e}")
         return jsonify({'error': str(e)}), 500
 
 # ======================== API: SAVED ASSETS / PRESETS ========================
 
 @app.route('/api/conta/<account_id>/saved-assets')
 def api_saved_assets(account_id):
-    """Retorna saved_assets para o setup pré-preencher."""
+    """Retorna saved_assets para o setup prÃ©-preencher."""
     from modules.account_settings import get_settings_for_setup
     user_id = session.get('user_id')
     if not user_id:
@@ -722,7 +746,7 @@ def api_save_asset(account_id):
     from modules.account_settings import save_single_asset
     user_id = session.get('user_id')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     data = request.get_json() or {}
     ok = save_single_asset(
         user_id, account_id,
@@ -740,7 +764,7 @@ def api_remove_asset(account_id):
     from modules.account_settings import remove_single_asset
     user_id = session.get('user_id')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     data = request.get_json() or {}
     ok = remove_single_asset(
         user_id, account_id,
@@ -758,7 +782,7 @@ def api_save_cac(account_id):
     from modules.account_settings import save_cac_target
     user_id = session.get('user_id')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     data = request.get_json() or {}
     cac = data.get('cac_target_value')
     ok = save_cac_target(user_id, account_id, float(cac) if cac else None)
@@ -769,7 +793,7 @@ def api_save_cac(account_id):
 
 @app.route('/api/google-ads/status')
 def api_google_ads_status():
-    """Retorna status da integração Google Ads para o frontend."""
+    """Retorna status da integraÃ§Ã£o Google Ads para o frontend."""
     from modules.google_ads import is_google_ads_configured, get_google_ads_config_from_db
     user_id = session.get('user_id')
     account_id = session.get('account_id', '')
@@ -796,19 +820,19 @@ def google_ads_auth():
     if not session.get('user_id'):
         return redirect(url_for('auth.login_page'))
     if not is_google_ads_configured():
-        return jsonify({'error': 'Google Ads não configurado no servidor'}), 400
-    # Guarda de onde veio (opcional): /auth/google-ads?from=test → volta para /google-ads/test
+        return jsonify({'error': 'Google Ads nÃ£o configurado no servidor'}), 400
+    # Guarda de onde veio (opcional): /auth/google-ads?from=test â†’ volta para /google-ads/test
     session['ga_return_to'] = request.args.get('from', '')
-    # state = nonce anti-CSRF + account_id (que já viajava no state antes)
+    # state = nonce anti-CSRF + account_id (que jÃ¡ viajava no state antes)
     url = get_google_ads_auth_url(state=oauth_state('google', session.get('account_id', '')))
     if not url:
-        return jsonify({'error': 'Erro ao gerar URL de autenticação'}), 500
+        return jsonify({'error': 'Erro ao gerar URL de autenticaÃ§Ã£o'}), 500
     return redirect(url)
 
 
 @app.route('/callback/google-ads')
 def google_ads_callback():
-    """Callback OAuth do Google Ads — troca code por tokens e salva."""
+    """Callback OAuth do Google Ads â€” troca code por tokens e salva."""
     from modules.google_ads import (
         exchange_google_ads_code, list_accessible_customers,
         save_google_ads_config
@@ -819,37 +843,37 @@ def google_ads_callback():
     error = request.args.get('error')
 
     if error:
-        return "Erro na autorização Google.", 400
+        return "Erro na autorizaÃ§Ã£o Google.", 400
     if not code:
-        return "Código de autorização não recebido", 400
+        return "CÃ³digo de autorizaÃ§Ã£o nÃ£o recebido", 400
     if not session.get('user_id'):
-        return "Sessão expirada — faça login novamente", 401
+        return "SessÃ£o expirada â€” faÃ§a login novamente", 401
     state_account_id = oauth_state_confere('google', request.args.get('state', ''))
     if state_account_id is None:
-        return "Autorização expirada ou inválida. Tente conectar de novo.", 400
+        return "AutorizaÃ§Ã£o expirada ou invÃ¡lida. Tente conectar de novo.", 400
 
     tokens = exchange_google_ads_code(code)
     if not tokens:
-        return "Erro ao trocar código por tokens", 500
+        return "Erro ao trocar cÃ³digo por tokens", 500
     if tokens.get('error'):
-        return (f"<h2>Erro ao trocar código por tokens</h2>"
+        return (f"<h2>Erro ao trocar cÃ³digo por tokens</h2>"
                 f"<p><b>Status HTTP:</b> {tokens.get('status')}</p>"
                 f"<p><b>Redirect URI enviado:</b> {tokens.get('redirect_uri_usado')}</p>"
                 f"<p><b>Resposta do Google:</b></p>"
                 f"<pre style='background:#f4f4f4;padding:12px;border-radius:6px;'>"
                 f"{tokens.get('body')}</pre>"
-                f"<p><a href='/auth/account/profile'>← voltar</a></p>"), 500
+                f"<p><a href='/auth/account/profile'>â† voltar</a></p>"), 500
 
-    # Listar contas acessíveis para auto-selecionar
+    # Listar contas acessÃ­veis para auto-selecionar
     customers = list_accessible_customers(tokens['access_token'])
 
     user_id = session.get('user_id')
     account_id = state_account_id or session.get('account_id', '')
 
     if not user_id:
-        return "Sessão expirada — faça login novamente", 401
+        return "SessÃ£o expirada â€” faÃ§a login novamente", 401
 
-    # Salvar config com primeiro customer (usuário pode trocar depois)
+    # Salvar config com primeiro customer (usuÃ¡rio pode trocar depois)
     config = {
         'access_token':  tokens['access_token'],
         'refresh_token': tokens['refresh_token'],
@@ -860,7 +884,7 @@ def google_ads_callback():
     }
     save_google_ads_config(user_id, account_id, config)
 
-    # Redirecionar conforme origem (test page ou perfil — o /cruzamento saiu)
+    # Redirecionar conforme origem (test page ou perfil â€” o /cruzamento saiu)
     return_to = session.pop('ga_return_to', '') or ''
     if return_to == 'test':
         return redirect('/google-ads/test')
@@ -874,7 +898,7 @@ def api_google_ads_disconnect():
     user_id = session.get('user_id')
     account_id = session.get('account_id', '')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     save_google_ads_config(user_id, account_id, {})
     return jsonify({'success': True})
 
@@ -886,14 +910,14 @@ def api_google_ads_select_customer():
     user_id = session.get('user_id')
     account_id = session.get('account_id', '')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
     data = request.get_json() or {}
     customer_id = data.get('customer_id', '')
     if not customer_id:
-        return jsonify({'error': 'customer_id obrigatório'}), 400
+        return jsonify({'error': 'customer_id obrigatÃ³rio'}), 400
     ga_config = get_google_ads_config_from_db(user_id, account_id)
     if not ga_config:
-        return jsonify({'error': 'Google Ads não conectado'}), 400
+        return jsonify({'error': 'Google Ads nÃ£o conectado'}), 400
     ga_config['customer_id'] = customer_id
     save_google_ads_config(user_id, account_id, ga_config)
     return jsonify({'success': True, 'customer_id': customer_id})
@@ -901,7 +925,7 @@ def api_google_ads_select_customer():
 
 @app.route('/google-ads/test')
 def google_ads_test_page():
-    """Página de teste da integração Google Ads — lista contas e campanhas."""
+    """PÃ¡gina de teste da integraÃ§Ã£o Google Ads â€” lista contas e campanhas."""
     user_id = session.get('user_id')
     if not user_id:
         return redirect('/login')
@@ -910,7 +934,7 @@ def google_ads_test_page():
 
 @app.route('/api/google-ads/customers')
 def api_google_ads_customers():
-    """Retorna a lista de customer IDs acessíveis + o selecionado atualmente."""
+    """Retorna a lista de customer IDs acessÃ­veis + o selecionado atualmente."""
     from modules.google_ads import (
         get_google_ads_config_from_db, _get_valid_token,
         list_accessible_customers, save_google_ads_config
@@ -918,15 +942,15 @@ def api_google_ads_customers():
     user_id = session.get('user_id')
     account_id = session.get('account_id', '')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
 
     ga_config = get_google_ads_config_from_db(user_id, account_id)
     if not ga_config:
-        return jsonify({'error': 'Google Ads não conectado'}), 400
+        return jsonify({'error': 'Google Ads nÃ£o conectado'}), 400
 
     access_token, updated_config = _get_valid_token(ga_config)
     if not access_token:
-        return jsonify({'error': 'Token Google Ads inválido — reconecte'}), 400
+        return jsonify({'error': 'Token Google Ads invÃ¡lido â€” reconecte'}), 400
 
     # Se token foi renovado, salva no banco
     if updated_config and updated_config != ga_config:
@@ -953,15 +977,15 @@ def api_google_ads_campaigns():
     user_id = session.get('user_id')
     account_id = session.get('account_id', '')
     if not user_id:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
 
     ga_config = get_google_ads_config_from_db(user_id, account_id)
     if not ga_config:
-        return jsonify({'error': 'Google Ads não conectado'}), 400
+        return jsonify({'error': 'Google Ads nÃ£o conectado'}), 400
 
     access_token, updated_config = _get_valid_token(ga_config)
     if not access_token:
-        return jsonify({'error': 'Token inválido — reconecte'}), 400
+        return jsonify({'error': 'Token invÃ¡lido â€” reconecte'}), 400
 
     if updated_config and updated_config != ga_config:
         updated_config['customer_id'] = ga_config.get('customer_id', '')
@@ -977,13 +1001,13 @@ def api_google_ads_campaigns():
     return jsonify({'customer_id': customer_id, 'campaigns': campaigns, 'count': len(campaigns)})
 
 
-# ======================== GOOGLE ADS — SHEETS FALLBACK ========================
+# ======================== GOOGLE ADS â€” SHEETS FALLBACK ========================
 
 def _fetch_vinci_sheet(since_dt=None, until_dt=None):
     """
-    Busca e agrega dados do Google Ads (planilha pública VINCI).
+    Busca e agrega dados do Google Ads (planilha pÃºblica VINCI).
     Retorna dict: {'campaigns': [...], 'totals': {'spend','conversions','clicks'}, 'error': str|None}
-    Função reutilizada pelos endpoints de Google Ads Sheets e Consolidado.
+    FunÃ§Ã£o reutilizada pelos endpoints de Google Ads Sheets e Consolidado.
     """
     import requests as _req
     import csv
@@ -1028,7 +1052,7 @@ def _fetch_vinci_sheet(since_dt=None, until_dt=None):
                     headers_map['campaign'] = k
                 elif 'cost' in kl or 'custo' in kl or 'spend' in kl or 'gasto' in kl:
                     headers_map['cost'] = k
-                elif 'conversion' in kl or 'conversao' in kl or 'conversão' in kl:
+                elif 'conversion' in kl or 'conversao' in kl or 'conversÃ£o' in kl:
                     headers_map['conversions'] = k
                 elif 'click' in kl or 'clique' in kl:
                     headers_map['clicks'] = k
@@ -1108,14 +1132,14 @@ def _fetch_vinci_sheet(since_dt=None, until_dt=None):
 
 @app.route('/api/drive/list_folder', methods=['POST'])
 def api_drive_list_folder():
-    """Lista arquivos de uma pasta do Drive e faz o pareamento automático."""
+    """Lista arquivos de uma pasta do Drive e faz o pareamento automÃ¡tico."""
     from meta_api import list_drive_folder
     if not session.get('user_id'):
-        return jsonify({'error': 'não autenticado'}), 401
+        return jsonify({'error': 'nÃ£o autenticado'}), 401
     data = request.get_json(silent=True) or {}
     folder_url = data.get('url')
     if not folder_url:
-        return jsonify({'error': 'URL da pasta não fornecida'}), 400
+        return jsonify({'error': 'URL da pasta nÃ£o fornecida'}), 400
 
     res = list_drive_folder(folder_url)
     if 'error' in res:
@@ -1123,7 +1147,7 @@ def api_drive_list_folder():
 
     files = res.get('files', [])
     
-    # Lógica de Pareamento
+    # LÃ³gica de Pareamento
     # Arquivos: "Anuncio1_FEED.mp4", "Anuncio1_REELS.mp4"
     pares = {} # { prefixo: {feed_url, reels_url, nome} }
     
@@ -1158,7 +1182,7 @@ def api_drive_list_folder():
 
 @app.route('/api/pagina/<page_id>/leadgen_forms')
 def api_leadgen_forms(page_id):
-    """Busca formulários de lead de uma página."""
+    """Busca formulÃ¡rios de lead de uma pÃ¡gina."""
     access_token = obter_token()
     if not access_token: return jsonify({'error': 'Not authenticated'}), 401
     try:
@@ -1167,17 +1191,17 @@ def api_leadgen_forms(page_id):
         forms = uploader.get_leadgen_forms(page_id)
         return jsonify({'forms': forms})
     except Exception as e:
-        print(f"❌ Error fetching lead forms: {e}")
+        print(f"âŒ Error fetching lead forms: {e}")
         return jsonify({'error': str(e)}), 500
 
-# ======================== API: HISTÓRICO ========================
+# ======================== API: HISTÃ“RICO ========================
 
 @app.route('/api/campanha/<campaign_id>/historico_textos')
 def historico_textos(campaign_id):
-    """Busca criativos recentes da campanha e retorna URLs, UTMs, textos e títulos únicos."""
+    """Busca criativos recentes da campanha e retorna URLs, UTMs, textos e tÃ­tulos Ãºnicos."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'error': 'Não autenticado'}), 401
+        return jsonify({'error': 'NÃ£o autenticado'}), 401
 
     try:
         inicializar_api(access_token)
@@ -1272,11 +1296,11 @@ def historico_textos(campaign_id):
 @app.route('/campanha/<campaign_id>/upload/stage', methods=['POST'])
 def upload_stage(campaign_id):
     """Recebe UM arquivo do Service Worker e persiste no STAGE_DIR.
-    Retorna um stage_id que o request SSE de criação usa para referenciar
-    o arquivo já salvo — evitando o transfer duplo no mesmo request."""
+    Retorna um stage_id que o request SSE de criaÃ§Ã£o usa para referenciar
+    o arquivo jÃ¡ salvo â€” evitando o transfer duplo no mesmo request."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'success': False, 'error': 'Não autenticado'}), 401
+        return jsonify({'success': False, 'error': 'NÃ£o autenticado'}), 401
 
     if 'file' not in request.files:
         return jsonify({'success': False, 'error': 'Nenhum arquivo enviado'}), 400
@@ -1286,25 +1310,25 @@ def upload_stage(campaign_id):
 
     try:
         os.makedirs(STAGE_DIR, exist_ok=True)
-        _sweep_stage_dir()  # limpa órfãos antigos a cada novo staging
+        _sweep_stage_dir()  # limpa Ã³rfÃ£os antigos a cada novo staging
         stage_id = uuid.uuid4().hex
         safe_name = os.path.basename(f.filename) or 'media'
         dest = os.path.join(STAGE_DIR, f'{stage_id}__{safe_name}')
         f.save(dest)
         size_kb = os.path.getsize(dest) / 1024
-        print(f"📥 [STAGE] {dest} ({size_kb:.0f} KB)")
+        print(f"ðŸ“¥ [STAGE] {dest} ({size_kb:.0f} KB)")
         return jsonify({'success': True, 'stage_id': stage_id, 'filename': safe_name})
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
-# ======================== UPLOAD: ESTADO DURÁVEL (v2.12.0) ========================
-# Desacoplamento do job da conexão HTTP. O POST /upload/start inicia a thread e
+# ======================== UPLOAD: ESTADO DURÃVEL (v2.12.0) ========================
+# Desacoplamento do job da conexÃ£o HTTP. O POST /upload/start inicia a thread e
 # devolve job_id NA HORA; a thread grava progresso + ad_id num arquivo de estado
-# no STAGE_DIR (cross-worker, sobrevive à morte do Service Worker). O cliente faz
-# polling curto em /upload/status/<job_id> — requests de ~1s que não dependem de
-# manter conexão por minutos (o que o Chrome matava ao terminar o SW no meio do
-# lote). Idempotência por job_key impede recriar anúncio em retry.
+# no STAGE_DIR (cross-worker, sobrevive Ã  morte do Service Worker). O cliente faz
+# polling curto em /upload/status/<job_id> â€” requests de ~1s que nÃ£o dependem de
+# manter conexÃ£o por minutos (o que o Chrome matava ao terminar o SW no meio do
+# lote). IdempotÃªncia por job_key impede recriar anÃºncio em retry.
 
 def _job_path(job_id):
     safe = os.path.basename(str(job_id))
@@ -1320,7 +1344,7 @@ def _job_read(job_id):
 
 
 def _job_write(job_id, data):
-    """Escrita atômica (tmp + os.replace) — o poller nunca lê arquivo pela metade."""
+    """Escrita atÃ´mica (tmp + os.replace) â€” o poller nunca lÃª arquivo pela metade."""
     try:
         os.makedirs(STAGE_DIR, exist_ok=True)
         path = _job_path(job_id)
@@ -1329,15 +1353,15 @@ def _job_write(job_id, data):
             json.dump(data, f)
         os.replace(tmp, path)
     except Exception as e:
-        print(f"⚠️ _job_write falhou ({job_id}): {e}")
+        print(f"âš ï¸ _job_write falhou ({job_id}): {e}")
 
 
 def _make_job_emit(job_id):
-    """Cria uma função emit() que persiste cada evento no arquivo de estado do job.
-    Substitui o msg_queue do SSE — mas o core de upload é o mesmo."""
+    """Cria uma funÃ§Ã£o emit() que persiste cada evento no arquivo de estado do job.
+    Substitui o msg_queue do SSE â€” mas o core de upload Ã© o mesmo."""
     state = {
         'job_id': job_id, 'status': 'running', 'percent': 5,
-        'message': '🚀 Iniciando...', 'ad_id': None, 'error': None,
+        'message': 'ðŸš€ Iniciando...', 'ad_id': None, 'error': None,
         'geo': None, 'logs': [],
         'started_at': time.time(), 'updated_at': time.time(),
     }
@@ -1376,7 +1400,7 @@ def _make_job_emit(job_id):
                     'country_code': kw.get('country_code'),
                     'country_name': kw.get('country_name'),
                 }
-            # cap de logs para não inflar o arquivo
+            # cap de logs para nÃ£o inflar o arquivo
             if len(state['logs']) > 800:
                 state['logs'] = state['logs'][-800:]
             _job_write(job_id, dict(state))
@@ -1388,7 +1412,7 @@ def _make_job_emit(job_id):
 def _parse_upload_params(campaign_id, access_token):
     """Extrai todos os campos do request (form+files) ANTES da thread.
     Retorna (params_dict, None) em sucesso ou (None, (response, status)) em erro."""
-    # v2.7.1: Fila multi-conta — cada item envia seu próprio account_id (fallback para session)
+    # v2.7.1: Fila multi-conta â€” cada item envia seu prÃ³prio account_id (fallback para session)
     account_id = (request.form.get('account_id') or session.get('account_id', '') or '').strip()
     if account_id and not account_id.startswith('act_'):
         account_id = f'act_{account_id}'
@@ -1400,7 +1424,7 @@ def _parse_upload_params(campaign_id, access_token):
     destino = request.form.get('destino_conjunto', '')
     adset_existente = request.form.get('adset_existente', '')
     adset_modelo = request.form.get('adset_modelo', '')
-    ad_name = request.form.get('ad_name', 'Anúncio sem nome')
+    ad_name = request.form.get('ad_name', 'AnÃºncio sem nome')
     ad_status = request.form.get('ad_status', 'PAUSED').upper()
     if ad_status not in ('ACTIVE', 'PAUSED'):
         ad_status = 'PAUSED'
@@ -1427,9 +1451,9 @@ def _parse_upload_params(campaign_id, access_token):
         except ValueError:
             card_count = 0
         if card_count < 2:
-            return None, (jsonify({'success': False, 'error': 'Carrossel exige no mínimo 2 cards.'}), 400)
+            return None, (jsonify({'success': False, 'error': 'Carrossel exige no mÃ­nimo 2 cards.'}), 400)
         if card_count > 10:
-            return None, (jsonify({'success': False, 'error': 'Carrossel aceita no máximo 10 cards.'}), 400)
+            return None, (jsonify({'success': False, 'error': 'Carrossel aceita no mÃ¡ximo 10 cards.'}), 400)
         for i in range(card_count):
             c_url = request.form.get(f'card_{i}_url_remote') or None
             c_link = request.form.get(f'card_{i}_link') or None
@@ -1437,7 +1461,7 @@ def _parse_upload_params(campaign_id, access_token):
             c_stage_path = _resolve_stage(request.form.get(f'card_{i}_stage_id'))
             if c_stage_path:
                 c_path = c_stage_path
-                print(f"📁 [UPLOAD CARROSSEL STAGED] Card {i+1}: {c_path}")
+                print(f"ðŸ“ [UPLOAD CARROSSEL STAGED] Card {i+1}: {c_path}")
             else:
                 fkey = f'card_{i}_arquivo'
                 if fkey in request.files:
@@ -1446,37 +1470,37 @@ def _parse_upload_params(campaign_id, access_token):
                         safe_name = f"card{i}_" + os.path.basename(f.filename)
                         c_path = os.path.join(temp_dir, safe_name)
                         f.save(c_path)
-                        print(f"📁 [UPLOAD CARROSSEL] Card {i+1}: {c_path} ({os.path.getsize(c_path) / 1024:.0f} KB)")
+                        print(f"ðŸ“ [UPLOAD CARROSSEL] Card {i+1}: {c_path} ({os.path.getsize(c_path) / 1024:.0f} KB)")
             if not c_path and not c_url:
-                return None, (jsonify({'success': False, 'error': f'Card {i+1} sem mídia (arquivo ou link).'}), 400)
+                return None, (jsonify({'success': False, 'error': f'Card {i+1} sem mÃ­dia (arquivo ou link).'}), 400)
             carousel_cards.append({'local_path': c_path, 'url_remote': c_url, 'link': c_link})
     else:
         staged_feed = _resolve_stage(request.form.get('feed_stage_id'))
         staged_stories = _resolve_stage(request.form.get('stories_stage_id'))
         if staged_feed:
             feed_path = staged_feed
-            print(f"📁 [UPLOAD STAGED] Feed: {feed_path}")
+            print(f"ðŸ“ [UPLOAD STAGED] Feed: {feed_path}")
         elif 'arquivo_feed' in request.files:
             f = request.files['arquivo_feed']
             if f.filename:
                 safe_name = os.path.basename(f.filename)
                 feed_path = os.path.join(temp_dir, safe_name)
                 f.save(feed_path)
-                print(f"📁 [UPLOAD LOCAL] Feed salvo: {feed_path} ({os.path.getsize(feed_path) / 1024:.0f} KB)")
+                print(f"ðŸ“ [UPLOAD LOCAL] Feed salvo: {feed_path} ({os.path.getsize(feed_path) / 1024:.0f} KB)")
 
         if staged_stories:
             stories_path = staged_stories
-            print(f"📁 [UPLOAD STAGED] Stories: {stories_path}")
+            print(f"ðŸ“ [UPLOAD STAGED] Stories: {stories_path}")
         elif 'arquivo_stories' in request.files:
             f = request.files['arquivo_stories']
             if f.filename:
                 safe_name = os.path.basename(f.filename)
                 stories_path = os.path.join(temp_dir, safe_name)
                 f.save(stories_path)
-                print(f"📁 [UPLOAD LOCAL] Stories salvo: {stories_path} ({os.path.getsize(stories_path) / 1024:.0f} KB)")
+                print(f"ðŸ“ [UPLOAD LOCAL] Stories salvo: {stories_path} ({os.path.getsize(stories_path) / 1024:.0f} KB)")
 
         if not feed_path and not stories_path and not url_feed_remote and not url_stories_remote:
-            return None, (jsonify({'success': False, 'error': 'Nenhuma mídia (arquivo ou link) enviada'}), 400)
+            return None, (jsonify({'success': False, 'error': 'Nenhuma mÃ­dia (arquivo ou link) enviada'}), 400)
 
     params = {
         'campaign_id': campaign_id, 'access_token': access_token,
@@ -1496,10 +1520,10 @@ def _parse_upload_params(campaign_id, access_token):
 
 
 def _run_upload_core(p, emit):
-    """Corpo de upload de um anúncio. Recebe params (de _parse_upload_params) e uma
-    função emit(type, **kw). emit pode escrever no SSE (legado) ou no arquivo de
-    estado do job (start/poll). A lógica de criação do anúncio é idêntica."""
-    # Unpack para locais (corpo abaixo inalterado em relação ao SSE original)
+    """Corpo de upload de um anÃºncio. Recebe params (de _parse_upload_params) e uma
+    funÃ§Ã£o emit(type, **kw). emit pode escrever no SSE (legado) ou no arquivo de
+    estado do job (start/poll). A lÃ³gica de criaÃ§Ã£o do anÃºncio Ã© idÃªntica."""
+    # Unpack para locais (corpo abaixo inalterado em relaÃ§Ã£o ao SSE original)
     campaign_id = p['campaign_id']; access_token = p['access_token']
     account_id = p['account_id']; user_id = p['user_id']; page_id = p['page_id']
     instagram_actor_id = p['instagram_actor_id']; pixel_id = p['pixel_id']
@@ -1525,7 +1549,7 @@ def _run_upload_core(p, emit):
         if not target_adset_id:
             raise ValueError('Nenhum Ad Set selecionado')
         if not page_id:
-            raise ValueError('Página do Facebook Obrigatória')
+            raise ValueError('PÃ¡gina do Facebook ObrigatÃ³ria')
 
         carousel_media = []  # ordered list of media dicts (para carrossel)
         feed_media = None
@@ -1536,7 +1560,7 @@ def _run_upload_core(p, emit):
             for idx, c in enumerate(carousel_cards):
                 pct = 10 + int((idx / max(1, total_cards)) * 35)
                 _evt('progress', percent=pct, stage=f'upload_card_{idx}',
-                     message=f'📤 Enviando card {idx+1}/{total_cards} para Meta...')
+                     message=f'ðŸ“¤ Enviando card {idx+1}/{total_cards} para Meta...')
                 if c.get('url_remote'):
                     m = uploader.upload_media(url=c['url_remote'])
                 else:
@@ -1545,7 +1569,7 @@ def _run_upload_core(p, emit):
                 uploader.smart_delay()
         else:
             _evt('progress', percent=10, stage='upload_feed',
-                 message='📤 Enviando mídia feed para Meta...')
+                 message='ðŸ“¤ Enviando mÃ­dia feed para Meta...')
 
             if url_feed_remote:
                 feed_media = uploader.upload_media(url=url_feed_remote)
@@ -1557,7 +1581,7 @@ def _run_upload_core(p, emit):
             has_stories = url_stories_remote or stories_path
             if has_stories:
                 _evt('progress', percent=30, stage='upload_stories',
-                     message='📤 Enviando mídia stories para Meta...')
+                     message='ðŸ“¤ Enviando mÃ­dia stories para Meta...')
                 if url_stories_remote:
                     stories_media = uploader.upload_media(url=url_stories_remote)
                     uploader.smart_delay()
@@ -1580,31 +1604,31 @@ def _run_upload_core(p, emit):
                 return
             uploader.smart_delay()
 
-        # Aguardar processamento de vídeos
+        # Aguardar processamento de vÃ­deos
         if tipo_criativo == 'carousel':
             for idx, entry in enumerate(carousel_media):
                 m = entry['media']
                 if m and m.get('type') == 'video' and m.get('id'):
                     _evt('progress', percent=50 + idx, stage=f'meta_processing_card_{idx}',
-                         message=f'⏳ Meta processando vídeo do card {idx+1}...', polling=True)
+                         message=f'â³ Meta processando vÃ­deo do card {idx+1}...', polling=True)
                     uploader.wait_for_video_ready(m['id'])
         else:
             if feed_media and feed_media.get('type') == 'video' and feed_media.get('id'):
                 _evt('progress', percent=45, stage='meta_processing',
-                     message='⏳ Meta processando vídeo do feed...', polling=True)
+                     message='â³ Meta processando vÃ­deo do feed...', polling=True)
                 uploader.wait_for_video_ready(feed_media['id'])
                 _evt('progress', percent=60, stage='meta_processing_done',
-                     message='✅ Vídeo feed pronto.')
+                     message='âœ… VÃ­deo feed pronto.')
 
             if stories_media and stories_media.get('type') == 'video' and stories_media.get('id'):
                 _evt('progress', percent=65, stage='meta_processing_stories',
-                     message='⏳ Meta processando vídeo stories...', polling=True)
+                     message='â³ Meta processando vÃ­deo stories...', polling=True)
                 uploader.wait_for_video_ready(stories_media['id'])
                 _evt('progress', percent=75, stage='meta_processing_stories_done',
-                     message='✅ Vídeo stories pronto.')
+                     message='âœ… VÃ­deo stories pronto.')
 
         _evt('progress', percent=82, stage='create_creative',
-             message='🎨 Criando criativo...')
+             message='ðŸŽ¨ Criando criativo...')
         if tipo_criativo == 'carousel':
             creative_id = uploader.create_carousel_creative(
                 page_id=page_id,
@@ -1633,20 +1657,20 @@ def _run_upload_core(p, emit):
         uploader.smart_delay()
 
         _evt('progress', percent=92, stage='create_ad',
-             message='📢 Criando anúncio...')
+             message='ðŸ“¢ Criando anÃºncio...')
         ad_id = uploader.create_ad(actual_adset_id, creative_id, ad_name,
                                    pixel_id=pixel_id, ad_status=ad_status)
 
         # v2.11.1: emite 'done' ANTES das escritas no banco (bookkeeping).
-        # O anúncio já existe na Meta; o SW só precisa do ad_id. Se o banco
-        # estiver lento/stale, NÃO pode travar o pipeline visível — era o que
+        # O anÃºncio jÃ¡ existe na Meta; o SW sÃ³ precisa do ad_id. Se o banco
+        # estiver lento/stale, NÃƒO pode travar o pipeline visÃ­vel â€” era o que
         # congelava entre "Ad criado" e o 'done' (sem erro, sem progresso),
         # porque um socket Postgres morto fica pendurado sem timeout.
         _evt('done', percent=100, success=True, ad_id=ad_id,
-             message=f'✅ Anúncio "{ad_name}" criado com sucesso.',
+             message=f'âœ… AnÃºncio "{ad_name}" criado com sucesso.',
              logs=uploader.logs)
 
-        # Bookkeeping best-effort — NUNCA bloqueia o 'done' acima.
+        # Bookkeeping best-effort â€” NUNCA bloqueia o 'done' acima.
         if user_id:
             try:
                 save_upload_assets(user_id, account_id, {
@@ -1660,7 +1684,7 @@ def _run_upload_core(p, emit):
                     'cta': cta,
                 })
             except Exception as _bk_err:
-                print(f"⚠️ save_upload_assets falhou (ignorado): {_bk_err}")
+                print(f"âš ï¸ save_upload_assets falhou (ignorado): {_bk_err}")
             try:
                 save_upload_history(
                     user_id, account_id,
@@ -1670,7 +1694,7 @@ def _run_upload_core(p, emit):
                     success=True
                 )
             except Exception as _bk_err:
-                print(f"⚠️ save_upload_history falhou (ignorado): {_bk_err}")
+                print(f"âš ï¸ save_upload_history falhou (ignorado): {_bk_err}")
 
     except Exception as e:
         import traceback
@@ -1690,8 +1714,8 @@ def _run_upload_core(p, emit):
         emit('error', message=str(e),
              logs=uploader.logs if uploader else [])
     finally:
-        # v2.9.14: cleanup do temp_dir SEMPRE (sucesso ou falha) — antes era só
-        # no caminho feliz, e cada exceção vazava um diretório no /tmp da VPS.
+        # v2.9.14: cleanup do temp_dir SEMPRE (sucesso ou falha) â€” antes era sÃ³
+        # no caminho feliz, e cada exceÃ§Ã£o vazava um diretÃ³rio no /tmp da VPS.
         try:
             if feed_path and os.path.exists(feed_path):
                 try: os.remove(feed_path)
@@ -1715,17 +1739,17 @@ def _run_upload_core(p, emit):
 
 @app.route('/campanha/<campaign_id>/upload/start', methods=['POST'])
 def upload_start(campaign_id):
-    """Inicia o upload de UM anúncio em background e devolve job_id imediatamente.
-    Idempotente via job_key: um retry NUNCA recria o anúncio. O progresso é gravado
+    """Inicia o upload de UM anÃºncio em background e devolve job_id imediatamente.
+    Idempotente via job_key: um retry NUNCA recria o anÃºncio. O progresso Ã© gravado
     no arquivo de estado do job (STAGE_DIR), lido pelo /upload/status/<job_id>."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'success': False, 'error': 'Não autenticado'}), 401
+        return jsonify({'success': False, 'error': 'NÃ£o autenticado'}), 401
 
     raw_key = (request.form.get('job_key') or '').strip()
     job_id = os.path.basename(raw_key) if raw_key else uuid.uuid4().hex
 
-    # --- Idempotência ---
+    # --- IdempotÃªncia ---
     existing = _job_read(job_id)
     if existing:
         st = existing.get('status')
@@ -1733,10 +1757,10 @@ def upload_start(campaign_id):
             return jsonify({'success': True, 'job_id': job_id, 'status': 'done',
                             'ad_id': existing.get('ad_id'), 'resumed': True})
         if st == 'running' and (time.time() - existing.get('updated_at', 0) < 180):
-            # Thread ainda viva em algum worker (heartbeat < 180s). O cliente só faz polling.
+            # Thread ainda viva em algum worker (heartbeat < 180s). O cliente sÃ³ faz polling.
             return jsonify({'success': True, 'job_id': job_id, 'status': 'running', 'resumed': True})
-        # st == 'error' (nenhum anúncio criado — 'done' é emitido antes de qualquer
-        # falha pós-criação) OU 'running' obsoleto (worker morto) → reprocessa.
+        # st == 'error' (nenhum anÃºncio criado â€” 'done' Ã© emitido antes de qualquer
+        # falha pÃ³s-criaÃ§Ã£o) OU 'running' obsoleto (worker morto) â†’ reprocessa.
 
     params, err = _parse_upload_params(campaign_id, access_token)
     if err:
@@ -1754,12 +1778,12 @@ def upload_start(campaign_id):
 
 @app.route('/campanha/<campaign_id>/upload/status/<job_id>', methods=['GET'])
 def upload_status(campaign_id, job_id):
-    """Polling do estado do job. Sobrevive à morte do Service Worker porque o estado
-    mora em disco compartilhado (não na memória do worker nem na conexão HTTP)."""
+    """Polling do estado do job. Sobrevive Ã  morte do Service Worker porque o estado
+    mora em disco compartilhado (nÃ£o na memÃ³ria do worker nem na conexÃ£o HTTP)."""
     data = _job_read(job_id)
     if not data:
         return jsonify({'success': False, 'status': 'unknown',
-                        'error': 'job não encontrado'}), 404
+                        'error': 'job nÃ£o encontrado'}), 404
     return jsonify({'success': True, **data})
 
 
@@ -1767,11 +1791,11 @@ def upload_status(campaign_id, job_id):
 
 @app.route('/campanha/<campaign_id>/upload', methods=['POST'])
 def upload_single(campaign_id):
-    """Upload de um único anúncio via SSE stream (legado). Mantido como fallback;
-    o caminho padrão do Service Worker agora é /upload/start + /upload/status."""
+    """Upload de um Ãºnico anÃºncio via SSE stream (legado). Mantido como fallback;
+    o caminho padrÃ£o do Service Worker agora Ã© /upload/start + /upload/status."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'success': False, 'error': 'Não autenticado'}), 401
+        return jsonify({'success': False, 'error': 'NÃ£o autenticado'}), 401
 
     params, err = _parse_upload_params(campaign_id, access_token)
     if err:
@@ -1793,7 +1817,7 @@ def upload_single(campaign_id):
 
     def _generate():
         thread.start()
-        yield f"data: {json.dumps({'type': 'progress', 'percent': 5, 'stage': 'start', 'message': '🚀 Iniciando...'})}\n\n"
+        yield f"data: {json.dumps({'type': 'progress', 'percent': 5, 'stage': 'start', 'message': 'ðŸš€ Iniciando...'})}\n\n"
         while True:
             try:
                 item = msg_queue.get(timeout=180)
@@ -1822,10 +1846,10 @@ def duplicate_adset_route(campaign_id):
     """Duplica um Ad Set 1x. Retorna o ID do novo. Chamado ANTES do loop de criativos."""
     access_token = obter_token()
     if not access_token:
-        return jsonify({'success': False, 'error': 'Não autenticado'}), 401
+        return jsonify({'success': False, 'error': 'NÃ£o autenticado'}), 401
 
     try:
-        # v2.7.1: Fila multi-conta — aceita account_id do form (fallback para session)
+        # v2.7.1: Fila multi-conta â€” aceita account_id do form (fallback para session)
         account_id = (request.form.get('account_id') or session.get('account_id', '') or '').strip()
         if account_id and not account_id.startswith('act_'):
             account_id = f'act_{account_id}'
@@ -1877,10 +1901,10 @@ def duplicate_adset_route(campaign_id):
 
 
 # ============================================================
-# UPLOAD HISTORY (sessão Flask, sem persistência em DB)
+# UPLOAD HISTORY (sessÃ£o Flask, sem persistÃªncia em DB)
 # ============================================================
-# Mantém histórico curto (cap 20) dos últimos uploads de ads do
-# usuário atual. Permite ver o que deu certo/errado sem recarregar
+# MantÃ©m histÃ³rico curto (cap 20) dos Ãºltimos uploads de ads do
+# usuÃ¡rio atual. Permite ver o que deu certo/errado sem recarregar
 # tudo. Salvo apenas em session (cookie assinado, ~4KB max).
 # ============================================================
 
@@ -1891,14 +1915,14 @@ UPLOAD_HISTORY_ERROR_MAX = 80
 
 @app.route('/api/upload-history', methods=['GET'])
 def upload_history_get():
-    """Retorna o histórico de uploads da sessão atual (mais recentes primeiro)."""
+    """Retorna o histÃ³rico de uploads da sessÃ£o atual (mais recentes primeiro)."""
     history = session.get(UPLOAD_HISTORY_KEY, [])
     return jsonify({'success': True, 'history': history})
 
 
 @app.route('/api/upload-history/add', methods=['POST'])
 def upload_history_add():
-    """Adiciona uma entrada ao histórico. Cap em UPLOAD_HISTORY_CAP entradas."""
+    """Adiciona uma entrada ao histÃ³rico. Cap em UPLOAD_HISTORY_CAP entradas."""
     try:
         data = request.get_json(silent=True) or {}
 
@@ -1929,7 +1953,7 @@ def upload_history_add():
 
 @app.route('/api/upload-history', methods=['DELETE'])
 def upload_history_clear():
-    """Limpa o histórico de uploads."""
+    """Limpa o histÃ³rico de uploads."""
     session[UPLOAD_HISTORY_KEY] = []
     session.modified = True
     return jsonify({'success': True})
@@ -1938,14 +1962,14 @@ def upload_history_clear():
 @app.route('/ping')
 def ping_vps():
     # Keepalive do Supabase: SELECT 1 best-effort a cada ping. O timer do
-    # auto-deploy chama /ping a cada 60s → banco com atividade constante →
+    # auto-deploy chama /ping a cada 60s â†’ banco com atividade constante â†’
     # free tier NUNCA mais pausa por inatividade (incidentes de 03/07 e 21/07).
     db = 'db:off'
     try:
         from modules.database import fetch_one
         fetch_one("SELECT 1 AS ok")
         db = 'db:ok'
-        # Conferência de deploy: o login depende das colunas do segundo fator.
+        # ConferÃªncia de deploy: o login depende das colunas do segundo fator.
         try:
             fetch_one("SELECT sessao_versao, totp_segredo FROM app_users LIMIT 0")
             db += ' 2fa:ok'
@@ -1953,22 +1977,22 @@ def ping_vps():
             db += ' 2fa:sem-colunas'
     except Exception:
         db = 'db:down'
-    # Vigia da sessão do WhatsApp (lead do corretor). Pega carona neste ping
-    # de 60s em vez de criar cron; ele mesmo só checa a cada 5 min e roda em
-    # thread, então o ping não fica mais lento.
+    # Vigia da sessÃ£o do WhatsApp (lead do corretor). Pega carona neste ping
+    # de 60s em vez de criar cron; ele mesmo sÃ³ checa a cada 5 min e roda em
+    # thread, entÃ£o o ping nÃ£o fica mais lento.
     try:
         from modules.lead_corretor import verificar_sessao
         verificar_sessao()
     except Exception:
         pass
-    return f"🚀 BATEU NA VPS! O Docker novo está rodando o nosso código atualizado e a página subiu!! [{db}]", 200
+    return f"ðŸš€ BATEU NA VPS! O Docker novo estÃ¡ rodando o nosso cÃ³digo atualizado e a pÃ¡gina subiu!! [{db}]", 200
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Proposta de LP — Zaiden Oásis Residence (Le Prime)
-# ─────────────────────────────────────────────────────────────────────────────
-# Página de apresentação para o cliente, servida estática a partir do template.
-# Não usa crm_forms nem grava lead: o formulário é só front-end. Fica fora do
-# /lp/<slug> de propósito, para não depender de linha no banco nem se misturar
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# Proposta de LP â€” Zaiden OÃ¡sis Residence (Le Prime)
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# PÃ¡gina de apresentaÃ§Ã£o para o cliente, servida estÃ¡tica a partir do template.
+# NÃ£o usa crm_forms nem grava lead: o formulÃ¡rio Ã© sÃ³ front-end. Fica fora do
+# /lp/<slug> de propÃ³sito, para nÃ£o depender de linha no banco nem se misturar
 # com as LPs que capturam de verdade.
 @app.route('/preview/zaiden')
 def preview_zaiden():
@@ -1983,9 +2007,9 @@ def preview_zaiden_b():
     return render_template('preview_zaiden_b.html')
 
 
-# Hub 240 (Perequê, Porto Belo): duas propostas de LP, mesma ideia do Zaiden.
-# A segue o catálogo (grafite e âmbar); B é a versão voltada ao investidor,
-# com simulador de locação. Front-end apenas; imagens em static/hub240/.
+# Hub 240 (PerequÃª, Porto Belo): duas propostas de LP, mesma ideia do Zaiden.
+# A segue o catÃ¡logo (grafite e Ã¢mbar); B Ã© a versÃ£o voltada ao investidor,
+# com simulador de locaÃ§Ã£o. Front-end apenas; imagens em static/hub240/.
 @app.route('/preview/hub240')
 def preview_hub240():
     return render_template('preview_hub240.html')

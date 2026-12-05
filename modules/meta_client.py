@@ -8,23 +8,22 @@ volume/ritmo atípicos. Este módulo garante que nenhum caller consiga metralhar
 a API, independente de quantas threads estejam ativas (SSE dos dashboards roda
 período atual + anterior + top ads em paralelo via ThreadPoolExecutor).
 
-Camadas de proteção:
-  1. Throttle global thread-safe — intervalo mínimo entre chamadas por worker
-  2. Leitura dos headers x-business-use-case-usage / x-app-usage em toda resposta
-     → uso >= 75%: delay extra progressivo; uso >= 90%: pausa longa global
-  3. Backoff exponencial nos códigos de rate limit (4, 17, 32, 613, 80xxx)
-  4. Delay entre páginas de cursor embutido (toda página passa pelo throttle)
+Camadas de proteção (detalhes em modules/meta_guard.py):
+  1. Freio compartilhado pelos workers: intervalo mínimo, espaçamento extra com
+     uso >= 50% e descanso da conta com uso >= 75% ou erro de limite
+  2. Erro de limite NUNCA é repetido — vira MetaRateLimited na hora
+  3. Série diária semana a semana, semanas encerradas guardadas no banco
+  4. Toda página de cursor passa pelo freio
 
 Uso:
     from modules.meta_client import meta_get, meta_get_paginated
 
     body = meta_get(url, params)                    # 1 request (com paging manual)
     items = meta_get_paginated(url, params)         # segue paging.next, retorna data[]
+    resp = meta_request('POST', url, data=...)      # escrita: Response cru
 """
 
 import json
-import time
-import threading
 from datetime import datetime, timedelta
 
 import requests
@@ -62,102 +61,22 @@ def strip_meta_tax(spend_with_tax):
         return 0.0
 
 
-# ── Configuração ──────────────────────────────────────────────────────────────
+# ── Freio compartilhado (modules/meta_guard.py) ──────────────────────────────
+# Intervalo mínimo, espaçamento por uso, descanso da conta ao bater o limite —
+# tudo vale para os 3 workers juntos. Erro de limite NÃO é repetido: a Meta pede
+# para parar, e repetir dentro do bloqueio alonga a recuperação.
 
-MIN_INTERVAL = 0.5          # segundos mínimos entre chamadas (por worker Gunicorn)
-USAGE_SOFT_THRESHOLD = 75   # % de uso que ativa delay extra
-USAGE_HARD_THRESHOLD = 90   # % de uso que ativa pausa longa
-SOFT_EXTRA_DELAY = 2.0      # segundos extras quando uso >= soft
-HARD_PAUSE_SECONDS = 60     # pausa global quando uso >= hard
-MAX_RETRIES = 3             # tentativas em erro de rate limit
-BACKOFF_BASE = 15           # 15s → 30s → 60s
+from modules import meta_guard
+from modules.meta_guard import (MetaRateLimited, account_from_url,  # noqa: F401
+                                is_rate_limit_error, normalize_account)
 
-# Códigos de erro de rate limit da Meta:
-# 4 = app-level, 17 = user-level, 32 = page-level, 613 = custom throttle,
-# 80000/80003/80004 = business use case (ads insights / ads management)
-RATE_LIMIT_ERROR_CODES = {4, 17, 32, 613, 80000, 80001, 80002, 80003, 80004}
+RATE_LIMIT_ERROR_CODES = meta_guard.RATE_LIMIT_CODES
 
-# ── Estado global (por processo/worker) ──────────────────────────────────────
-
-_lock = threading.Lock()
-_last_call_at = 0.0     # timestamp da última chamada
-_paused_until = 0.0     # pausa global (uso >= hard threshold)
-_extra_delay = 0.0      # delay adicional dinâmico (uso >= soft threshold)
-
-
-def _max_usage_pct(headers):
-    """Extrai o maior percentual de uso dos headers de rate limit da Meta.
-
-    x-business-use-case-usage: {"<acct_id>": [{"call_count": N, "total_cputime": N,
-                                               "total_time": N, ...}]}
-    x-app-usage: {"call_count": N, "total_time": N, "total_cputime": N}
-    Retorna 0 se headers ausentes/ilegíveis (nunca levanta exceção).
-    """
-    max_pct = 0
-    try:
-        buc = headers.get('x-business-use-case-usage')
-        if buc:
-            for entries in (json.loads(buc) or {}).values():
-                for entry in entries or []:
-                    for key in ('call_count', 'total_cputime', 'total_time'):
-                        max_pct = max(max_pct, int(entry.get(key, 0) or 0))
-    except (ValueError, TypeError, AttributeError):
-        pass
-    try:
-        app_usage = headers.get('x-app-usage')
-        if app_usage:
-            data = json.loads(app_usage) or {}
-            for key in ('call_count', 'total_cputime', 'total_time'):
-                max_pct = max(max_pct, int(data.get(key, 0) or 0))
-    except (ValueError, TypeError, AttributeError):
-        pass
-    try:
-        # Header específico do Insights API (recomendação oficial: monitorar
-        # app_id_util_pct / acc_id_util_pct para frear ANTES do bloqueio)
-        ins = headers.get('x-fb-ads-insights-throttle')
-        if ins:
-            data = json.loads(ins) or {}
-            for key in ('app_id_util_pct', 'acc_id_util_pct'):
-                max_pct = max(max_pct, int(float(data.get(key, 0) or 0)))
-    except (ValueError, TypeError, AttributeError):
-        pass
-    return max_pct
-
-
-def _throttle():
-    """Aguarda o slot de chamada respeitando intervalo mínimo, delay extra
-    dinâmico e pausa global. Thread-safe: o lock serializa a reserva do slot."""
-    global _last_call_at
-    while True:
-        with _lock:
-            now = time.monotonic()
-            if now < _paused_until:
-                sleep_for = min(_paused_until - now, 5.0)
-            else:
-                wait = (_last_call_at + MIN_INTERVAL + _extra_delay) - now
-                if wait <= 0:
-                    _last_call_at = now
-                    return
-                sleep_for = min(wait, 1.0)
-        # dorme FORA do lock para não bloquear outras threads
-        time.sleep(max(sleep_for, 0.05))
-
-
-def _update_usage_state(headers):
-    """Ajusta delay extra / pausa global conforme os headers da resposta."""
-    global _extra_delay, _paused_until
-    pct = _max_usage_pct(headers)
-    with _lock:
-        if pct >= USAGE_HARD_THRESHOLD:
-            _paused_until = time.monotonic() + HARD_PAUSE_SECONDS
-            _extra_delay = SOFT_EXTRA_DELAY
-            print(f"🛑 Meta API usage {pct}% — pausa global de {HARD_PAUSE_SECONDS}s")
-        elif pct >= USAGE_SOFT_THRESHOLD:
-            _extra_delay = SOFT_EXTRA_DELAY
-            print(f"⚠️ Meta API usage {pct}% — delay extra de {SOFT_EXTRA_DELAY}s ativado")
-        else:
-            _extra_delay = 0.0
-    return pct
+# Semanas de série diária guardadas no banco (meta_insights_cache).
+# A Meta diz que os números "estabilizam" em 28 dias (conversão atribuída
+# depois): semana fechada recente vale 6 h, semana com mais de 28 dias, 30 dias.
+TTL_SEMANA_RECENTE = 6 * 3600
+TTL_SEMANA_ANTIGA = 30 * 86400
 
 
 def _log_api_call(url, status_code, usage_pct):
@@ -178,8 +97,8 @@ def _log_api_call(url, status_code, usage_pct):
         pass  # log é best-effort — nunca derruba a chamada
 
 
-def _extract_error(resp):
-    """Extrai (code, mensagem rica) do body de erro da Meta. Nunca levanta."""
+def _error_of(resp):
+    """(code, subcode, mensagem rica) do body de erro da Meta. Nunca levanta."""
     try:
         err = (resp.json() or {}).get('error', {}) or {}
         code = err.get('code')
@@ -189,42 +108,80 @@ def _extract_error(resp):
             f'(code={code}, subcode={err.get("error_subcode")}, '
             f'type={err.get("type")}, fbtrace={err.get("fbtrace_id")})'
         )
-        return code, msg
-    except ValueError:
-        return None, f'Meta API: HTTP {resp.status_code} — {resp.text[:300]}'
+        return code, err.get('error_subcode'), msg
+    except (ValueError, AttributeError):
+        return None, None, f'Meta API: HTTP {resp.status_code} — {resp.text[:300]}'
 
 
-def meta_get(url, params=None, *, timeout=30):
-    """GET na Graph API com throttle global, monitor de usage e backoff.
+def _extract_error(resp):
+    code, _sub, msg = _error_of(resp)
+    return code, msg
 
-    Levanta Exception com mensagem rica em erro não recuperável.
+
+def meta_request(method, url, *, params=None, data=None, files=None,
+                 timeout=30, account=None):
+    """Chamada crua (GET/POST) pelo freio. Devolve o requests.Response.
+
+    Para quem precisa tratar o erro da Meta por conta própria (escritas do
+    upload, checagem de @ do Instagram). Levanta MetaRateLimited, sem chamar a
+    Meta, se a conta ou o app está em descanso. Erro HTTP NÃO levanta: o uso e
+    o erro de limite são registrados, e a resposta volta para o chamador.
+    """
+    acct = normalize_account(account) or account_from_url(url)
+    meta_guard.acquire(acct)
+    try:
+        resp = requests.request(method, url, params=params, data=data,
+                                files=files, timeout=timeout)
+    except requests.RequestException as e:
+        from modules.seguranca import sem_segredos
+        raise Exception(f'Meta API: falha de rede ({type(e).__name__}): '
+                        f'{sem_segredos(e)}') from None
+    code = msg = None
+    if not resp.ok:
+        code, _sub, msg = _error_of(resp)
+    else:
+        # Batch e alguns POSTs devolvem 200 com erro no corpo
+        try:
+            body = resp.json()
+            if isinstance(body, dict) and isinstance(body.get('error'), dict):
+                code = body['error'].get('code')
+                msg = body['error'].get('message') or ''
+        except ValueError:
+            pass
+    usage = meta_guard.record(resp.headers, acct, error_code=code, error_message=msg or '')
+    _log_api_call(url, resp.status_code, usage)
+    return resp
+
+
+def meta_get(url, params=None, *, timeout=30, account=None):
+    """GET na Graph API pelo freio compartilhado.
+
+    Levanta MetaRateLimited (conta/app em descanso ou erro de limite) ou
+    Exception com mensagem rica em qualquer outro erro.
     Retorna o body JSON (dict) em sucesso.
     """
-    for attempt in range(MAX_RETRIES + 1):
-        _throttle()
-        try:
-            resp = requests.get(url, params=params, timeout=timeout)
-        except requests.RequestException as e:
-            # A mensagem do requests traz a URL com access_token. `from None`
-            # também tira a exceção original do traceback impresso no log.
-            from modules.seguranca import sem_segredos
-            raise Exception(f'Meta API: falha de rede ({type(e).__name__}): '
-                            f'{sem_segredos(e)}') from None
-        usage_pct = _update_usage_state(resp.headers)
-        _log_api_call(url, resp.status_code, usage_pct)
+    acct = normalize_account(account) or account_from_url(url)
+    meta_guard.acquire(acct)
+    try:
+        resp = requests.get(url, params=params, timeout=timeout)
+    except requests.RequestException as e:
+        # A mensagem do requests traz a URL com access_token. `from None`
+        # também tira a exceção original do traceback impresso no log.
+        from modules.seguranca import sem_segredos
+        raise Exception(f'Meta API: falha de rede ({type(e).__name__}): '
+                        f'{sem_segredos(e)}') from None
 
-        if resp.ok:
-            return resp.json()
+    if resp.ok:
+        usage = meta_guard.record(resp.headers, acct)
+        _log_api_call(url, resp.status_code, usage)
+        return resp.json()
 
-        code, msg = _extract_error(resp)
-        is_rate_limit = code in RATE_LIMIT_ERROR_CODES or 'request limit' in msg.lower()
-        if is_rate_limit and attempt < MAX_RETRIES:
-            wait = BACKOFF_BASE * (2 ** attempt)  # 15s → 30s → 60s
-            print(f"⏳ Rate limit Meta (code={code}) — backoff {wait}s "
-                  f"(tentativa {attempt + 1}/{MAX_RETRIES})")
-            time.sleep(wait)
-            continue
-        raise Exception(msg)
+    code, _sub, msg = _error_of(resp)
+    usage = meta_guard.record(resp.headers, acct, error_code=code, error_message=msg)
+    _log_api_call(url, resp.status_code, usage)
+    if is_rate_limit_error(code, msg):
+        raise MetaRateLimited(meta_guard.blocked_for(acct) or meta_guard.STOP_SECONDS, acct)
+    raise Exception(msg)
 
 
 def _split_time_range(since_str, until_str, max_days=90):
@@ -250,28 +207,133 @@ def _split_time_range(since_str, until_str, max_days=90):
     return chunks
 
 
-def meta_get_insights_rows(url, params, *, timeout=30, chunk_days=90):
+MAX_DIAS_PERIODO = 93   # ~3 meses: teto dos períodos personalizados de telas sem série diária
+
+
+def periodo_invalido(since, until, max_dias=MAX_DIAS_PERIODO):
+    """Mensagem de erro se o período personalizado não serve; None se serve.
+
+    Períodos longos em consultas agregadas (por campanha/anúncio, sem série
+    diária) não aproveitam o cache semanal — 3+ meses numa consulta pesada foi
+    o padrão que derrubou o app anterior.
+    """
+    if not (since and until):
+        return None
+    try:
+        s = datetime.strptime(str(since)[:10], '%Y-%m-%d').date()
+        u = datetime.strptime(str(until)[:10], '%Y-%m-%d').date()
+    except (ValueError, TypeError):
+        return 'Datas inválidas (use AAAA-MM-DD).'
+    if s > u:
+        return 'A data inicial é depois da final.'
+    if (u - s).days + 1 > max_dias:
+        return f'Período máximo: {max_dias} dias. Escolha um intervalo menor.'
+    return None
+
+
+def _hoje_br():
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo('America/Sao_Paulo')).date()
+
+
+def _semanas(since, until, today):
+    """Blocos semanais (segunda a domingo) que cobrem [since, until].
+
+    Semana já encerrada é buscada INTEIRA, mesmo que o período comece ou
+    termine no meio dela: assim a mesma semana guardada serve para qualquer
+    período que a cruze. A semana corrente vai só no trecho pedido.
+    Retorna [(desde, ate, ttl_ou_None)] — ttl None = não guardar (tem hoje).
+    """
+    out = []
+    monday = since - timedelta(days=since.weekday())
+    limite_antiga = today - timedelta(days=28)
+    while monday <= until:
+        sunday = monday + timedelta(days=6)
+        if sunday < today:
+            ttl = TTL_SEMANA_ANTIGA if sunday < limite_antiga else TTL_SEMANA_RECENTE
+            out.append((monday, sunday, ttl))
+        else:
+            s, u = max(since, monday), min(until, sunday)
+            out.append((s, u, TTL_SEMANA_RECENTE if u < today else None))
+        monday += timedelta(days=7)
+    return out
+
+
+def _chave_semana(url, params):
+    """Chave do bloco no cache persistente: caminho + parâmetros, sem token."""
+    import hashlib
+    from urllib.parse import urlparse
+    q = sorted((k, str(v)) for k, v in params.items() if k != 'access_token')
+    raw = json.dumps({'p': urlparse(url).path, 'q': q}, separators=(',', ':'))
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def _diario_por_semana(url, params, since, until, *, timeout, account):
+    """Série diária (time_increment=1) buscada semana a semana.
+
+    Linha diária não depende do tamanho do período consultado, então juntar
+    semanas dá exatamente o mesmo resultado de uma consulta só. Ganho: semana
+    encerrada fica no banco (vale para os 3 workers e sobrevive ao deploy) e
+    só a semana corrente volta à Meta.
+    """
+    from modules import meta_cache
+    since_iso, until_iso = since.isoformat(), until.isoformat()
+    linhas, do_banco, da_meta = [], 0, 0
+    for s, u, ttl in _semanas(since, until, _hoje_br()):
+        p = dict(params)
+        p['time_range'] = json.dumps({'since': s.isoformat(), 'until': u.isoformat()},
+                                     separators=(',', ':'))
+        chave = _chave_semana(url, p) if ttl else None
+        parte = meta_cache.db_get(chave) if chave else None
+        if parte is None:
+            parte = meta_get_paginated(url, p, timeout=timeout, account=account)
+            da_meta += 1
+            if chave:
+                meta_cache.db_put(chave, parte, ttl)
+        else:
+            do_banco += 1
+        for r in parte:
+            d = str(r.get('date_start') or '')[:10]
+            if not d or since_iso <= d <= until_iso:
+                linhas.append(r)
+    print(f"📆 série diária {since_iso}→{until_iso}: {da_meta} semana(s) da Meta, "
+          f"{do_banco} do cache")
+    return linhas
+
+
+def meta_get_insights_rows(url, params, *, timeout=30, chunk_days=90, account=None):
     """Busca insights com paginação E fragmentação temporal automática.
 
     Recomendação oficial da Meta ("break down the query into smaller queries
-    by using filters like date range"): períodos longos numa única query
-    síncrona geram carga alta — foi a causa raiz do bloqueio 7.e.i.2 da conta
-    anterior. Se params['time_range'] cobre mais que chunk_days dias, divide
-    em blocos sequenciais (o throttle global espaça cada um) e concatena as
-    linhas. Seguro para callers que AGREGAM (somam) as linhas retornadas.
+    by using filters like date range"):
+      - série diária (time_increment=1): semana a semana, com as semanas
+        encerradas guardadas no banco (ver _diario_por_semana);
+      - demais consultas: blocos de até chunk_days dias. Seguro só para quem
+        SOMA as linhas (alcance/frequência não somam entre blocos).
     """
     time_range_raw = (params or {}).get('time_range')
     if not time_range_raw:
-        return meta_get_paginated(url, params, timeout=timeout)
+        return meta_get_paginated(url, params, timeout=timeout, account=account)
 
     try:
         tr = json.loads(time_range_raw) if isinstance(time_range_raw, str) else dict(time_range_raw)
-        chunks = _split_time_range(tr.get('since'), tr.get('until'), max_days=chunk_days)
+        since_s, until_s = tr.get('since'), tr.get('until')
     except (ValueError, TypeError):
-        return meta_get_paginated(url, params, timeout=timeout)
+        return meta_get_paginated(url, params, timeout=timeout, account=account)
 
+    if str((params or {}).get('time_increment', '')).strip() == '1':
+        try:
+            since_d = datetime.strptime(str(since_s)[:10], '%Y-%m-%d').date()
+            until_d = datetime.strptime(str(until_s)[:10], '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            since_d = until_d = None
+        if since_d and until_d and since_d <= until_d:
+            return _diario_por_semana(url, params, since_d, until_d,
+                                      timeout=timeout, account=account)
+
+    chunks = _split_time_range(since_s, until_s, max_days=chunk_days)
     if len(chunks) <= 1:
-        return meta_get_paginated(url, params, timeout=timeout)
+        return meta_get_paginated(url, params, timeout=timeout, account=account)
 
     print(f"📆 meta_get_insights_rows: período longo dividido em {len(chunks)} blocos de até {chunk_days} dias")
     rows = []
@@ -279,14 +341,14 @@ def meta_get_insights_rows(url, params, *, timeout=30, chunk_days=90):
         chunk_params = dict(params)
         chunk_params['time_range'] = json.dumps({'since': since, 'until': until},
                                                 separators=(',', ':'))
-        rows.extend(meta_get_paginated(url, chunk_params, timeout=timeout))
+        rows.extend(meta_get_paginated(url, chunk_params, timeout=timeout, account=account))
     return rows
 
 
-def meta_get_paginated(url, params=None, *, timeout=30, max_pages=None):
+def meta_get_paginated(url, params=None, *, timeout=30, max_pages=None, account=None):
     """Segue paging.next e retorna a lista concatenada de data[].
 
-    Cada página passa pelo throttle global (delay entre páginas garantido).
+    Cada página passa pelo freio (intervalo entre páginas garantido).
     max_pages: limite defensivo opcional de páginas (None = sem limite).
     """
     results = []
@@ -294,7 +356,7 @@ def meta_get_paginated(url, params=None, *, timeout=30, max_pages=None):
     cur_params = params
     pages = 0
     while next_url:
-        body = meta_get(next_url, cur_params, timeout=timeout)
+        body = meta_get(next_url, cur_params, timeout=timeout, account=account)
         results.extend(body.get('data', []))
         next_url = (body.get('paging', {}) or {}).get('next')
         cur_params = None  # next já embute os params

@@ -1081,6 +1081,67 @@
         return url;
     }
 
+    // ===== Carga progressiva (v2.89.0) =====
+    // Um período por vez, do mais CURTO para o mais longo (hoje → ontem → 3d →
+    // 7d → personalizados), desenhando a tabela a cada um. Antes ia tudo numa
+    // requisição e a tela só aparecia no fim. A Meta recebe as mesmas
+    // consultas, uma depois da outra; a estrutura (nome, status, verba) é
+    // buscada uma vez para os IDs da primeira carga e depois só para os novos.
+    let loadSeq = 0;                       // carga mais nova vence (navegação no meio)
+    const pendingPeriods = new Set();      // colunas ainda carregando (mostram "…")
+
+    function loadingOrder(periods) {
+        const span = p => (new Date(p.until) - new Date(p.since));
+        return [...periods].sort((a, b) => (span(a) - span(b)) || (a.until < b.until ? 1 : a.until > b.until ? -1 : 0));
+    }
+
+    async function fetchTurbinada(periods, insightsOnly) {
+        const obj = {};
+        periods.forEach(p => { obj[p.key] = { since: p.since, until: p.until }; });
+        let url = buildTurbinadaUrl(JSON.stringify(obj));
+        if (insightsOnly) url += (url.includes('?') ? '&' : '?') + 'insights_only=1';
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if (!json.success) throw new Error(json.error || `HTTP ${resp.status}`);
+        return json.data || [];
+    }
+
+    function mergeRows(rows, periodKeys) {
+        const byId = {};
+        allData.forEach(item => { byId[String(item.id)] = item; });
+        rows.forEach(row => {
+            const existing = byId[String(row.id)];
+            if (existing) {
+                periodKeys.forEach(k => { if (row[k] !== undefined) existing[k] = row[k]; });
+            } else {
+                allData.push(row);
+                byId[String(row.id)] = row;
+            }
+        });
+    }
+
+    // Completa nome/status/verba das linhas que vieram só com números
+    async function fillMissingStruct(seq) {
+        const ids = allData.filter(i => i.pending_struct).map(i => String(i.id));
+        for (let i = 0; i < ids.length; i += 50) {
+            const lote = ids.slice(i, i + 50);
+            const resp = await fetch(`/api/account/${ACCOUNT_ID}/turbinada/${currentLevel}/struct?ids=${lote.join(',')}`);
+            const json = await resp.json();
+            if (seq !== loadSeq) return;
+            if (!json.success) throw new Error(json.error || `HTTP ${resp.status}`);
+            const byId = {};
+            (json.data || []).forEach(s => { byId[String(s.id)] = s; });
+            allData.forEach(item => {
+                const s = byId[String(item.id)];
+                if (!s) return;
+                ['name', 'status', 'daily_budget', 'lifetime_budget', 'objective', 'campaign_id', 'adset_id']
+                    .forEach(k => { if (s[k] !== undefined) item[k] = s[k]; });
+                delete item.pending_struct;
+            });
+        }
+        allData.forEach(item => { if (item.pending_struct) { item.status = item.status || '?'; delete item.pending_struct; } });
+    }
+
     async function loadData(parentIds, parentType) {
         const loading = document.getElementById('turb-loading');
         const table = document.getElementById('turb-table');
@@ -1091,25 +1152,59 @@
 
         lastParentIds = parentIds || null;
         lastParentType = parentType || null;
-        const url = buildTurbinadaUrl(columnPeriods.length > 0 ? buildPeriodsParam() : null);
+        const seq = ++loadSeq;
+        pendingPeriods.clear();
 
-        try {
-            const resp = await fetch(url);
-            const json = await resp.json();
-            if (!json.success) {
-                mostrarToast('❌ ' + json.error);
+        // Sem colunas: mesmo comportamento de antes (períodos padrão do servidor)
+        if (columnPeriods.length === 0) {
+            try {
+                const resp = await fetch(buildTurbinadaUrl(null));
+                const json = await resp.json();
+                if (seq !== loadSeq) return;
                 loading.style.display = 'none';
-                console.error('[turbinada] Erro:', json.error, json.traceback || '');
-                return;
+                if (!json.success) { mostrarToast('❌ ' + json.error); return; }
+                allData = json.data;
+                renderTable();
+                renderBreadcrumb();
+            } catch (e) {
+                loading.style.display = 'none';
+                mostrarToast('❌ Erro ao carregar dados: ' + e.message);
             }
-            allData = json.data;
+            return;
+        }
+
+        const ordem = loadingOrder(columnPeriods);
+        ordem.forEach(p => pendingPeriods.add(p.key));
+        try {
+            // 1º período (o mais curto): com estrutura completa
+            const first = ordem[0];
+            const rows = await fetchTurbinada([first], false);
+            if (seq !== loadSeq) return;
+            allData = rows;
+            pendingPeriods.delete(first.key);
             loading.style.display = 'none';
             renderTable();
             renderBreadcrumb();
+
+            // Demais: só os números, um por vez
+            for (let i = 1; i < ordem.length; i++) {
+                const p = ordem[i];
+                const more = await fetchTurbinada([p], true);
+                if (seq !== loadSeq) return;
+                mergeRows(more, [p.key]);
+                pendingPeriods.delete(p.key);
+                renderTable();
+            }
+            await fillMissingStruct(seq);
+            if (seq !== loadSeq) return;
+            renderTable();
         } catch (e) {
+            if (seq !== loadSeq) return;
+            pendingPeriods.clear();
             loading.style.display = 'none';
-            mostrarToast('❌ Erro ao carregar dados: ' + e.message);
-            console.error('[turbinada] Fetch error:', e);
+            if (allData && allData.length) renderTable();
+            mostrarToast('❌ ' + e.message);
+            console.error('[turbinada] Erro na carga:', e);
         }
     }
 
@@ -1119,34 +1214,24 @@
         // Sem dados carregados ainda → carga completa normal
         if (!allData || !allData.length) { loadData(lastParentIds, lastParentType); return; }
 
-        const periodsJson = JSON.stringify({ [period.key]: { since: period.since, until: period.until } });
-        const url = buildTurbinadaUrl(periodsJson);
+        const seq = loadSeq;
         mostrarToast(`⏳ Carregando coluna "${period.label}"...`);
-
+        pendingPeriods.add(period.key);
+        renderTable();
         try {
-            const resp = await fetch(url);
-            const json = await resp.json();
-            if (!json.success) {
-                mostrarToast('❌ ' + json.error);
-                console.error('[turbinada] Erro (incremental):', json.error, json.traceback || '');
-                return;
-            }
-            // Mescla: linhas existentes ganham só a chave do período novo;
-            // entidades com gasto apenas no período novo entram na tabela
-            const byId = {};
-            allData.forEach(item => { byId[String(item.id)] = item; });
-            (json.data || []).forEach(row => {
-                const existing = byId[String(row.id)];
-                if (existing) {
-                    if (row[period.key] !== undefined) existing[period.key] = row[period.key];
-                } else {
-                    allData.push(row);
-                }
-            });
+            const rows = await fetchTurbinada([period], true);
+            if (seq !== loadSeq) return;
+            mergeRows(rows, [period.key]);
+            pendingPeriods.delete(period.key);
+            renderTable();
+            await fillMissingStruct(seq);
+            if (seq !== loadSeq) return;
             renderTable();
             mostrarToast(`✅ Coluna "${period.label}" adicionada`);
         } catch (e) {
-            mostrarToast('❌ Erro ao carregar período: ' + e.message);
+            pendingPeriods.delete(period.key);
+            renderTable();
+            mostrarToast('❌ ' + e.message);
             console.error('[turbinada] Fetch error (incremental):', e);
         }
     }
@@ -1159,6 +1244,7 @@
             currentSort.key = sortKey;
             currentSort.asc = false; // padrão: maior primeiro
         }
+        currentSort.auto = false; // escolha do usuário: não muda mais sozinha
         renderTable();
     }
 
@@ -1208,15 +1294,19 @@
         // Roda só quando o usuário ainda não escolheu uma coluna (currentSort.key null),
         // inclusive após troca de aba (switchTab reseta para null). "Maior período" =
         // o de maior amplitude de datas (until - since); desempate pelo since mais antigo.
-        if (!currentSort.key && periods.length > 0) {
+        // Durante a carga progressiva usa o maior período JÁ carregado e
+        // reavalia a cada coluna que chega (auto), até o usuário escolher.
+        if ((!currentSort.key || currentSort.auto) && periods.length > 0) {
             const span = p => (new Date(p.until) - new Date(p.since));
-            const largest = periods.reduce((best, p) => {
+            const loaded = periods.filter(p => !pendingPeriods.has(p.key));
+            const pool = loaded.length ? loaded : periods;
+            const largest = pool.reduce((best, p) => {
                 const s = span(p), bs = span(best);
                 if (s > bs) return p;
                 if (s === bs && p.since < best.since) return p;
                 return best;
-            }, periods[0]);
-            currentSort = { key: `${largest.key}.cac`, asc: false };
+            }, pool[0]);
+            currentSort = { key: `${largest.key}.cac`, asc: false, auto: true };
         }
 
         if (currentSort.key) {
@@ -1234,7 +1324,8 @@
         <th rowspan="2" class="fixed-left">Nome</th>`;
         if (showBudget) h1 += `<th rowspan="2" class="fixed-left">Verba/Dia</th>`;
         periods.forEach(p => {
-            h1 += `<th colspan="3" class="group-header">${p.label}</th>`;
+            const carregando = pendingPeriods.has(p.key) ? ' ⏳' : '';
+            h1 += `<th colspan="3" class="group-header">${p.label}${carregando}</th>`;
         });
         h1 += `</tr>`;
 
@@ -1307,9 +1398,11 @@
                     else colorClass = 'pg-lvl-5';                    // muito acima
                 }
 
-                const spend = pd.spend > 0 ? `R$ ${formatBRL(pd.spend)}` : '—';
-                const purch = pd.purchases > 0 ? pd.purchases : '—';
-                const cac = pd.cac !== null ? `R$ ${formatBRL(pd.cac)}` : '—';
+                const pend = pendingPeriods.has(p.key);
+                if (pend) colorClass = '';
+                const spend = pend ? '…' : pd.spend > 0 ? `R$ ${formatBRL(pd.spend)}` : '—';
+                const purch = pend ? '…' : pd.purchases > 0 ? pd.purchases : '—';
+                const cac = pend ? '…' : pd.cac !== null ? `R$ ${formatBRL(pd.cac)}` : '—';
 
                 rows += `<td class="metric period-cell${pi === 0 ? ' period-start' : ''} ${colorClass}" data-period="${p.key}">${spend}</td>`;
                 rows += `<td class="metric period-cell ${colorClass}" data-period="${p.key}">${purch}</td>`;
@@ -1339,9 +1432,10 @@
                 totalPurch += pd.purchases || 0;
             });
             const totalCac = totalPurch > 0 ? totalSpend / totalPurch : null;
-            const spendStr = totalSpend > 0 ? `R$ ${formatBRL(totalSpend)}` : '—';
-            const purchStr = totalPurch > 0 ? totalPurch : '—';
-            const cacStr = totalCac !== null ? `R$ ${formatBRL(totalCac)}` : '—';
+            const pend = pendingPeriods.has(p.key);
+            const spendStr = pend ? '…' : totalSpend > 0 ? `R$ ${formatBRL(totalSpend)}` : '—';
+            const purchStr = pend ? '…' : totalPurch > 0 ? totalPurch : '—';
+            const cacStr = pend ? '…' : totalCac !== null ? `R$ ${formatBRL(totalCac)}` : '—';
             foot += `<td class="metric period-cell${pi === 0 ? ' period-start' : ''}" data-period="${p.key}">${spendStr}</td>`;
             foot += `<td class="metric period-cell" data-period="${p.key}">${purchStr}</td>`;
             foot += `<td class="metric period-cell" data-period="${p.key}">${cacStr}</td>`;

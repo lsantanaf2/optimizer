@@ -15,6 +15,17 @@ def _get_date_params():
     date_preset = request.args.get('date_preset', 'today')
     return date_preset, since, until
 
+@optimization_bp.before_request
+def _teto_do_periodo():
+    """Período personalizado acima do teto não chega na Meta (aba Otimizar)."""
+    if request.endpoint in ('optimization.api_campaigns', 'optimization.api_adsets',
+                            'optimization.api_ads'):
+        from modules.meta_client import periodo_invalido
+        erro = periodo_invalido(request.args.get('since'), request.args.get('until'))
+        if erro:
+            return jsonify({"success": False, "error": erro}), 400
+
+
 @optimization_bp.route('/account/<account_id>/otimizar')
 def otimizar_campanhas(account_id):
     from app import obter_token
@@ -268,15 +279,55 @@ def api_turbinada(account_id, level):
         except Exception:
             periods_dict = None
 
+    # Teto do período personalizado: consulta agregada por entidade não
+    # aproveita o cache semanal, então período longo pesa inteiro na Meta.
+    from modules.meta_client import periodo_invalido, MetaRateLimited
+    if isinstance(periods_dict, dict):
+        for p in periods_dict.values():
+            erro = periodo_invalido((p or {}).get('since'), (p or {}).get('until'))
+            if erro:
+                return jsonify({"success": False, "error": erro}), 400
+
+    insights_only = request.args.get('insights_only') == '1'
+
     try:
         uploader = MetaUploader(account_id, token, APP_ID, APP_SECRET)
-        data = uploader.get_turbinada_data(level=level, parent_ids=parent_list, parent_type=parent_type, status_filter=status_filter, periods=periods_dict)
+        data = uploader.get_turbinada_data(level=level, parent_ids=parent_list, parent_type=parent_type,
+                                           status_filter=status_filter, periods=periods_dict,
+                                           insights_only=insights_only)
         return jsonify({"success": True, "data": data})
+    except MetaRateLimited as e:
+        return jsonify({"success": False, "error": str(e), "rate_limited": True}), 429
     except Exception as e:
         import traceback
         tb = traceback.format_exc()
         print(f"❌ [turbinada] Erro: {tb}")
         return jsonify({"success": False, "error": str(e), "traceback": tb}), 500
+
+
+@optimization_bp.route('/api/account/<account_id>/turbinada/<level>/struct')
+def api_turbinada_struct(account_id, level):
+    """Nome, status e verba de até 50 IDs — fecha a carga progressiva."""
+    from app import obter_token
+    from meta_api import MetaUploader
+    from modules.meta_client import MetaRateLimited
+
+    token = obter_token()
+    if not token:
+        return jsonify({"success": False, "error": "Não autenticado"}), 401
+    if level not in ('campaign', 'adset', 'ad'):
+        return jsonify({"success": False, "error": f"Nível inválido: {level}"}), 400
+    ids = [i.strip() for i in (request.args.get('ids') or '').split(',') if i.strip().isdigit()]
+    if not ids or len(ids) > 50:
+        return jsonify({"success": False, "error": "Informe de 1 a 50 IDs"}), 400
+    try:
+        uploader = MetaUploader(account_id, token, APP_ID, APP_SECRET)
+        return jsonify({"success": True, "data": uploader.get_turbinada_struct(level, ids)})
+    except MetaRateLimited as e:
+        return jsonify({"success": False, "error": str(e), "rate_limited": True}), 429
+    except Exception as e:
+        print(f"❌ [turbinada/struct] {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
 
 
 # ======================== VISUALIZATION MODES (Squad 5) ========================

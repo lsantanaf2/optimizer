@@ -180,6 +180,17 @@ class MetaUploader:
         FacebookAdsApi.init(app_id, app_secret, access_token)
         self.account = AdAccount(account_id)
 
+    # Escritas e leituras cruas passam pelo freio compartilhado (meta_guard):
+    # conta em descanso → MetaRateLimited sem tocar na Meta; uso e erro de
+    # limite de cada resposta ficam registrados para os outros workers.
+    def _post(self, url, **kwargs):
+        from modules.meta_client import meta_request
+        return meta_request('POST', url, account=self.account_id, **kwargs)
+
+    def _get(self, url, **kwargs):
+        from modules.meta_client import meta_request
+        return meta_request('GET', url, account=self.account_id, **kwargs)
+
     @staticmethod
     def _extract_conversions(actions):
         """Extrai compras e checkouts de actions sem duplicar.
@@ -203,7 +214,52 @@ class MetaUploader:
 
     # ======================== TURBINADA — MULTI-PERIOD INSIGHTS ========================
 
-    def get_turbinada_data(self, level='campaign', parent_ids=None, parent_type=None, status_filter=None, periods=None):
+    # Campos de estrutura por nível da Turbinada (nome, status, verba, pai)
+    TURBINADA_STRUCT_FIELDS = {
+        'campaign': 'id,name,status,effective_status,daily_budget,lifetime_budget,objective',
+        'adset': 'id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id',
+        'ad': 'id,name,status,effective_status,adset_id',
+    }
+
+    @staticmethod
+    def _turbinada_item(level, entity_id, struct, fallback_name='?', parent_id=''):
+        """Linha da Turbinada a partir da estrutura (sem os períodos)."""
+        daily_raw = struct.get('daily_budget')
+        lifetime_raw = struct.get('lifetime_budget')
+        item = {
+            'id': entity_id,
+            'name': struct.get('name', fallback_name),
+            'status': struct.get('effective_status', struct.get('status', '?')),
+            'daily_budget': round(float(daily_raw) / 100, 2) if daily_raw else None,
+            'lifetime_budget': round(float(lifetime_raw) / 100, 2) if lifetime_raw else None,
+        }
+        if level == 'campaign':
+            item['objective'] = struct.get('objective', '')
+        elif level == 'adset':
+            item['campaign_id'] = struct.get('campaign_id', parent_id)
+        elif level == 'ad':
+            item['adset_id'] = struct.get('adset_id', parent_id)
+        return item
+
+    def get_turbinada_struct(self, level, ids):
+        """Estrutura de até 50 IDs (carga progressiva: só os que faltam)."""
+        from modules.meta_client import meta_get
+        ids = [i for i in dict.fromkeys(ids or []) if i][:50]
+        if not ids:
+            return []
+        resp = meta_get(f"{GRAPH_BASE}/", {
+            'access_token': self.access_token,
+            'ids': ','.join(ids),
+            'fields': self.TURBINADA_STRUCT_FIELDS[level],
+        }, timeout=60, account=self.account_id)
+        out = []
+        for item in (resp or {}).values():
+            if isinstance(item, dict) and item.get('id'):
+                out.append(self._turbinada_item(level, item['id'], item))
+        return out
+
+    def get_turbinada_data(self, level='campaign', parent_ids=None, parent_type=None, status_filter=None, periods=None,
+                           insights_only=False):
         """
         Busca dados multi-período para a tela Turbinada.
         level: 'campaign', 'adset' ou 'ad'
@@ -296,26 +352,43 @@ class MetaUploader:
             insights_filter.append({"field": "ad.effective_status", "operator": "IN", "value": status_values})
 
         insights_by_id = {}  # {entity_id: {p7d: {...}, p3d: {...}, ...}}
+        names_by_id = {}     # nome/pai vindos do próprio insights (carga progressiva)
+        parent_field = {'adset': 'campaign_id', 'ad': 'adset_id'}.get(level)
+        from modules.meta_client import meta_get_paginated, MetaRateLimited
+        from modules.meta_cache import get_or_fetch
 
         for period_key, time_range in periods.items():
             url = f"{GRAPH_BASE}/{self.account_id}/insights"
+            fields = f'{cfg["id_field"]},{cfg["name_field"]},spend,actions'
+            if parent_field:
+                fields += f',{parent_field}'
             params = {
                 'access_token': self.access_token,
                 'level': level,
-                'fields': f'{cfg["id_field"]},{cfg["name_field"]},spend,actions',
-                'time_range': json.dumps(time_range),
+                'fields': fields,
+                'time_range': json.dumps(time_range, separators=(',', ':')),
                 'filtering': json.dumps(insights_filter),
                 'limit': 500,
             }
 
             try:
-                from modules.meta_client import meta_get_paginated
-                data = meta_get_paginated(url, params, timeout=60)
+                def _buscar(u=url, p=params):
+                    return meta_get_paginated(u, p, timeout=60, account=self.account_id)
+                # Período encerrado: 3 min de cache — trocar de aba, marcar
+                # "só ativas" e voltar não refaz a consulta. Período com hoje: sempre ao vivo.
+                if str(time_range.get('until', '')) < today.isoformat():
+                    chave = ('turbinada', self.account_id, level, params['fields'],
+                             params['filtering'], params['time_range'])
+                    data = get_or_fetch(chave, 180, _buscar)
+                else:
+                    data = _buscar()
 
                 for ins in data:
                     entity_id = ins.get(cfg['id_field'])
                     if not entity_id:
                         continue
+                    names_by_id.setdefault(entity_id, (ins.get(cfg['name_field']) or '?',
+                                                       ins.get(parent_field, '') if parent_field else ''))
                     if entity_id not in insights_by_id:
                         insights_by_id[entity_id] = {}
 
@@ -330,6 +403,8 @@ class MetaUploader:
                     }
 
                 print(f"   → {period_key}: {len(data)} linhas de insight")
+            except MetaRateLimited:
+                raise  # a tela mostra "Meta pediu pausa" em vez de tabela vazia
             except Exception as e:
                 print(f"   ⚠️ {period_key} falhou: {e}")
 
@@ -338,63 +413,38 @@ class MetaUploader:
         print(f"📊 [turbinada] {len(ids_with_spend)} {level}s com gasto encontrados")
 
         # ── PASSO 2: Buscar estrutura APENAS dos IDs com gasto ──
-        # Usa batch lookup GET /?ids=id1,id2&fields=... (garantido para qualquer entidade)
+        # GET /?ids=id1,id2&fields=... (50 por chamada). Na carga progressiva
+        # (insights_only) pula: o front pede só a estrutura dos IDs que faltam.
         struct_map = {}
-        if ids_with_spend:
-            batch_size = 50
-            for i in range(0, len(ids_with_spend), batch_size):
-                batch_ids = ids_with_spend[i:i + batch_size]
-                batch_url = f"{GRAPH_BASE}/"
-                batch_params = {
-                    'access_token': self.access_token,
-                    'ids': ','.join(batch_ids),
-                    'fields': cfg['struct_fields'],
-                }
-
+        if ids_with_spend and not insights_only:
+            for i in range(0, len(ids_with_spend), 50):
                 try:
-                    from modules.meta_client import meta_get
-                    resp_data = meta_get(batch_url, batch_params, timeout=60)
-                    # Batch lookup retorna {id: {fields...}, id2: {fields...}}
-                    if isinstance(resp_data, dict):
-                        for eid, item in resp_data.items():
-                            if isinstance(item, dict) and 'id' in item:
-                                struct_map[item['id']] = item
+                    for item in self.get_turbinada_struct(level, ids_with_spend[i:i + 50]):
+                        struct_map[item['id']] = item
+                except MetaRateLimited:
+                    raise
                 except Exception as e:
                     print(f"   ⚠️ Batch struct lookup falhou: {e}")
-
-        print(f"📊 [turbinada] {len(struct_map)} {level}s carregados (estrutura)")
+            print(f"📊 [turbinada] {len(struct_map)} {level}s carregados (estrutura)")
 
         # ── PASSO 3: Merge insights + struct ──
         empty_period = {'spend': 0, 'purchases': 0, 'cac': None}
         results = []
 
-        # Iterar sobre IDs com gasto (insights_by_id), enriquecer com dados estruturais
         for entity_id in insights_by_id:
-            struct = struct_map.get(entity_id, {})
             periods_data = insights_by_id[entity_id]
-
-            daily_raw = struct.get('daily_budget')
-            lifetime_raw = struct.get('lifetime_budget')
-
-            item = {
-                'id': entity_id,
-                'name': struct.get('name', '?'),
-                'status': struct.get('effective_status', struct.get('status', '?')),
-                'daily_budget': round(float(daily_raw) / 100, 2) if daily_raw else None,
-                'lifetime_budget': round(float(lifetime_raw) / 100, 2) if lifetime_raw else None,
-            }
+            nome, pai = names_by_id.get(entity_id, ('?', ''))
+            if entity_id in struct_map:
+                item = dict(struct_map[entity_id])
+            else:
+                item = self._turbinada_item(level, entity_id, {}, nome, pai)
+                if insights_only:
+                    item['status'] = None  # o front completa com a estrutura depois
+                    item['pending_struct'] = True
 
             # Adicionar dados de cada período dinamicamente
             for period_key in periods.keys():
                 item[period_key] = periods_data.get(period_key, empty_period)
-
-            # Campos extras por nível
-            if level == 'campaign':
-                item['objective'] = struct.get('objective', '')
-            elif level == 'adset':
-                item['campaign_id'] = struct.get('campaign_id', '')
-            elif level == 'ad':
-                item['adset_id'] = struct.get('adset_id', '')
 
             results.append(item)
 
@@ -472,7 +522,7 @@ class MetaUploader:
         }
 
         def _do():
-            resp = requests.post(url, data=payload, timeout=30)
+            resp = self._post(url, data=payload, timeout=30)
             self.check_rate_limit(resp.headers)
             result = resp.json()
             if 'error' in result:
@@ -499,7 +549,7 @@ class MetaUploader:
         }
 
         def _do():
-            resp = requests.post(url, data=payload, timeout=30)
+            resp = self._post(url, data=payload, timeout=30)
             self.check_rate_limit(resp.headers)
             result = resp.json()
             if 'error' in result:
@@ -546,7 +596,7 @@ class MetaUploader:
                     'body': f'daily_budget={budget_cents}',
                 })
 
-            resp = requests.post(
+            resp = self._post(
                 f'{GRAPH_BASE}/',
                 data={
                     'access_token': self.access_token,
@@ -637,67 +687,94 @@ class MetaUploader:
             import traceback; traceback.print_exc()
             return []
 
+    def _struct_por_ids(self, ids, fields):
+        """Estrutura (nome, status, verba) de vários objetos via GET /?ids=,
+        50 por chamada. Mantém o recorte antigo: só ACTIVE/PAUSED entram —
+        os demais ficam sem estrutura, como antes (status '?')."""
+        from modules.meta_client import meta_get
+        out = {}
+        ids = [i for i in dict.fromkeys(ids) if i]
+        for i in range(0, len(ids), 50):
+            resp = meta_get(f"{GRAPH_BASE}/", {
+                'access_token': self.access_token,
+                'ids': ','.join(ids[i:i + 50]),
+                'fields': fields,
+            }, timeout=30, account=self.account_id)
+            for item in (resp or {}).values():
+                if isinstance(item, dict) and item.get('id') and \
+                        item.get('effective_status') in ('ACTIVE', 'PAUSED'):
+                    out[item['id']] = item
+        return out
+
+    def _insights_por_pais(self, level, parent_field, parent_ids, fields,
+                           date_preset, since, until):
+        """Insights de vários pais numa consulta (filtro IN, 50 pais por vez).
+
+        Antes era uma consulta de insights + uma de estrutura POR campanha ou
+        POR conjunto — a aba Anúncios sem seleção chegava a centenas de
+        chamadas num clique.
+        """
+        from modules.meta_client import meta_get_paginated
+        linhas = []
+        parent_ids = [p for p in dict.fromkeys(parent_ids) if p]
+        for i in range(0, len(parent_ids), 50):
+            params = {
+                'access_token': self.access_token,
+                'level': level,
+                'fields': fields,
+                'filtering': json.dumps([{"field": parent_field, "operator": "IN",
+                                          "value": parent_ids[i:i + 50]}],
+                                        separators=(',', ':')),
+                'limit': 500,
+            }
+            if since and until:
+                params['time_range'] = json.dumps({'since': since, 'until': until}, separators=(',', ':'))
+            else:
+                params['date_preset'] = date_preset
+            linhas.extend(meta_get_paginated(f"{GRAPH_BASE}/{self.account_id}/insights",
+                                             params, timeout=30, account=self.account_id))
+        return linhas
+
     def get_adsets_list(self, campaign_ids, date_preset='today', since=None, until=None):
         """
         Lista ad sets de campanhas que tiveram GASTO no período.
         Insights como fonte primária → enriquece com dados estruturais.
         """
         try:
-            from modules.meta_client import meta_get_paginated
+            insights_data = self._insights_por_pais(
+                'adset', 'campaign.id', campaign_ids,
+                'adset_id,adset_name,campaign_id,spend,actions,cost_per_action_type,account_currency',
+                date_preset, since, until)
+            struct_map = self._struct_por_ids(
+                [i.get('adset_id') for i in insights_data],
+                'id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id')
+
+            ordem = {str(c): n for n, c in enumerate(campaign_ids)}
+            insights_data.sort(key=lambda i: ordem.get(str(i.get('campaign_id')), len(ordem)))
+
             all_adsets = []
-            for camp_id in campaign_ids:
-                # 1. Insights (fonte primária — só quem gastou) — throttle central
-                url_ins = f"{GRAPH_BASE}/{self.account_id}/insights"
-                params_ins = {
-                    'access_token': self.access_token,
-                    'level': 'adset',
-                    'fields': 'adset_id,adset_name,spend,actions,cost_per_action_type,account_currency',
-                    'filtering': f'[{{"field":"campaign.id","operator":"EQUAL","value":"{camp_id}"}}]',
-                    'limit': 200
-                }
-                if since and until:
-                    params_ins['time_range'] = json.dumps({'since': since, 'until': until}, separators=(',', ':'))
-                else:
-                    params_ins['date_preset'] = date_preset
+            for ins in insights_data:
+                adset_id = ins.get('adset_id')
+                struct = struct_map.get(adset_id, {})
+                spend = apply_meta_tax(ins.get('spend', 0))
+                daily_raw = struct.get('daily_budget')
 
-                insights_data = meta_get_paginated(url_ins, params_ins, timeout=30)
+                compras, checkouts = self._extract_conversions(ins.get('actions', []))
 
-                # 2. Dados estruturais (status, budget)
-                adset_ids_with_spend = [i.get('adset_id') for i in insights_data]
-                struct_map = {}
-                if adset_ids_with_spend:
-                    url = f"{GRAPH_BASE}/{camp_id}/adsets"
-                    params = {
-                        'access_token': self.access_token,
-                        'fields': 'id,name,status,effective_status,daily_budget,lifetime_budget,campaign_id',
-                        'filtering': '[{"field":"effective_status","operator":"IN","value":["ACTIVE","PAUSED"]}]',
-                        'limit': 100
-                    }
-                    for a in meta_get_paginated(url, params, timeout=30):
-                        struct_map[a['id']] = a
-
-                for ins in insights_data:
-                    adset_id = ins.get('adset_id')
-                    struct = struct_map.get(adset_id, {})
-                    spend = apply_meta_tax(ins.get('spend', 0))
-                    daily_raw = struct.get('daily_budget')
-
-                    compras, checkouts = self._extract_conversions(ins.get('actions', []))
-
-                    all_adsets.append({
-                        'id': adset_id,
-                        'name': ins.get('adset_name', struct.get('name', '?')),
-                        'campaign_id': camp_id,
-                        'status': struct.get('effective_status', struct.get('status', '?')),
-                        'daily_budget': float(daily_raw) / 100 if daily_raw else None,
-                        'lifetime_budget': float(struct.get('lifetime_budget', 0)) / 100 if struct.get('lifetime_budget') else None,
-                        'spend': spend,
-                        'compras': compras,
-                        'checkouts': checkouts,
-                        'cpa_compra': spend / compras if compras > 0 else 0,
-                        'cpa_checkout': spend / checkouts if checkouts > 0 else 0,
-                        'currency': ins.get('account_currency', 'BRL'),
-                    })
+                all_adsets.append({
+                    'id': adset_id,
+                    'name': ins.get('adset_name', struct.get('name', '?')),
+                    'campaign_id': ins.get('campaign_id') or struct.get('campaign_id'),
+                    'status': struct.get('effective_status', struct.get('status', '?')),
+                    'daily_budget': float(daily_raw) / 100 if daily_raw else None,
+                    'lifetime_budget': float(struct.get('lifetime_budget', 0)) / 100 if struct.get('lifetime_budget') else None,
+                    'spend': spend,
+                    'compras': compras,
+                    'checkouts': checkouts,
+                    'cpa_compra': spend / compras if compras > 0 else 0,
+                    'cpa_checkout': spend / checkouts if checkouts > 0 else 0,
+                    'currency': ins.get('account_currency', 'BRL'),
+                })
 
             print(f"📦 [get_adsets_list] {len(all_adsets)} conjuntos com gasto de {len(campaign_ids)} campanha(s).")
             return all_adsets
@@ -712,58 +789,37 @@ class MetaUploader:
         Insights como fonte primária → enriquece com dados estruturais.
         """
         try:
-            from modules.meta_client import meta_get_paginated
+            insights_data = self._insights_por_pais(
+                'ad', 'adset.id', adset_ids,
+                'ad_id,ad_name,adset_id,spend,actions,cost_per_action_type,account_currency',
+                date_preset, since, until)
+            struct_map = self._struct_por_ids(
+                [i.get('ad_id') for i in insights_data],
+                'id,name,status,effective_status,adset_id')
+
+            ordem = {str(a): n for n, a in enumerate(adset_ids)}
+            insights_data.sort(key=lambda i: ordem.get(str(i.get('adset_id')), len(ordem)))
+
             all_ads = []
-            for adset_id in adset_ids:
-                # 1. Insights (fonte primária) — throttle central
-                url_ins = f"{GRAPH_BASE}/{self.account_id}/insights"
-                params_ins = {
-                    'access_token': self.access_token,
-                    'level': 'ad',
-                    'fields': 'ad_id,ad_name,spend,actions,cost_per_action_type,account_currency',
-                    'filtering': f'[{{"field":"adset.id","operator":"EQUAL","value":"{adset_id}"}}]',
-                    'limit': 200
-                }
-                if since and until:
-                    params_ins['time_range'] = json.dumps({'since': since, 'until': until}, separators=(',', ':'))
-                else:
-                    params_ins['date_preset'] = date_preset
+            for ins in insights_data:
+                ad_id = ins.get('ad_id')
+                struct = struct_map.get(ad_id, {})
+                spend = apply_meta_tax(ins.get('spend', 0))
 
-                insights_data = meta_get_paginated(url_ins, params_ins, timeout=30)
+                compras, checkouts = self._extract_conversions(ins.get('actions', []))
 
-                # 2. Dados estruturais (status)
-                ad_ids_with_spend = [i.get('ad_id') for i in insights_data]
-                struct_map = {}
-                if ad_ids_with_spend:
-                    url = f"{GRAPH_BASE}/{adset_id}/ads"
-                    params = {
-                        'access_token': self.access_token,
-                        'fields': 'id,name,status,effective_status,adset_id',
-                        'filtering': '[{"field":"effective_status","operator":"IN","value":["ACTIVE","PAUSED"]}]',
-                        'limit': 100
-                    }
-                    for a in meta_get_paginated(url, params, timeout=30):
-                        struct_map[a['id']] = a
-
-                for ins in insights_data:
-                    ad_id = ins.get('ad_id')
-                    struct = struct_map.get(ad_id, {})
-                    spend = apply_meta_tax(ins.get('spend', 0))
-
-                    compras, checkouts = self._extract_conversions(ins.get('actions', []))
-
-                    all_ads.append({
-                        'id': ad_id,
-                        'name': ins.get('ad_name', struct.get('name', '?')),
-                        'adset_id': adset_id,
-                        'status': struct.get('effective_status', struct.get('status', '?')),
-                        'spend': spend,
-                        'compras': compras,
-                        'checkouts': checkouts,
-                        'cpa_compra': spend / compras if compras > 0 else 0,
-                        'cpa_checkout': spend / checkouts if checkouts > 0 else 0,
-                        'currency': ins.get('account_currency', 'BRL'),
-                    })
+                all_ads.append({
+                    'id': ad_id,
+                    'name': ins.get('ad_name', struct.get('name', '?')),
+                    'adset_id': ins.get('adset_id') or struct.get('adset_id'),
+                    'status': struct.get('effective_status', struct.get('status', '?')),
+                    'spend': spend,
+                    'compras': compras,
+                    'checkouts': checkouts,
+                    'cpa_compra': spend / compras if compras > 0 else 0,
+                    'cpa_checkout': spend / checkouts if checkouts > 0 else 0,
+                    'currency': ins.get('account_currency', 'BRL'),
+                })
 
             print(f"🎨 [get_ads_list] {len(all_ads)} anúncios com gasto de {len(adset_ids)} conjunto(s).")
             return all_ads
@@ -1056,6 +1112,11 @@ class MetaUploader:
                 return result
             except Exception as e:
                 last_error = e
+                from modules.meta_guard import MetaRateLimited, is_rate_limit_error
+                if isinstance(e, MetaRateLimited) or is_rate_limit_error(None, str(e)):
+                    # Limite da Meta: parar, não repetir (repetir alonga o bloqueio)
+                    self._log(f"🛑 {operation_name}: {e}")
+                    raise
                 if attempt < self.MAX_RETRIES:
                     self._log(
                         f"⚠️ {operation_name} falhou (tentativa {attempt}/{self.MAX_RETRIES}): "
@@ -1253,7 +1314,7 @@ class MetaUploader:
         api_url = f"{GRAPH_BASE}/{self.account_id}/adimages"
         
         def _do():
-            resp = requests.post(api_url, data={'url': url, 'access_token': self.access_token}, timeout=60)
+            resp = self._post(api_url, data={'url': url, 'access_token': self.access_token}, timeout=60)
             result = resp.json()
             if 'error' in result:
                 msg = result['error'].get('message', '')
@@ -1296,7 +1357,7 @@ class MetaUploader:
         api_url = f"{GRAPH_BASE}/{self.account_id}/advideos"
         
         def _do():
-            resp = requests.post(api_url, data={'file_url': url, 'access_token': self.access_token}, timeout=60)
+            resp = self._post(api_url, data={'file_url': url, 'access_token': self.access_token}, timeout=60)
             result = resp.json()
             if 'error' in result:
                 msg = result['error'].get('message', '')
@@ -1447,7 +1508,7 @@ class MetaUploader:
         def _do_rest():
             api_url = f"{GRAPH_BASE}/{self.account_id}/adimages"
             with open(file_path, 'rb') as img_file:
-                resp = requests.post(
+                resp = self._post(
                     api_url,
                     data={'access_token': self.access_token},
                     files={'filename': (filename, img_file)},
@@ -1484,7 +1545,7 @@ class MetaUploader:
                 'file_size': file_size,
                 'access_token': self.access_token
             }
-            start_resp = requests.post(start_url, data=start_data, timeout=30).json()
+            start_resp = self._post(start_url, data=start_data, timeout=30).json()
             if 'error' in start_resp:
                 raise Exception(f"Erro no START: {start_resp['error'].get('message')}")
             
@@ -1521,7 +1582,7 @@ class MetaUploader:
                     for attempt in range(1, chunk_attempts + 1):
                         try:
                             # Timeout maior (60s) só para esse pedaço
-                            t_resp = requests.post(start_url, data=transfer_data, files=files, timeout=60).json()
+                            t_resp = self._post(start_url, data=transfer_data, files=files, timeout=60).json()
                             if 'error' in t_resp:
                                 raise Exception(t_resp['error'].get('message', 'Erro no chunk'))
                             
@@ -1544,7 +1605,7 @@ class MetaUploader:
             # Se a Meta preferir o título do arquivo
             finish_data['title'] = filename
 
-            f_resp = requests.post(start_url, data=finish_data, timeout=60).json()
+            f_resp = self._post(start_url, data=finish_data, timeout=60).json()
             if 'error' in f_resp:
                 raise Exception(f"Erro no FINISH: {f_resp['error'].get('message')}")
 
@@ -1803,7 +1864,7 @@ class MetaUploader:
             for h in image_hashes:
                 self.wait_for_image_ready(h)
 
-            resp = requests.post(api_url, data=post_data, timeout=60)
+            resp = self._post(api_url, data=post_data, timeout=60)
             result = resp.json()
 
             if 'error' in result:
@@ -2177,7 +2238,7 @@ class MetaUploader:
             for k, v in payload.items():
                 post_data[k] = json.dumps(v) if isinstance(v, (dict, list)) else v
 
-            resp = requests.post(api_url, data=post_data, timeout=60)
+            resp = self._post(api_url, data=post_data, timeout=60)
             result = resp.json()
 
             if 'error' in result:
@@ -2237,7 +2298,7 @@ class MetaUploader:
             debug_data = {k: v for k, v in post_data.items() if k != 'access_token'}
             print(f"🔍 [create_ad] Params enviados: {json.dumps(debug_data, indent=2)}")
             
-            resp = requests.post(url, data=post_data, timeout=60).json()
+            resp = self._post(url, data=post_data, timeout=60).json()
             print(f"🔍 [create_ad] Resposta completa: {json.dumps(resp, indent=2, ensure_ascii=False)}")
 
             if 'error' in resp:
@@ -2340,7 +2401,7 @@ class MetaUploader:
                         update_data['name'] = new_name
 
                     url = f"{GRAPH_BASE}/{copied_id}"
-                    resp = requests.post(url, data=update_data, timeout=30).json()
+                    resp = self._post(url, data=update_data, timeout=30).json()
                     if 'error' in resp:
                         self._log(f"⚠️ Falha ao atualizar Ad Set: {resp['error'].get('message')}")
                     else:
@@ -2367,7 +2428,7 @@ class MetaUploader:
                                     'end_time': '',  # limpa end_time herdado para evitar conflito
                                     'access_token': self.access_token,
                                 }
-                                r2 = requests.post(url, data=payload, timeout=30).json()
+                                r2 = self._post(url, data=payload, timeout=30).json()
                                 if 'error' in r2:
                                     err = r2['error']
                                     detalhe = err.get('error_user_msg') or err.get('message') or 'sem detalhe'
@@ -2415,7 +2476,7 @@ class MetaUploader:
             'destination_type',
         ]
         url = f"{GRAPH_BASE}/{source_adset_id}"
-        resp = requests.get(url, params={
+        resp = self._get(url, params={
             'fields': ','.join(fields_to_read),
             'access_token': self.access_token
         }, timeout=30).json()
@@ -2515,7 +2576,7 @@ class MetaUploader:
 
         # Criar novo ad set — com fallback sem start_time se a Meta rejeitar
         create_url = f"{GRAPH_BASE}/{self.account.get_id()}/adsets"
-        create_resp = requests.post(create_url, data=create_params, timeout=60).json()
+        create_resp = self._post(create_url, data=create_params, timeout=60).json()
 
         def _log_meta_err(prefix, err):
             self._log(f"❌ [{prefix}] msg='{err.get('message')}' code={err.get('code')} subcode={err.get('error_subcode')} type={err.get('type')}")
@@ -2530,7 +2591,7 @@ class MetaUploader:
             if _start_ts and 'start_time' in create_params:
                 self._log(f"⚠️ Criação com start_time falhou — retentando sem data de início")
                 del create_params['start_time']
-                create_resp = requests.post(create_url, data=create_params, timeout=60).json()
+                create_resp = self._post(create_url, data=create_params, timeout=60).json()
                 if 'error' in create_resp:
                     _log_meta_err('create_adset (tentativa 2 sem start_time)', create_resp['error'])
             if 'error' in create_resp:
@@ -2545,7 +2606,7 @@ class MetaUploader:
         if new_id and _start_ts and 'start_time' not in create_params:
             try:
                 url2 = f"{GRAPH_BASE}/{new_id}"
-                r2 = requests.post(url2, data={
+                r2 = self._post(url2, data={
                     'start_time': _start_ts,
                     'access_token': self.access_token
                 }, timeout=30).json()

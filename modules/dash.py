@@ -348,9 +348,13 @@ def _fetch_meta_ads_daily_live(account_id, access_token, conversion_event,
                                date_preset, since, until):
     """Fetch real (sem cache) — chamado apenas em cache miss."""
     base_url = f'{GRAPH_BASE}/{account_id}/insights'
+    # Total por DIA: no nível da conta (sem `level`) a Meta devolve uma linha
+    # por dia. Antes era level='ad' = uma linha por anúncio × dia — dezenas de
+    # vezes mais dado para chegar na mesma soma (uma abertura da dash da
+    # BANDOG chegava a 59% da cota da hora). Gasto, impressões, cliques e
+    # actions são somáveis, então o total do dia é o mesmo.
     params = {
         'access_token':   access_token,
-        'level':          'ad',
         'fields':         'spend,impressions,clicks,inline_link_clicks,actions,action_values,date_start',
         'limit':          500,
         'time_increment': 1,
@@ -361,10 +365,18 @@ def _fetch_meta_ads_daily_live(account_id, access_token, conversion_event,
     else:
         params['date_preset'] = 'last_30d'
 
-    # meta_get_insights_rows: paginação + fragmentação automática de períodos
-    # longos (> 90 dias) em blocos — recomendação oficial da Meta
-    from modules.meta_client import meta_get_insights_rows
-    rows_raw = meta_get_insights_rows(base_url, params)
+    # meta_get_insights_rows: série diária semana a semana, com as semanas
+    # encerradas guardadas no banco — recomendação oficial da Meta
+    from modules.meta_client import meta_get_insights_rows, MetaRateLimited
+    try:
+        rows_raw = meta_get_insights_rows(base_url, params)
+    except MetaRateLimited:
+        raise
+    except Exception as e:
+        # Rede de segurança: se a Meta recusar a consulta no nível da conta,
+        # volta ao formato antigo (por anúncio), que soma o mesmo total.
+        logger.warning(f'[dash] série diária no nível da conta falhou ({e}) — usando level=ad')
+        rows_raw = meta_get_insights_rows(base_url, {**params, 'level': 'ad'})
 
     by_day = {}
     for item in rows_raw:
@@ -1345,9 +1357,9 @@ def api_dash_debug_actions(slug):
     until       = request.args.get('until')
 
     base_url = f'{GRAPH_BASE}/{meta_account_id}/insights'
+    # Nível da conta (sem `level`): uma linha por dia, mesmos totais por tipo
     params = {
         'access_token':   meta_token,
-        'level':          'ad',
         'fields':         'actions,date_start',
         'limit':          500,
         'time_increment': 1,
@@ -1361,23 +1373,18 @@ def api_dash_debug_actions(slug):
 
     # Agrega action_types
     by_type = {}  # action_type -> {'value': float, 'days': set}
-    url = base_url
     try:
-        while url:
-            body = _meta_api_get(url, params if url == base_url else None)
-            for item in body.get('data', []):
-                date = item.get('date_start', '')
-                for a in (item.get('actions') or []):
-                    at = a.get('action_type', '')
-                    if not at:
-                        continue
-                    entry = by_type.setdefault(at, {'value': 0.0, 'days': set()})
-                    entry['value'] += float(a.get('value', 0) or 0)
-                    if date:
-                        entry['days'].add(date)
-
-            url = body.get('paging', {}).get('next')
-            params = None
+        from modules.meta_client import meta_get_insights_rows
+        for item in meta_get_insights_rows(base_url, params):
+            date = item.get('date_start', '')
+            for a in (item.get('actions') or []):
+                at = a.get('action_type', '')
+                if not at:
+                    continue
+                entry = by_type.setdefault(at, {'value': 0.0, 'days': set()})
+                entry['value'] += float(a.get('value', 0) or 0)
+                if date:
+                    entry['days'].add(date)
     except Exception as e:
         return f'<pre style="color:#f87171;padding:24px;font-family:monospace">Erro: {e}</pre>', 500
 
