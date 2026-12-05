@@ -120,7 +120,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .hero__mark{display:none;height:clamp(26px,7vw,40px);width:auto;filter:brightness(0) invert(1);margin-bottom:clamp(16px,3.4vw,24px)}
 .hero__t span{display:block}
 .hero__t{display:inline-block;font-family:var(--sans);font-size:clamp(.86rem,3.5vw,.98rem);font-weight:500;letter-spacing:.24em;text-transform:uppercase;color:#fff;text-shadow:0 1px 16px rgba(18,15,13,.75)}
-.hero__h{margin-top:12px;font-family:var(--display);font-weight:400;letter-spacing:-.012em;font-size:clamp(2rem,7.8vw,3.4rem);line-height:1.08;max-width:17ch;text-shadow:0 2px 24px rgba(18,15,13,.6)}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .hero__scroll{display:none}
 
 /* ---------- FAIXA DE NÚMEROS ---------- */
@@ -287,7 +287,6 @@ footer{background:var(--sand-2)}
   .hero__t span{display:inline}
   .hero__t span + span::before{content:"·";margin:0 .55em}
   .nav__links{display:flex}
-  .hero__h{font-size:clamp(2.4rem,3.6vw,3.4rem)}
   .nums__in{grid-template-columns:repeat(4,1fr)}
   .panel{grid-template-columns:.85fr 1.15fr;align-items:center}
   .grid{grid-template-columns:repeat(4,1fr);gap:10px}
@@ -329,7 +328,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   <div class="hero__in">
     <img class="hero__mark" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden">
     <p class="hero__t"><span>Frente mar</span><span>Porto Belo / Santa Catarina</span></p>
-    <h1 class="hero__h">Apartamentos de 133 a 160 m² com o Atlântico na frente.</h1>
+    <h1 class="sr">Zaiden Oásis Residence — apartamentos frente mar em Porto Belo, Santa Catarina</h1>
   </div>
 </header>
 
