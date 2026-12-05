@@ -634,14 +634,14 @@ function renderChart(d){
 function renderProdutos(d){
   const rows = (d.vendas.por_produto)||[];
   document.getElementById('prod-tbody').innerHTML = rows.length ? rows.map(p =>
-    `<tr><td>${p.produto}</td><td>${int(p.vendas)}</td><td>${brl(p.faturamento)}</td></tr>`).join('')
+    `<tr><td>${escapeHtml(p.produto)}</td><td>${int(p.vendas)}</td><td>${brl(p.faturamento)}</td></tr>`).join('')
     : `<tr><td colspan="3" class="dim" style="text-align:center;padding:18px">Sem vendas no período.</td></tr>`;
 }
 
 function renderCampanhas(d){
   const rows = d.campanhas||[];
   document.getElementById('camp-tbody').innerHTML = rows.length ? rows.map(c =>
-    `<tr><td title="${c.nome}">${c.nome.length>42?c.nome.slice(0,42)+'…':c.nome}</td>
+    `<tr><td title="${escapeHtml(c.nome)}">${escapeHtml(c.nome.length>42?c.nome.slice(0,42)+'…':c.nome)}</td>
      <td>${brl(c.custo_real)}</td><td>${int(c.impressoes)}</td><td>${brl(c.cpm)}</td>
      <td>${pct(c.ctr)}</td><td>${int(c.cliques_link)}</td><td>${brl(c.cpc)}</td>
      <td>${pct(c.connect_rate)}</td><td>${int(c.compras_pixel)}</td><td>${brl(c.cpa)}</td></tr>`).join('')
@@ -796,7 +796,7 @@ async function loadPesq(){
     c.style.display = 'block';
   } catch (err) {
     l.style.display = 'none';
-    e.innerHTML = `<div class="warnbox">Não foi possível carregar a pesquisa: ${err.message}</div>`;
+    e.innerHTML = `<div class="warnbox">Não foi possível carregar a pesquisa: ${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -1087,7 +1087,7 @@ async function loadIG(refresh){
     IGDATA = d;
     renderIG(d); c.style.display='block';
   }catch(ex){
-    av.innerHTML = `<div class="warnbox">⚠ ${ex.message}</div>`;
+    av.innerHTML = `<div class="warnbox">⚠ ${escapeHtml(ex.message)}</div>`;
   }finally{ l.style.display='none'; }
 }
 
@@ -1148,7 +1148,7 @@ function renderIG(d){
   document.getElementById('ig-posts').innerHTML = (d.impulsionados||[]).length
     ? d.impulsionados.map(p=>`
       <div class="post">
-        <div class="post-t">${p.titulo||p.nome}</div>
+        <div class="post-t">${escapeHtml(p.titulo||p.nome)}</div>
         <div class="post-hero"><b class="num">${int(p.seguidores)}</b><span>seguidores · ${brl(p.custo_seguidor)} cada</span></div>
         <div class="post-grid">
           <div><small>Investido</small><b class="num">${brl(p.custo_real)}</b></div>

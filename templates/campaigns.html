@@ -123,7 +123,7 @@
         const isActive = c.status === 'ACTIVE';
         return `
         <a href="/campanha/${c.id}/setup" style="text-decoration: none; color: inherit;" class="campaign-item"
-            data-name="${(c.name || '').toLowerCase()}" data-status="${c.status}">
+            data-name="${escapeHtml((c.name || '').toLowerCase())}" data-status="${c.status}">
             <div class="queue-item" style="cursor: pointer;">
                 <div class="queue-item-number"
                     style="background: ${isActive ? 'var(--success)' : 'var(--bg-surface)'}; color: ${isActive ? '#fff' : 'var(--text-muted)'}; font-size: 10px; min-width: 30px; text-align: center;">
@@ -132,7 +132,7 @@
                 <div class="queue-item-body">
                     <div class="queue-item-name"
                         style="background: transparent; border: none; padding: 0; font-size: 14px;">
-                        ${c.name}
+                        ${escapeHtml(c.name)}
                     </div>
                     <div class="queue-item-files">
                         <span class="queue-file-tag">ID: ${c.id}</span>

@@ -190,7 +190,7 @@ function funilCard(f, extraClass = '', title = null) {
   const pctReemb = f.bruto > 0 ? (f.reembolsos / f.bruto * 100) : 0;
   return `<div class="funil-card ${extraClass}">
     <div class="funil-head">
-      <span class="funil-name">${title || (flag + nome)}</span>
+      <span class="funil-name">${escapeHtml(title || (flag + nome))}</span>
       <span class="funil-qtd">${fmtInt(f.qtd_vendas)} vendas · ${fmtInt(f.qtd_reembolsos)} reemb.</span>
     </div>
     <div class="funil-values">

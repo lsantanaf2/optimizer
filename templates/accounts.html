@@ -112,7 +112,7 @@ Contas
             const data = await resp.json();
 
             if (data.error) {
-                list.innerHTML = `<div style="color: var(--danger); font-size: 11px;">❌ Erro: ${data.error}</div>`;
+                list.innerHTML = `<div style="color: var(--danger); font-size: 11px;">❌ Erro: ${_escHtml(data.error)}</div>`;
                 return;
             }
 
@@ -130,10 +130,10 @@ Contas
             data.businesses.forEach(bm => {
                 html += `
                     <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px; border-bottom: 1px solid rgba(255,255,255,0.05);">
-                        <div style="font-size: 13px; font-weight: 500;">${bm.name}</div>
+                        <div style="font-size: 13px; font-weight: 500;">${_escHtml(bm.name)}</div>
                         <div style="display: flex; gap: 8px; align-items: center;">
                             <code style="background: var(--bg-deep); padding: 2px 6px; border-radius: 4px; font-size: 11px; color: var(--accent);">${bm.id}</code>
-                            <button onclick="navigator.clipboard.writeText('${bm.id}'); alert('ID Copiado!');" style="background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 4px; padding: 2px 4px; cursor: pointer; font-size: 10px;">📋</button>
+                            <button onclick="navigator.clipboard.writeText('${String(bm.id).replace(/\D/g, '')}'); alert('ID Copiado!');" style="background: transparent; border: 1px solid var(--border); color: var(--text-muted); border-radius: 4px; padding: 2px 4px; cursor: pointer; font-size: 10px;">📋</button>
                         </div>
                     </div>
                 `;
@@ -141,7 +141,7 @@ Contas
             list.innerHTML = html;
 
         } catch (e) {
-            list.innerHTML = `<div style="color: var(--danger); font-size: 11px;">❌ Erro de conexão: ${e.message}</div>`;
+            list.innerHTML = `<div style="color: var(--danger); font-size: 11px;">❌ Erro de conexão: ${_escHtml(e.message)}</div>`;
         }
     }
 

@@ -679,14 +679,14 @@
             }
 
             const idsJson = JSON.stringify(row.ad_ids).replace(/"/g, '&quot;');
-            const nameEsc = row.ad_name.replace(/'/g, '\\\'').replace(/"/g, '&quot;');
+            const nameEsc = _escHtml(row.ad_name);
 
             const statusDot = row.any_active
                 ? `<span title="Pelo menos 1 ad ativo" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;vertical-align:middle;margin-right:6px;"></span>`
                 : `<span title="Nenhum ad ativo" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:#6b7280;vertical-align:middle;margin-right:6px;"></span>`;
 
             html += `<tr>
-                <td class="td-name" title="${nameEsc}">${statusDot}${row.ad_name}</td>
+                <td class="td-name" title="${nameEsc}">${statusDot}${nameEsc}</td>
                 <td>${fmtR(row.spend)}</td>
                 <td>${fmtN(row.impressions)}</td>
                 <td>${row.purchases > 0 ? fmtN(row.purchases) : '—'}</td>
@@ -694,7 +694,7 @@
                 <td>${fmtPct(row.ctr)}</td>
                 <td>${fmtPct(row.hook_rate)}</td>
                 <td>${fmtPct(row.hold_rate)}</td>
-                <td><button class="btn-kill" onclick="openKillModal('${nameEsc}', ${idsJson})">Desativar</button></td>
+                <td><button class="btn-kill" data-name="${nameEsc}" onclick="openKillModal(this.dataset.name, ${idsJson})">Desativar</button></td>
             </tr>`;
         }
 
@@ -721,7 +721,7 @@
         killTargetName = adName;
         killTargetIds  = adIds;
         const body = document.getElementById('kill-modal-body');
-        body.innerHTML = `Deseja pausar <strong>${adName}</strong>?<br>
+        body.innerHTML = `Deseja pausar <strong>${_escHtml(adName)}</strong>?<br>
             Isso enviará requisições para <span class="modal-count">${adIds.length} anúncio${adIds.length !== 1 ? 's' : ''}</span> individual${adIds.length !== 1 ? 'is' : ''} na API da Meta.`;
         document.getElementById('kill-confirm-btn').disabled = false;
         document.getElementById('kill-modal').classList.add('open');

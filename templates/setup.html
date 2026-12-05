@@ -735,9 +735,9 @@
         let historicoCarregado = false;
 
         function escapeHtml(str) {
-            const div = document.createElement('div');
-            div.textContent = str;
-            return div.innerHTML;
+            // Escapa aspas tambem: o resultado entra em atributo (title, value).
+            const s = str;
+            return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
         }
 
         // ======================== IDENTITY & TRACKING ========================
@@ -2228,9 +2228,9 @@
                         </div>
                         <div class="queue-item-files" style="flex-wrap:wrap;">
                             ${estratBadge}
-                            ${item.feedFileName ? `<span class="queue-file-tag">🖼️ ${item.feedFileName}</span>` : ''}
+                            ${item.feedFileName ? `<span class="queue-file-tag">🖼️ ${escapeHtml(item.feedFileName)}</span>` : ''}
                             ${item.urlFeed ? '<span class="badge-link">🔗 FEED LINK</span>' : ''}
-                            ${item.storiesFileName ? `<span class="queue-file-tag">📱 ${item.storiesFileName}</span>` : ''}
+                            ${item.storiesFileName ? `<span class="queue-file-tag">📱 ${escapeHtml(item.storiesFileName)}</span>` : ''}
                             ${item.urlStories ? '<span class="badge-link">🔗 STORY LINK</span>' : ''}
                         </div>
                     </div>

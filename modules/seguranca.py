@@ -136,6 +136,22 @@ def _checar_origem():
     return jsonify({'success': False, 'error': 'Origem não permitida.'}), 403
 
 
+# Corpo máximo nas rotas abertas a qualquer um (captura, webhooks, login).
+# O resto do app recebe upload de vídeo e não tem teto aqui.
+_CORPO_MAX_PUBLICO = 64 * 1024
+
+
+def _limitar_corpo():
+    if request.method in _METODOS_SEGUROS:
+        return None
+    if request.endpoint not in _ENDPOINTS_ISENTOS and request.blueprint != 'auth':
+        return None
+    if (request.content_length or 0) > _CORPO_MAX_PUBLICO:
+        logger.warning(f'[seguranca] {request.path}: corpo de {request.content_length} bytes recusado')
+        return jsonify({'success': False, 'error': 'Requisição grande demais.'}), 413
+    return None
+
+
 # ── Cabeçalhos ────────────────────────────────────────────────────────────────
 
 # Páginas que podem ser embutidas em site de terceiro: LPs, propostas e as
@@ -155,7 +171,7 @@ def _cabecalhos(resp):
 
 # ── Instalação ────────────────────────────────────────────────────────────────
 
-SESSAO_INATIVA_MAX = timedelta(days=7)
+SESSAO_INATIVA_MAX = timedelta(hours=12)
 
 
 def instalar(app):
@@ -163,10 +179,11 @@ def instalar(app):
         SESSION_COOKIE_SECURE=os.getenv('SESSION_INSEGURA') != '1',
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Lax',
-        # Sessão permanente expira após 7 dias sem uso (renova a cada request).
+        # Sessão permanente expira após 12 h sem uso (renova a cada request).
         PERMANENT_SESSION_LIFETIME=SESSAO_INATIVA_MAX,
         SESSION_REFRESH_EACH_REQUEST=True,
     )
+    app.before_request(_limitar_corpo)
     app.before_request(_checar_origem)
 
     @app.after_request

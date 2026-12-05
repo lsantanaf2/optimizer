@@ -558,8 +558,10 @@ const CRM = (() => {
             : 'Um cadastro.';
         $('#ml-subs').innerHTML = subs.map((s, i) => {
             const vez = subs.length - i;
+            // O rótulo pode vir do NOME de um campo enviado à captura pública:
+            // escapar os dois, senão um campo "<img onerror=...>" roda aqui.
             const linha = (rotulo, valor) => valor
-                ? `<div><b>${rotulo}</b><br>${esc(valor)}</div>` : '';
+                ? `<div><b>${esc(rotulo)}</b><br>${esc(valor)}</div>` : '';
             return `
             <div class="crm-sub">
                 <div class="crm-sub-head">

@@ -9,7 +9,9 @@ import hmac
 import json
 import secrets
 import logging
+import threading
 import time
+import ipaddress
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from functools import wraps
@@ -44,8 +46,9 @@ _conta_cache = {}           # user_id -> (estado, monotonic de quando checou)
 _CONTA_TTL = 60
 
 # Sessão aberta há mais que isto é derrubada, mesmo em uso contínuo. Sem uso,
-# ela cai antes: PERMANENT_SESSION_LIFETIME (7 dias, modules/seguranca.py).
-SESSAO_MAX_SEGUNDOS = 30 * 86400
+# ela cai antes: PERMANENT_SESSION_LIFETIME (12 h, modules/seguranca.py).
+# Limita quanto tempo um cookie roubado e mantido "aquecido" continua valendo.
+SESSAO_MAX_SEGUNDOS = 7 * 86400
 
 
 def _estado_conta(user_id):
@@ -103,7 +106,7 @@ def sessao_valida():
     return time.time() - (session.get('login_em') or 0) < SESSAO_MAX_SEGUNDOS
 
 
-def _abrir_sessao(user_id, email):
+def _abrir_sessao(user_id, email, como='código do app'):
     """Login concluído (senha + segundo fator): sessão nova do zero."""
     _esquecer_conta(user_id)
     estado = _estado_conta(user_id) or {}
@@ -113,6 +116,93 @@ def _abrir_sessao(user_id, email):
     session['user_email'] = email
     session['sv'] = estado.get('versao')
     session['login_em'] = int(time.time())
+    ip, aparelho = _origem_atual()
+    session['origens'] = [_chave_origem(ip, aparelho)]
+    logger.warning(f"Login concluído: {user_id} ip={ip} ({aparelho}) via {como}.")
+    _alertar('🔐 Login no OPTIMIZER',
+             f'{email}\n{aparelho} · IP {ip}\nSegundo fator: {como}.\n'
+             'Se não foi você: Perfil → Encerrar sessões e troque a senha.',
+             tag='login')
+
+
+# --- Alertas de acesso ---
+#
+# Roubo de cookie depois do 2FA (phishing com proxy, infostealer, extensão
+# falsa) é o ataque que sobra. O servidor não tem como impedir o uso do cookie
+# roubado, mas avisa: todo login concluído e toda vez que a sessão aparece
+# numa rede ou aparelho que ela ainda não tinha usado.
+
+def _alertar(titulo, corpo, tag):
+    """Push para os navegadores inscritos, em thread: o request não espera."""
+    def _worker():
+        try:
+            from modules import crm_push
+            crm_push.avisar(titulo=titulo, corpo=corpo, url='/auth/account/profile', tag=tag)
+        except Exception as e:
+            logger.error(f"Alerta de acesso: push falhou: {e}")
+    threading.Thread(target=_worker, daemon=True).start()
+
+
+def _resumo_aparelho(ua):
+    """'Chrome · Windows' a partir do User-Agent (só o grosso, para o alerta)."""
+    ua = ua or ''
+    so = next((nome for chave, nome in (
+        ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'),
+        ('Windows', 'Windows'), ('Mac OS X', 'Mac'), ('Linux', 'Linux'))
+        if chave in ua), 'sistema desconhecido')
+    nav = next((nome for chave, nome in (
+        ('Edg/', 'Edge'), ('OPR/', 'Opera'), ('Firefox/', 'Firefox'),
+        ('CriOS/', 'Chrome'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari'))
+        if chave in ua), 'navegador desconhecido')
+    return f'{nav} · {so}'
+
+
+def _origem_atual():
+    from modules.rate_limiter import _client_ip
+    return _client_ip(), _resumo_aparelho(request.headers.get('User-Agent'))
+
+
+def _chave_origem(ip, aparelho):
+    """Rede (IPv4 /16, IPv6 /48) + aparelho. Trocar de IP dentro da mesma
+    operadora não alerta; outra rede ou outro navegador alerta."""
+    try:
+        end = ipaddress.ip_address(ip)
+        rede = ipaddress.ip_network(f'{ip}/{16 if end.version == 4 else 48}', strict=False)
+        rede = str(rede)
+    except ValueError:
+        rede = str(ip)
+    return f'{rede}|{aparelho}'
+
+
+_MAX_ORIGENS = 8
+
+
+def vigiar_origem():
+    """Chamado a cada request logado. Origem nova na sessão → push (1x/h por origem)."""
+    if not session.get('user_id'):
+        return
+    ip, aparelho = _origem_atual()
+    chave = _chave_origem(ip, aparelho)
+    origens = session.get('origens')
+    if not isinstance(origens, list):
+        # Sessão de antes deste controle: adota a origem atual sem alertar.
+        session['origens'] = [chave]
+        return
+    if chave in origens:
+        return
+    session['origens'] = (origens + [chave])[-_MAX_ORIGENS:]
+    from modules.rate_limiter import is_allowed
+    uid = session['user_id']
+    # O cookie roubado pode ser reusado sem guardar a versão nova (que já tem
+    # esta origem): sem o limite, cada request dele geraria um push.
+    if not is_allowed(f'alerta-origem|{uid}|{chave}', 1, 3600):
+        return
+    logger.warning(f"Sessão de {uid} usada de origem nova: ip={ip} ({aparelho}).")
+    _alertar('⚠️ Sessão usada de outro lugar',
+             f"{session.get('user_email') or uid}\n{aparelho} · IP {ip}\n"
+             'Se não foi você (celular trocando de rede também dispara): '
+             'Perfil → Encerrar sessões e troque a senha.',
+             tag='sessao-origem')
 
 
 def _revogar_sessoes(user_id):
@@ -172,6 +262,16 @@ def _hash_legado(stored_hash):
 
 def hash_password(password):
     return generate_password_hash(password, method=_METODO_HASH)
+
+
+_isca = []
+
+
+def _hash_isca():
+    """Hash de senha aleatória, com o mesmo custo do real (calculado 1x por worker)."""
+    if not _isca:
+        _isca.append(hash_password(secrets.token_hex(16)))
+    return _isca[0]
 
 
 def verify_password(password, stored_hash):
@@ -273,7 +373,10 @@ def login_submit():
     user = fetch_one("SELECT id, email, password_hash, totp_segredo IS NOT NULL AS tem_2fa "
                      "FROM app_users WHERE email = %s", (email,))
 
-    if not user or not verify_password(password, user['password_hash']):
+    if not user:
+        verify_password(password, _hash_isca())
+        return render_template('auth/login.html', error='Email ou senha incorretos.')
+    if not verify_password(password, user['password_hash']):
         return render_template('auth/login.html', error='Email ou senha incorretos.')
 
     if _hash_legado(user['password_hash']):
@@ -471,15 +574,18 @@ def segundo_fator():
                                error='Muitas tentativas. Aguarde 15 minutos.'), 429
 
     digitado = (request.form.get('codigo') or '').strip()
-    ok = (_conferir_codigo_totp(uid, row['totp_segredo'], digitado)
-          or _conferir_recuperacao(uid, digitado))
-    if not ok:
+    como = None
+    if _conferir_codigo_totp(uid, row['totp_segredo'], digitado):
+        como = 'código do app'
+    elif _conferir_recuperacao(uid, digitado):
+        como = 'CÓDIGO DE RECUPERAÇÃO'
+    if not como:
         _registrar_falha(uid, pre['email'])
         return render_template('auth/segundo_fator.html',
                                error='Código inválido ou já usado. Use o código atual do app.'), 400
 
     _zerar_falhas(uid)
-    _abrir_sessao(uid, pre['email'])
+    _abrir_sessao(uid, pre['email'], como)
     return redirect(_destino_pos_login(uid))
 
 
@@ -533,7 +639,7 @@ def configurar_segundo_fator():
         return redirect(url_for('auth.login_page'))
     logger.warning(f"2FA ativado para {uid}.")
 
-    _abrir_sessao(uid, email)
+    _abrir_sessao(uid, email, 'app pareado agora')
     return render_template('auth/codigos_recuperacao.html', codigos=codigos,
                            destino=_destino_pos_login(uid))
 

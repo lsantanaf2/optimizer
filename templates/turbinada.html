@@ -899,7 +899,7 @@
         list.innerHTML = modes.map(m => `
             <div style="display:flex; align-items:center; justify-content:space-between; padding:5px 6px; border-radius:4px; cursor:pointer; transition:background 0.1s;" onmouseover="this.style.background='var(--bg-deep)'" onmouseout="this.style.background=''">
                 <span onclick="applyVizMode('${m.id}')" style="flex:1; font-size:13px; color:var(--text-primary);">
-                    ${m.is_default ? '★ ' : ''}${m.mode_name}
+                    ${m.is_default ? '★ ' : ''}${escapeHtml(m.mode_name)}
                 </span>
                 <span onclick="deleteVizMode('${m.id}', this)" style="color:var(--danger); font-size:12px; cursor:pointer; padding:2px 6px;" title="Remover">✕</span>
             </div>
@@ -1056,9 +1056,9 @@
         let html = `<a onclick="navTo(-1)">Campanhas</a>`;
         navStack.forEach((entry, i) => {
             if (i < navStack.length - 1) {
-                html += ` › <a onclick="navTo(${i})">${entry.parentName}</a>`;
+                html += ` › <a onclick="navTo(${i})">${escapeHtml(entry.parentName)}</a>`;
             } else {
-                html += ` › <strong>${entry.parentName}</strong>`;
+                html += ` › <strong>${escapeHtml(entry.parentName)}</strong>`;
             }
         });
         el.innerHTML = html;
@@ -1268,9 +1268,11 @@
             rows += `<td><button class="toggle-status ${isActive ? 'active' : 'paused'}" data-id="${item.id}" onclick="toggleStatus(this, '${item.id}', '${currentLevel}')"></button></td>`;
 
             if (nextLevel) {
-                rows += `<td class="entity-name" onclick="drillDown('${item.id}', '${item.name.replace(/'/g, "\\'")}', '${nextLevel}')">${item.name}</td>`;
+                // Nome vem da Meta (quem tem acesso à conta escolhe): escapado, e
+                // passado ao drillDown pelo data-name, nunca dentro do JS do onclick.
+                rows += `<td class="entity-name" data-name="${escapeHtml(item.name)}" onclick="drillDown('${item.id}', this.dataset.name, '${nextLevel}')">${escapeHtml(item.name)}</td>`;
             } else {
-                rows += `<td>${item.name}</td>`;
+                rows += `<td>${escapeHtml(item.name)}</td>`;
             }
 
             if (showBudget) {
@@ -1779,7 +1781,7 @@
                     <span style="color: #f59e0b; font-size: 12px;">★</span>
                     <span style="flex: 1; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(label)}">${escapeHtml(label.length > 70 ? label.substring(0,70) + '...' : label)}</span>
                     <span style="font-size: 11px; color: var(--text-muted); white-space: nowrap;">${count}x usado</span>
-                    <button onclick="removePresetItem('${catKey}', '${keyField}', '${escapeHtml(val)}', this)"
+                    <button data-val="${escapeHtml(val)}" onclick="removePresetItem('${catKey}', '${keyField}', this.dataset.val, this)"
                         style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; padding: 2px 6px; opacity: 0.5; transition: all 0.15s;"
                         onmouseover="this.style.opacity='1'; this.style.color='var(--danger)'"
                         onmouseout="this.style.opacity='0.5'; this.style.color='var(--text-muted)'"

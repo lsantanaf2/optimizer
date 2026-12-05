@@ -150,7 +150,7 @@ async function loadCampaigns() {
     const rows = d.campaigns.map(c => `
       <tr>
         <td style="padding:8px; border-bottom:1px solid #2a2f4a;"><code>${c.id}</code></td>
-        <td style="padding:8px; border-bottom:1px solid #2a2f4a;">${c.name}</td>
+        <td style="padding:8px; border-bottom:1px solid #2a2f4a;">${_escHtml(c.name)}</td>
         <td style="padding:8px; border-bottom:1px solid #2a2f4a;">
           <span style="padding:2px 8px; border-radius:4px; font-size:0.8em;
                        background:${c.status === 'ENABLED' ? '#4caf50' : '#666'};

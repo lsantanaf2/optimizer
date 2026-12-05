@@ -1100,7 +1100,7 @@
     };
 
     function fmtBRL(val, currency = 'BRL') { return new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(val || 0); }
-    function escapeHtml(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+    function escapeHtml(t) { return _escHtml(t); }
 
     // ======================== NAVIGATION ========================
     function navigateTo(level) {
@@ -1285,7 +1285,7 @@
                         b += `<td style="text-align:center;"><input type="checkbox" class="opt-check" data-idx="${idx}" ${chk}
                         onclick="handleCheckClick(event, '${item.id}', ${idx})"></td>`; break;
                     case 'name':
-                        const click = canDrill ? `onclick="drillDown('${item.id}','${escapeHtml(item.name).replace(/'/g, "\\'")}')"` : '';
+                        const click = canDrill ? `data-name="${escapeHtml(item.name)}" onclick="drillDown('${item.id}', this.dataset.name)"` : '';
                         b += `<td><div class="${canDrill ? 'cell-name' : ''}" ${click} title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div><div class="cell-id">${item.id}</div></td>`; break;
                     case 'status':
                         const isA = item.status === 'ACTIVE'; const cls = isA ? 'status-active' : 'status-paused'; const lbl = isA ? 'Ativo' : 'Pausado';

@@ -187,7 +187,7 @@
                     <span style="color: #f59e0b; font-size: 12px;">★</span>
                     <span style="flex: 1; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(label)}">${escapeHtml(label.length > 70 ? label.substring(0,70) + '...' : label)}</span>
                     <span style="font-size: 11px; color: var(--text-muted); white-space: nowrap;">${count}x usado</span>
-                    <button onclick="removePresetItem('${catKey}', '${keyField}', '${escapeHtml(val)}', this)"
+                    <button data-val="${escapeHtml(val)}" onclick="removePresetItem('${catKey}', '${keyField}', this.dataset.val, this)"
                         style="background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 14px; padding: 2px 6px; opacity: 0.5; transition: all 0.15s;"
                         onmouseover="this.style.opacity='1'; this.style.color='var(--danger)'"
                         onmouseout="this.style.opacity='0.5'; this.style.color='var(--text-muted)'"

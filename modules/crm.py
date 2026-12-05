@@ -57,6 +57,8 @@ from modules.rate_limiter import _client_ip, check_rate_limit, is_allowed
 
 logger = logging.getLogger(__name__)
 
+_NOME_CAMPO_EXTRA = re.compile(r'[a-z][a-z0-9_]{0,39}')
+
 crm_bp = Blueprint('crm', __name__)
 
 # Rate limit da captura, em três camadas com papéis diferentes.
@@ -262,8 +264,12 @@ def captura_lead():
         'first_seen_at', 'ad_id', 'adset_id', 'campaign_id',
         HONEYPOT_FIELD,
     }
+    # Nome de campo extra só no formato de input de LP (minúsculas, número,
+    # _). Vem de POST público: um nome com HTML virava script no CRM.
     extras = {k: core.limpar_texto(v, 500) for k, v in dados.items()
-              if k not in conhecidos and v not in (None, '')}
+              if k not in conhecidos and v not in (None, '')
+              and _NOME_CAMPO_EXTRA.fullmatch(str(k))}
+    extras = dict(list(extras.items())[:40])
 
     try:
         res = core.registrar_captura(

@@ -1707,7 +1707,7 @@
             const pctNc = c.mqls > 0 ? (c.nc / c.mqls * 100) : 0;
             const roas = c.spend > 0 ? c.receita / c.spend : 0;
             rows += `<tr>
-                <td style="text-align:left; max-width:400px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${c.name}">${c.name}</td>
+                <td style="text-align:left; max-width:400px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${_escHtml(c.name)}">${_escHtml(c.name)}</td>
                 <td style="text-align:right;">${c.activeCount}</td>
                 <td style="text-align:center;">${statusBadge(c.status)}</td>
                 <td style="text-align:right;">${fmtBRL(c.spend)}</td>
@@ -1775,7 +1775,7 @@
             totFollows += p.instagram_follows || 0;
             const cps = p.instagram_follows > 0 ? (p.spend / p.instagram_follows) : 0;
             rows += `<tr>
-                <td style="text-align:left; max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${p.campaign_name}">${p.campaign_name}</td>
+                <td style="text-align:left; max-width:520px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${_escHtml(p.campaign_name)}">${_escHtml(p.campaign_name)}</td>
                 <td style="text-align:right;">${fmtBRL(p.spend)}</td>
                 <td style="text-align:right;">${fmtInt(p.instagram_follows)}</td>
                 <td style="text-align:right;">${cps > 0 ? fmtBRL(cps) : '—'}</td>
@@ -2132,7 +2132,7 @@
         }
 
         return `
-        <td>${toggleBtn}${name}</td>
+        <td>${toggleBtn}${_escHtml(name)}</td>
         <td>${spend}</td>
         <td>${fmtN(imp)}</td>
         <td>${fmtN(clk)}</td>
@@ -2428,7 +2428,7 @@
             return currentSortDesc ? (vb - va) : (va - vb);
         });
         tbody.innerHTML = data.slice(0, 100).map(ad => `<tr>
-            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${ad.ad_name}" onclick="setTimelineFilter('ad',${JSON.stringify(ad.ad_name).replace(/"/g,'&quot;')})">${ad.ad_name}</div></td>
+            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_escHtml(ad.ad_name)}" data-nome="${_escHtml(ad.ad_name)}" onclick="setTimelineFilter('ad', this.dataset.nome)">${_escHtml(ad.ad_name)}</div></td>
             <td style="font-weight:600;">${fmtR(ad.spend)}</td>
             <td class="positive">${fmtR(ad.receita)}</td>
             <td>${fmtX(ad.roas)}</td>
@@ -2501,7 +2501,7 @@
         tbody.innerHTML = data.slice(0, 50).map(s => {
             const isSelected = selectedAdset && selectedAdset.toLowerCase() === (s.adset_name||'').toLowerCase();
             return `<tr class="${isSelected ? 'row-selected' : ''}">
-            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${s.adset_name}" onclick="setCascadeFilter('adset',${JSON.stringify(s.adset_name).replace(/"/g,'&quot;')})">${s.adset_name}</div></td>
+            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_escHtml(s.adset_name)}" data-nome="${_escHtml(s.adset_name)}" onclick="setCascadeFilter('adset', this.dataset.nome)">${_escHtml(s.adset_name)}</div></td>
             <td style="font-weight:600;">${fmtR(s.spend)}</td>
             <td class="positive">${fmtR(s.receita)}</td>
             <td>${fmtX(s.roas)}</td>
@@ -2568,7 +2568,7 @@
         tbody.innerHTML = data.slice(0, 50).map(c => {
             const isSelected = selectedCampaign && selectedCampaign.toLowerCase() === (c.campaign_name||'').toLowerCase();
             return `<tr class="${isSelected ? 'row-selected' : ''}">
-            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${c.campaign_name}" onclick="setCascadeFilter('campaign',${JSON.stringify(c.campaign_name).replace(/"/g,'&quot;')})">${c.campaign_name}</div></td>
+            <td style="text-align:left;"><div class="entity-link" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${_escHtml(c.campaign_name)}" data-nome="${_escHtml(c.campaign_name)}" onclick="setCascadeFilter('campaign', this.dataset.nome)">${_escHtml(c.campaign_name)}</div></td>
             <td style="font-weight:600;">${fmtR(c.spend)}</td>
             <td class="positive">${fmtR(c.receita)}</td>
             <td>${fmtX(c.roas)}</td>
@@ -2784,7 +2784,7 @@
             const stage = d.stage;
             if (stage === 'status') {
                 const loadEl = document.getElementById('crz-loading');
-                if (loadEl) loadEl.innerHTML = `<div class="crz-spinner"></div>${d.message || 'Carregando...'}`;
+                if (loadEl) loadEl.innerHTML = `<div class="crz-spinner"></div>${_escHtml(d.message || 'Carregando...')}`;
                 return;
             }
             // A partir do primeiro dado real, esconde o loading
@@ -3353,7 +3353,7 @@
         // Linhas
         tbody.innerHTML = camps.map(c => `
             <tr>
-                <td style="text-align:left; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px;" title="${c.campaign_name}">${c.campaign_name}</td>
+                <td style="text-align:left; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px;" title="${_escHtml(c.campaign_name)}">${_escHtml(c.campaign_name)}</td>
                 <td style="text-align:right; font-weight:600;">${fmtR(c.spend)}</td>
                 <td style="text-align:right;">${c.mqls > 0 ? c.mqls.toLocaleString('pt-BR') : '—'}</td>
                 <td style="text-align:right;">${c.mqls > 0 ? (c.pct_nc || 0).toFixed(1) + '%' : '—'}</td>

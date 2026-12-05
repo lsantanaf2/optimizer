@@ -63,7 +63,7 @@ app.register_blueprint(anuncios_bp)
 from modules.instagram_downloader import instagram_dl_bp
 app.register_blueprint(instagram_dl_bp)
 
-from modules.auth import auth_bp, login_required, meta_required, sessao_valida, token_meta_do_usuario
+from modules.auth import auth_bp, login_required, meta_required, sessao_valida, token_meta_do_usuario, vigiar_origem
 app.register_blueprint(auth_bp)
 
 from modules.meta_compliance import compliance_bp
@@ -104,7 +104,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.86.1"
+VERSION = "v2.87.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -220,15 +220,19 @@ def ensure_db():
 def barrar_sessao_sem_acesso():
     """Sessão inválida vira anônima: conta sem acesso liberado ou excluída,
     sessão de antes do segundo fator, revogada (troca de senha, "encerrar
-    sessões") ou aberta há mais de 30 dias.
+    sessões") ou aberta há mais de 7 dias. Sessão que segue valendo passa
+    pelo vigiar_origem: rede ou navegador novo nela gera alerta por push.
 
     Os decorators de login só olham session['user_id']; o cookie é assinado
     pelo FLASK_SECRET_KEY e não expira sozinho. Sem isto, quem se cadastrou
     enquanto o registro estava aberto continuaria entrando no CRM.
     Registrado depois de ensure_db: precisa do pool.
     """
-    if session.get('user_id') and not sessao_valida():
-        session.clear()
+    if session.get('user_id'):
+        if not sessao_valida():
+            session.clear()
+        else:
+            vigiar_origem()
 
 @app.context_processor
 def inject_version():

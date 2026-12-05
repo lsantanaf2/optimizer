@@ -9,6 +9,11 @@
     <link
         href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700&display=swap"
         rel="stylesheet">
+    <script>
+        // Escape de HTML para texto que vem de fora (nome de campanha/conta/BM da
+        // Meta, UTM e respostas de lead). No <head> para valer em qualquer script.
+        function _escHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    </script>
 </head>
 
 <body>
@@ -199,13 +204,13 @@
 
         function _accountItemHtml(acc) {
             return `
-            <div class="account-modal-item" onclick="selectAccount('${acc.account_id}', this)"
-                 data-name="${(acc.name||'').toLowerCase()}" data-id="${acc.account_id}">
+            <div class="account-modal-item" onclick="selectAccount('${String(acc.account_id).replace(/\D/g, '')}', this)"
+                 data-name="${_escHtml((acc.name||'').toLowerCase())}" data-id="${acc.account_id}">
                 <div class="account-modal-item-info">
-                    <div class="account-modal-item-name">${acc.name}</div>
+                    <div class="account-modal-item-name">${_escHtml(acc.name)}</div>
                     <div class="account-modal-item-meta">
                         <span>act_${acc.account_id}</span>
-                        ${acc.business_name ? `<span>🏢 ${acc.business_name}</span>` : ''}
+                        ${acc.business_name ? `<span>🏢 ${_escHtml(acc.business_name)}</span>` : ''}
                         ${acc.currency ? `<span>💰 ${acc.currency}</span>` : ''}
                     </div>
                 </div>

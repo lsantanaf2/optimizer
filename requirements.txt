@@ -1,13 +1,17 @@
-flask
-requests
-python-dotenv
-facebook-business
-gunicorn
-gdown>=5.0.0
-tzdata
-cryptography
-yt-dlp
-psycopg2-binary
-phonenumbers
-pywebpush
+# Versões fixas: sem isso cada rebuild da imagem puxava a última versão de
+# tudo, e uma versão comprometida no PyPI entraria sozinha no próximo deploy.
+# Para atualizar: trocar o número aqui, de propósito, e conferir no ar.
+# yt-dlp quebra quando o Instagram muda — se o downloader parar, subir ele.
+flask==3.1.3
+requests==2.34.2
+python-dotenv==1.2.4
+facebook-business==27.0.1
+gunicorn==27.0.1
+gdown==6.5.2
+tzdata==2026.6
+cryptography==51.0.1
+yt-dlp==2026.11.23
+psycopg2-binary==2.9.13
+phonenumbers==9.0.45
+pywebpush==2.5.0
 segno==1.6.6

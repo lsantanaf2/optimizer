@@ -904,8 +904,8 @@ function renderTopAds(rows, ticket) {
         const rev     = revReal > 0 ? revReal : revEst;
         const roas    = r.spend > 0 ? (rev / r.spend) : 0;
         const cpa     = conv > 0 ? (r.spend / conv) : 0;
-        const adName  = (r.ad_name || '—').replace(/</g, '&lt;');
-        const campName= (r.campaign_name || '').replace(/</g, '&lt;');
+        const adName  = escapeHtml(r.ad_name || '—');
+        const campName= escapeHtml(r.campaign_name || '');
         return `
             <div class="top-ad-row">
               <div class="top-ad-rank ${cls}">${i + 1}</div>
