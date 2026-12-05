@@ -574,11 +574,11 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     var aplicar = function () {
       vid.poster = largo.matches ? '/static/zaiden/hero-poster.jpg'
                                  : '/static/zaiden/hero-poster-9x16.jpg';
-      // Quem pediu menos movimento ve o filme UMA vez, sem repetir, em vez de
-      // nao ver nada: no Windows essa preferencia e a mesma chave que desliga
-      // animacao de interface, entao bloquear o video inteiro pega gente
+      // Loop para todos, por decisao do Lucas. A preferencia de menos
+      // movimento nao bloqueia nem interrompe o video: no Windows ela vem da
+      // mesma chave que desliga animacao de interface, entao pegaria gente
       // demais que so desligou efeito visual.
-      vid.loop = !parado.matches;
+      vid.loop = true;
       var alvo = largo.matches ? '/static/zaiden/hero-16x9.mp4'
                                : '/static/zaiden/hero-9x16.mp4';
       if (vid.getAttribute('src') === alvo) return;
