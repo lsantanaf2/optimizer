@@ -131,6 +131,22 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .nums dd{font-family:var(--display);font-weight:300;font-size:clamp(1.3rem,5.4vw,2rem);line-height:1.1;font-variant-numeric:tabular-nums;text-wrap:balance}
 .nums dd small{display:block;font-family:var(--sans);font-size:.78rem;letter-spacing:.06em;color:var(--brand);margin-top:5px}
 
+/* ---------- DOIS CAMINHOS ---------- */
+.label--traco{display:flex;align-items:center;gap:12px}
+.label--traco::before{content:"";width:clamp(28px,6vw,54px);height:1px;background:var(--brand);flex:none}
+.dupla{display:grid;gap:clamp(13px,2.2vw,18px)}
+.cartao{padding:clamp(26px,5.4vw,40px);display:grid;gap:13px;align-content:start}
+.cartao--escuro{background:var(--ink);color:var(--sand)}
+.cartao--claro{background:var(--sand-2);border:1px solid var(--line)}
+.cartao h3{font-family:var(--display);font-weight:300;letter-spacing:-.015em;line-height:1.14;
+  font-size:clamp(1.45rem,5.4vw,1.95rem)}
+.cartao--escuro h3{color:var(--sand)}
+.cartao p{font-size:clamp(.95rem,3.6vw,1.04rem);line-height:1.7;color:var(--ink-70)}
+.cartao--escuro p{color:rgba(243,239,232,.78)}
+.cartao .btn{margin-top:8px;width:100%}
+.btn--linha{background-color:transparent;background-image:none;color:var(--ink);border-color:var(--ink);box-shadow:none}
+.btn--linha:hover{background-color:var(--ink);background-image:none;color:var(--sand);border-color:var(--ink);box-shadow:none}
+
 /* ---------- SEÇÕES ---------- */
 .sec{padding-block:clamp(46px,9vw,88px)}
 .sec__head{display:grid;gap:13px;margin-bottom:clamp(22px,4.4vw,38px)}
@@ -309,6 +325,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   <div class="nav__in">
     <img class="nav__z" src="/static/zaiden/logo-zaiden.svg" alt="Zaiden Oásis Residence">
     <div class="nav__links">
+      <a href="#caminhos">Unidades</a>
       <a href="#empreendimento">Empreendimento</a>
       <a href="#plantas">Plantas</a>
       <a href="#galeria">Galeria</a>
@@ -339,6 +356,27 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     <div><dt>Posição</dt><dd>Frente mar<small>um dos últimos da orla</small></dd></div>
     <div><dt>Plantas</dt><dd>3 suítes<small>ou 2 suítes + 2 dorm.</small></dd></div>
   </dl>
+</section>
+
+<section class="sec wrap" id="caminhos">
+  <div class="sec__head">
+    <p class="label label--traco">Unidades disponíveis</p>
+    <h2 class="hl">Apartamentos à venda <em>no Zaiden.</em></h2>
+  </div>
+  <div class="dupla">
+    <article class="cartao cartao--escuro">
+      <p class="label" style="color:var(--brand-soft)">Para morar</p>
+      <h3>Acordar com o mar na frente, todo dia.</h3>
+      <p>133 a 160 m² na primeira linha do Perequê, com doze ambientes de lazer no próprio prédio. Diga o que procura — metragem, andar, vista — e um especialista envia as unidades que ainda estão livres.</p>
+      <a class="btn" href="#contato">Quero a tabela de valores →</a>
+    </article>
+    <article class="cartao cartao--claro">
+      <p class="label">Para investir</p>
+      <h3>Comprar na planta, antes da entrega.</h3>
+      <p>A orla de Porto Belo já está quase toda ocupada, no mesmo litoral de Balneário Camboriú. Receba o plano direto com a construtora e as condições de entrada enquanto o prédio está em obra.</p>
+      <a class="btn btn--linha" href="#contato">Quero as condições →</a>
+    </article>
+  </div>
 </section>
 
 <section class="sec wrap" id="empreendimento">
