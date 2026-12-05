@@ -155,11 +155,12 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 /* imagem sangrando */
 .bleed{position:relative}
 .bleed img{width:100%;height:clamp(300px,74svh,720px);object-fit:cover}
-/* O degrade atravessa a tela inteira, mas o TEXTO da legenda tem de cair na
-   mesma coluna do resto do site: sem isto ele encostava na borda da janela e
-   ficava ~230px fora de alinhamento em tela larga (no mobile coincidia). */
-.bleed__cap > *{max-width:1320px;margin-inline:auto;padding-left:var(--gut);padding-right:var(--gutr)}
-.bleed__cap{position:absolute;left:0;right:0;bottom:0;padding:clamp(80px,18vw,150px) 0 clamp(18px,3.4vw,32px);
+/* O degrade atravessa a tela inteira, mas o TEXTO cai na mesma coluna do
+   resto do site: o recuo cresce com a janela ate alcancar os 1320px. */
+.bleed__cap{position:absolute;left:0;right:0;bottom:0;
+  padding-block:clamp(80px,18vw,150px) clamp(18px,3.4vw,32px);
+  padding-left:max(var(--gut), calc((100% - 1320px)/2 + var(--gut)));
+  padding-right:max(var(--gutr), calc((100% - 1320px)/2 + var(--gutr)));
   background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
 .bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em}
 .bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
