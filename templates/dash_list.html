@@ -70,6 +70,26 @@
   </div>
   {% endif %}
 
+  {% if seguidores %}
+  <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">📸 Seguidores (C1)</h2>
+  <div class="grid">
+    {% for s in seguidores %}
+    <div class="card">
+      <h2>{{ s.nome }}</h2>
+      <div class="slug">slug: {{ s.slug }}</div>
+      <div class="meta">@{{ s.ig }} · posts turbinados</div>
+      <div class="meta" style="margin-top:.5rem">
+        <span class="badge on">link público</span>
+      </div>
+      <a class="link-btn" href="{{ s.url }}" target="_blank">Abrir dashboard ↗</a>
+      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
+        {{ s.url }}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">📊 Outras</h2>
   <div class="grid">
     {% for f in fixas %}

@@ -701,6 +701,14 @@ def dash_list():
          'url': url_com_token(f'/dash/perpetuo/{slug}', f'perpetuo:{slug}')}
         for slug, cfg in PERPETUOS.items()
     ]
+    from modules.seguidores_dash import CONTAS as SEGUIDORES
+    seguidores = [
+        {'slug': slug,
+         'nome': cfg.get('nome', slug),
+         'ig': cfg.get('ig_username', ''),
+         'url': url_com_token(f'/dash/seguidores/{slug}', f'seguidores:{slug}')}
+        for slug, cfg in SEGUIDORES.items()
+    ]
     fixas = [
         {'nome': 'Faturamento (Hotmart)',
          'desc': 'Funis de EMA, SSM, SFD e renovações — Iuri Castro',
@@ -708,6 +716,7 @@ def dash_list():
     ]
     return render_template('dash_list.html', clients=list_clients(),
                            lancamentos=lancamentos, perpetuos=perpetuos,
+                           seguidores=seguidores,
                            fixas=fixas)
 
 

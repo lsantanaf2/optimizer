@@ -78,6 +78,9 @@ app.register_blueprint(lancamento_bp)
 from modules.perpetuo_dash import perpetuo_bp
 app.register_blueprint(perpetuo_bp)
 
+from modules.seguidores_dash import seguidores_bp
+app.register_blueprint(seguidores_bp)
+
 from modules.crm import crm_bp
 app.register_blueprint(crm_bp)
 
@@ -104,7 +107,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.87.0"
+VERSION = "v2.88.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
