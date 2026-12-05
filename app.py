@@ -96,7 +96,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.79.3"
+VERSION = "v2.80.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -1933,6 +1933,14 @@ def ping_vps():
 @app.route('/preview/zaiden')
 def preview_zaiden():
     return render_template('preview_zaiden.html')
+
+
+# Versao B: nasceu como copia exata da A em v2.80.0, para apresentar duas
+# propostas ao cliente. A A fica congelada; os ajustes daqui em diante vao so
+# na B. Os arquivos de static/zaiden/ sao compartilhados pelas duas.
+@app.route('/preview/zaiden-b')
+def preview_zaiden_b():
+    return render_template('preview_zaiden_b.html')
 
 
 if __name__ == '__main__':
