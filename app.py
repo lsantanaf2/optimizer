@@ -96,7 +96,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.83.1"
+VERSION = "v2.84.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -237,7 +237,7 @@ def add_no_cache_headers(response):
     # revalidação resolve sem risco de versão velha: passada a hora o browser
     # revalida pelo ETag e leva 304 se nada mudou. Não vale o ?v=VERSION aqui,
     # porque os nomes dos arquivos não mudam a cada release.
-    if path.startswith('/static/zaiden/'):
+    if path.startswith(('/static/zaiden/', '/static/hub240/')):
         response.headers['Cache-Control'] = 'public, max-age=3600, must-revalidate'
         return response
 
@@ -1941,6 +1941,19 @@ def preview_zaiden():
 @app.route('/preview/zaiden-b')
 def preview_zaiden_b():
     return render_template('preview_zaiden_b.html')
+
+
+# Hub 240 (Perequê, Porto Belo): duas propostas de LP, mesma ideia do Zaiden.
+# A segue o catálogo (grafite e âmbar); B é a versão voltada ao investidor,
+# com simulador de locação. Front-end apenas; imagens em static/hub240/.
+@app.route('/preview/hub240')
+def preview_hub240():
+    return render_template('preview_hub240.html')
+
+
+@app.route('/preview/hub240-b')
+def preview_hub240_b():
+    return render_template('preview_hub240_b.html')
 
 
 if __name__ == '__main__':

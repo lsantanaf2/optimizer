@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#111317">
+<title>Hub 240 — Studios e apartamentos a 800 m do mar no Perequê, Porto Belo/SC</title>
+<meta name="description" content="Studios de 42,72 m² e apartamentos de 1 suíte + 1 dormitório com 71,10 m² no Balneário Perequê, Porto Belo/SC. 565,50 m² de lazer, lavanderia compartilhada, mini mercado e coworking.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend+Exa:wght@300;400;600&family=Lexend:wght@300;400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@800&text=HUB240&display=swap">
+<style>
+/* Hub 240 · versão A — segue o catálogo: grafite, âmbar, tipografia larga.
+   Mobile-first; tudo que é desktop está no @media do fim. */
+:root{
+  color-scheme: dark;
+  --bg:#111317; --bg-2:#171A1F; --bg-3:#1E2228;
+  --ink:#ECEAE5; --ink-70:rgba(236,234,229,.74); --ink-45:rgba(236,234,229,.5);
+  --amber:#F4A93A; --amber-2:#FFC266; --amber-deep:#C9801C;
+  --line:rgba(236,234,229,.14); --line-soft:rgba(236,234,229,.07);
+  --wide:"Lexend Exa","Lexend",system-ui,sans-serif;
+  --sans:"Lexend",system-ui,"Helvetica Neue",Arial,sans-serif;
+  --gut: max(clamp(24px, 6vw, 64px), env(safe-area-inset-left, 0px));
+  --gutr: max(clamp(24px, 6vw, 64px), env(safe-area-inset-right, 0px));
+  --navh: 60px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-inset-top,0px))}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-weight:300;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+img{display:block;max-width:100%}
+figure,dl,dd,ul,ol{margin:0}
+.acab,.lz-lista{padding:0;list-style:none}
+h1,h2,h3{margin:0;font-weight:400;line-height:1.1;text-wrap:balance}
+p{margin:0;line-height:1.7}
+.wrap{padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
+.sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* logo: HUB pesado + 240 em pé, como na fachada */
+.logo{display:inline-flex;align-items:flex-start;gap:.08em;font-family:"Unbounded",var(--wide);font-weight:800;color:inherit;text-decoration:none;line-height:.8;letter-spacing:-.02em}
+.logo b{font-weight:800;font-size:1em}
+.logo i{font-style:normal;font-size:.34em;writing-mode:vertical-rl;letter-spacing:.02em;line-height:1;margin-top:.02em}
+
+.label{font-family:var(--wide);font-size:.7rem;font-weight:400;letter-spacing:.28em;text-transform:uppercase;color:var(--amber)}
+.label--dot{display:inline-flex;align-items:center;gap:12px}
+.label--dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgba(244,169,58,.16)}
+.hl{font-family:var(--wide);font-weight:300;font-size:clamp(1.75rem,7vw,3.4rem);letter-spacing:-.02em;line-height:1.12}
+.hl strong{font-weight:600;color:var(--amber)}
+.say{color:var(--ink-70);font-size:1.02rem;max-width:56ch}
+
+.btn{position:relative;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;gap:.6em;
+  background:linear-gradient(135deg,var(--amber-2) 0%,var(--amber) 55%,#E99722 100%);color:#16130E;border:0;
+  font-family:var(--wide);font-size:.7rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;
+  padding:1.2em 1.8em;border-radius:999px;text-decoration:none;cursor:pointer;
+  box-shadow:0 8px 28px rgba(244,169,58,.22),inset 0 1px 0 rgba(255,255,255,.4);transition:transform .25s,box-shadow .25s}
+.btn::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 32%,rgba(255,255,255,.5) 50%,transparent 68%);
+  transform:translateX(-130%);animation:sheen 10s linear infinite}
+@keyframes sheen{0%,92.5%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+.btn:hover{transform:translateY(-1px);box-shadow:0 12px 34px rgba(244,169,58,.32),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn:focus-visible{outline:2px solid var(--amber-2);outline-offset:3px}
+.btn--ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px rgba(236,234,229,.4)}
+.btn--ghost::after{display:none}
+.btn--ghost:hover{background:rgba(236,234,229,.08);box-shadow:inset 0 0 0 1px var(--ink)}
+
+/* ---------- NAV ---------- */
+.nav{position:fixed;top:0;left:0;right:0;z-index:55;padding-top:env(safe-area-inset-top,0px);
+  background:transparent;border-bottom:1px solid transparent;transition:background-color .3s,border-color .3s}
+html.nav-solid .nav{background:rgba(17,19,23,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom-color:var(--line-soft)}
+.nav__in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:var(--navh);
+  padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
+.nav .logo{font-size:23px}
+.nav__links{display:none;gap:28px}
+.nav__links a{font-family:var(--wide);font-size:.64rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-70);text-decoration:none;transition:color .2s}
+.nav__links a:hover{color:var(--amber)}
+.nav .btn{padding:.9em 1.3em;font-size:.62rem;opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s}
+html.nav-solid .nav .btn{opacity:1;visibility:visible}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;display:flex;flex-direction:column;overflow:hidden;background:var(--bg)}
+.hero__pic{position:relative;display:block;height:min(108vw,57svh)}
+.hero__pic img{width:100%;height:100%;object-fit:cover;object-position:50% 78%}
+.hero__veil{position:absolute;left:0;right:0;top:0;height:min(108vw,57svh);pointer-events:none;background:
+  linear-gradient(to bottom,rgba(17,19,23,.7) 0%,rgba(17,19,23,0) 18%),
+  linear-gradient(to bottom,rgba(17,19,23,0) 62%,rgba(17,19,23,.75) 86%,var(--bg) 100%)}
+.hero__in{position:relative;width:100%;margin-top:-34px;padding:0 var(--gutr) calc(84px + env(safe-area-inset-bottom,0px)) var(--gut);display:grid;gap:14px}
+.hero__ctas .btn--ghost{display:none}
+.hero h1{font-family:var(--wide);font-weight:300;font-size:clamp(1.9rem,8.6vw,3.9rem);letter-spacing:-.025em;line-height:1.08}
+.hero h1 strong{font-weight:600;color:var(--amber)}
+.hero__sub{color:var(--ink-70);font-size:1rem;max-width:44ch}
+.hero__ctas{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+.hero__tag{display:flex;flex-wrap:wrap;gap:6px}
+.hero__tag span{font-family:var(--wide);font-size:.56rem;letter-spacing:.16em;text-transform:uppercase;color:var(--ink);
+  border:1px solid var(--line);border-radius:999px;padding:.6em 1em;background:rgba(17,19,23,.4);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+
+/* ---------- O QUE É UM HUB ---------- */
+.def{border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft);background:var(--bg-2)}
+.def__in{display:grid;gap:22px;padding-block:clamp(40px,8vw,72px)}
+.def__w{font-family:var(--wide);font-size:.74rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-45)}
+.def ol{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 26px;font-family:var(--wide);font-size:clamp(1.1rem,4.6vw,1.6rem);font-weight:300}
+.def ol li span{color:var(--amber);font-size:.6em;margin-right:.6em;vertical-align:.25em}
+.def__c{font-family:"Unbounded",var(--wide);font-weight:800;font-size:clamp(2.6rem,13vw,7rem);letter-spacing:-.03em;line-height:.9;
+  color:transparent;-webkit-text-stroke:1px rgba(244,169,58,.75)}
+
+/* ---------- NÚMEROS ---------- */
+.nums{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line-soft)}
+.nums > div{padding:clamp(24px,5vw,40px) var(--gutr) clamp(24px,5vw,40px) var(--gut);border-bottom:1px solid var(--line-soft);display:grid;gap:6px}
+.nums > div:nth-child(odd){border-right:1px solid var(--line-soft)}
+.nums > div:nth-child(even){padding-left:clamp(16px,4vw,32px)}
+.nums dt{font-family:var(--wide);font-size:.6rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-45)}
+.nums dd{font-family:var(--wide);font-weight:300;font-size:clamp(1.5rem,6.6vw,2.6rem);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.nums dd small{font-size:.45em;color:var(--amber);margin-left:.15em;letter-spacing:0}
+
+/* ---------- SEÇÕES ---------- */
+.sec{padding-block:clamp(64px,12vw,128px)}
+.sec__head{display:grid;gap:16px;margin-bottom:clamp(30px,5vw,52px)}
+
+/* easy · strategic · smart */
+.trio{display:grid;gap:0;position:relative}
+.trio__i{position:relative;padding:0 0 34px 34px;border-left:1px solid rgba(244,169,58,.4)}
+.trio__i:last-child{padding-bottom:0;border-left-color:transparent}
+.trio__i::before{content:"";position:absolute;left:-6px;top:4px;width:11px;height:11px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 5px rgba(244,169,58,.15)}
+.trio h3{font-family:var(--wide);font-weight:300;font-size:clamp(1.3rem,5.4vw,1.7rem)}
+.trio h3 em{font-style:normal;color:var(--amber);font-weight:600}
+.trio p{color:var(--ink-70);margin-top:10px;font-size:.98rem;max-width:40ch}
+.trio ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.trio li{font-size:.8rem;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:.45em .95em}
+
+/* ---------- APARTAMENTOS ---------- */
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg-2);padding:6px;border-radius:999px;max-width:560px;border:1px solid var(--line-soft)}
+.tab{border:0;border-radius:999px;background:transparent;color:var(--ink-70);cursor:pointer;padding:.95em .6em;
+  font-family:var(--wide);font-size:.62rem;letter-spacing:.12em;text-transform:uppercase;line-height:1.45;transition:background .2s,color .2s}
+.tab b{display:block;font-weight:600;font-size:1.35em;letter-spacing:.02em;color:inherit}
+.tab[aria-selected="true"]{background:var(--amber);color:#16130E}
+.tab:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.apto{display:grid;gap:clamp(24px,5vw,48px);margin-top:clamp(24px,5vw,40px)}
+.apto__planta{position:relative;background:#F4F1EA;border-radius:4px;overflow:hidden;cursor:zoom-in;border:0;padding:0;display:block;width:100%}
+.apto__planta img{width:100%;height:auto;aspect-ratio:auto}
+.apto__zoom{position:absolute;right:12px;bottom:12px;font-family:var(--wide);font-size:.56rem;letter-spacing:.16em;text-transform:uppercase;
+  background:rgba(17,19,23,.82);color:var(--ink);padding:.7em 1em;border-radius:999px}
+.apto__m{font-family:var(--wide);font-weight:300;font-size:clamp(2.6rem,12vw,4.6rem);letter-spacing:-.03em;line-height:1}
+.apto__m small{font-size:.36em;color:var(--amber);margin-left:.2em}
+.apto__t{font-family:var(--wide);font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-70);margin-top:10px}
+.areas{border-top:1px solid var(--line);margin-top:22px}
+.areas > div{display:flex;justify-content:space-between;gap:14px;padding:13px 0;border-bottom:1px solid var(--line-soft);font-size:.95rem}
+.areas dd{font-family:var(--wide);color:var(--amber);font-variant-numeric:tabular-nums;white-space:nowrap}
+.apto__fotos{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.apto__fotos button{border:0;padding:0;background:var(--bg-3);cursor:zoom-in;overflow:hidden;display:block}
+.apto__fotos img{width:100%;height:clamp(120px,30vw,240px);object-fit:cover;transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+.apto__fotos button:hover img{transform:scale(1.04)}
+.apto__fotos button:first-child{grid-column:span 2}
+.apto__fotos button:first-child img{height:clamp(200px,52vw,420px)}
+
+/* acabamento */
+.acab{display:grid;grid-template-columns:1fr;gap:0;border-top:1px solid var(--line);margin-top:clamp(40px,7vw,72px)}
+.acab li{display:flex;gap:14px;align-items:baseline;padding:14px 0;border-bottom:1px solid var(--line-soft);font-size:.96rem;color:var(--ink-70)}
+.acab li::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--amber);transform:translateY(-1px)}
+
+/* ---------- LAZER ---------- */
+.lazer{background:var(--bg-2)}
+.lz-lista{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:clamp(26px,5vw,40px)}
+.lz-lista li{list-style:none;font-size:.82rem;border:1px solid var(--line);border-radius:999px;padding:.5em 1em;color:var(--ink-70)}
+.lz-lista li.marca{border-color:rgba(244,169,58,.55);color:var(--ink)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.chip{background:transparent;border:1px solid var(--line);border-radius:999px;cursor:pointer;color:var(--ink-70);
+  font-family:var(--wide);font-size:.6rem;letter-spacing:.16em;text-transform:uppercase;padding:.8em 1.15em;transition:all .2s}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.vitrine__quadro{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--bg-3);touch-action:pan-y;user-select:none;cursor:zoom-in;border-radius:4px}
+.vitrine__img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .26s ease;-webkit-user-drag:none}
+.vitrine__img.troca{opacity:0}
+.seta{position:absolute;top:50%;transform:translateY(-50%);width:clamp(46px,10vw,56px);height:clamp(46px,10vw,56px);
+  border-radius:50%;border:1px solid rgba(255,255,255,.5);background:rgba(17,19,23,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;transition:background .2s}
+.seta:hover{background:rgba(17,19,23,.75)}
+.seta:focus-visible{outline:2px solid var(--amber);outline-offset:3px}
+.seta--ant{left:clamp(12px,2.4vw,22px)}
+.seta--prox{right:clamp(12px,2.4vw,22px)}
+.seta svg{width:42%;height:42%}
+.vitrine__rodape{display:flex;align-items:baseline;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line)}
+.vitrine__cap{font-family:var(--wide);font-weight:300;font-size:clamp(1.05rem,4.4vw,1.4rem)}
+.vitrine__cont{font-family:var(--wide);font-size:.72rem;letter-spacing:.14em;color:var(--ink-45);font-variant-numeric:tabular-nums;white-space:nowrap}
+.lz-planta{margin-top:18px;display:inline-flex;align-items:center;gap:10px;background:none;border:0;color:var(--amber);cursor:pointer;padding:6px 0;
+  font-family:var(--wide);font-size:.64rem;letter-spacing:.18em;text-transform:uppercase}
+.lz-planta:hover{color:var(--amber-2)}
+
+/* ---------- INVESTIMENTO ---------- */
+.inv__grid{display:grid;gap:12px}
+.card{background:var(--bg-2);border:1px solid var(--line-soft);border-radius:6px;padding:clamp(22px,5vw,32px);display:grid;gap:14px;align-content:start}
+.card__k{font-family:var(--wide);font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-45)}
+.card__big{font-family:var(--wide);font-weight:300;font-size:clamp(2.4rem,11vw,3.6rem);letter-spacing:-.03em;line-height:1;color:var(--amber)}
+.card__big small{font-size:.32em;color:var(--ink-70);letter-spacing:.02em;margin-left:.3em}
+.card dl > div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line-soft);font-size:.92rem}
+.card dd{font-family:var(--wide);white-space:nowrap;font-variant-numeric:tabular-nums}
+.renda{display:grid;gap:12px;margin-top:12px}
+.renda .card{background:linear-gradient(160deg,#2A2116 0%,#1B1712 60%,#17150F 100%);border-color:rgba(244,169,58,.25)}
+.renda__v{font-family:var(--wide);font-weight:300;font-size:clamp(1.9rem,8.4vw,2.8rem);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.renda__v small{font-size:.38em;color:var(--ink-45);margin-left:.3em}
+.renda__r{font-family:var(--wide);font-size:.78rem;color:var(--amber);letter-spacing:.06em}
+.note{margin-top:18px;font-size:.78rem;line-height:1.75;color:var(--ink-45);max-width:72ch}
+
+/* ---------- LOCALIZAÇÃO ---------- */
+.loc{display:grid;gap:clamp(26px,5vw,48px)}
+.aerea{position:relative;border-radius:4px;overflow:hidden}
+.aerea img{width:100%;height:clamp(260px,62vw,520px);object-fit:cover}
+.pin{position:absolute;left:46%;top:44%;transform:translate(-50%,-100%);display:grid;justify-items:center;gap:6px;pointer-events:none}
+.pin span{font-family:"Unbounded",var(--wide);font-weight:800;font-size:13px;color:#16130E;background:var(--amber);padding:6px 9px;border-radius:6px;line-height:1;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+.pin::after{content:"";width:2px;height:clamp(26px,6vw,44px);background:linear-gradient(var(--amber),rgba(244,169,58,0))}
+.dist{border-top:1px solid var(--line)}
+.dist > div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid var(--line-soft)}
+.dist dt{font-size:.98rem}
+.dist dd{font-family:var(--wide);color:var(--amber);font-variant-numeric:tabular-nums;white-space:nowrap}
+.addr{margin-top:18px;padding:18px 20px;background:var(--bg-2);border-left:2px solid var(--amber);display:grid;gap:6px}
+.addr p{font-size:.92rem;color:var(--ink-70)}
+.addr strong{font-family:var(--wide);font-weight:400;color:var(--ink);font-size:.98rem}
+
+/* obra */
+.obra{display:grid;gap:18px;margin-top:clamp(40px,7vw,64px);padding:clamp(22px,5vw,32px);border:1px solid var(--line);border-radius:6px}
+.obra__l{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px}
+.obra__l i{grid-column:1/-1;grid-row:1;position:relative;height:2px;margin:6px 5px;background:linear-gradient(90deg,var(--amber),rgba(244,169,58,.3))}
+.obra__l i::before,.obra__l i::after{content:"";position:absolute;top:50%;width:11px;height:11px;border-radius:50%;transform:translate(-50%,-50%)}
+.obra__l i::before{left:0;background:var(--amber);box-shadow:0 0 0 5px rgba(244,169,58,.16)}
+.obra__l i::after{left:100%;background:var(--bg);border:2px solid rgba(244,169,58,.6)}
+.obra__l p{grid-row:2}
+.obra__d{font-family:var(--wide);font-size:.62rem;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-45)}
+.obra__d b{display:block;font-weight:400;font-size:1.9em;letter-spacing:-.01em;color:var(--ink);margin-top:6px;text-transform:none}
+
+/* ---------- FORM ---------- */
+.form-sec{position:relative;overflow:hidden;background:
+  radial-gradient(90% 70% at 90% 0%,rgba(244,169,58,.20) 0%,rgba(244,169,58,0) 60%),
+  linear-gradient(170deg,#1A1D22 0%,#121418 100%);border-top:1px solid var(--line-soft)}
+.form-in{display:grid;gap:clamp(28px,5vw,56px)}
+form{display:grid;gap:16px}
+.field{display:grid;gap:8px}
+label{font-family:var(--wide);font-size:.6rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-70)}
+input{font-family:var(--sans);font-size:1rem;font-weight:300;padding:1em 1.1em;border:1px solid var(--line);border-radius:6px;
+  background:rgba(236,234,229,.04);color:var(--ink);width:100%}
+input:focus{outline:none;border-color:var(--amber);background:rgba(236,234,229,.08)}
+input::placeholder{color:var(--ink-45)}
+form .btn{margin-top:6px;width:100%}
+.consent{font-size:.8rem;color:var(--ink-45)}
+.err{font-size:.82rem;color:#FFB27A}
+.ok{border:1px solid rgba(244,169,58,.4);border-radius:6px;padding:clamp(24px,5vw,38px);display:grid;gap:12px;align-content:center;min-height:250px}
+.ok h3{font-family:var(--wide);font-weight:300;font-size:2rem}
+.ok p{color:var(--ink-70)}
+
+/* ---------- CTA FINAL / RODAPÉ ---------- */
+.fim{position:relative;overflow:hidden;min-height:clamp(420px,90vw,620px);display:flex;align-items:flex-end}
+.fim img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 70%}
+.fim::before{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(to bottom,var(--bg) 0%,rgba(17,19,23,.2) 30%,rgba(17,19,23,.55) 62%,rgba(17,19,23,.95) 100%)}
+.fim__in{position:relative;z-index:2;width:100%;padding-block:clamp(40px,8vw,72px);display:grid;gap:20px;justify-items:start}
+footer{border-top:1px solid var(--line-soft)}
+.foot{padding-block:32px 108px;display:grid;gap:16px}
+.foot .logo{font-size:22px;color:var(--ink-70)}
+.foot small{font-size:.78rem;line-height:1.85;color:var(--ink-45)}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:50;display:flex;gap:12px;align-items:center;
+  background:rgba(17,19,23,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);
+  padding:10px var(--gutr) calc(10px + env(safe-area-inset-bottom,0px)) var(--gut)}
+.dock__t{flex:1;min-width:0;font-family:var(--wide);font-size:.58rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-70);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock .btn{padding:.95em 1.25em;font-size:.6rem}
+
+/* ---------- TELA CHEIA ---------- */
+.tela{position:fixed;inset:0;z-index:90;background:rgba(8,9,11,.97);display:flex;flex-direction:column;
+  padding:calc(66px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));opacity:0;transition:opacity .22s ease}
+.tela.aberta{opacity:1}
+.tela__palco{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:0 clamp(8px,2vw,24px);touch-action:pan-y}
+.tela__img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;transition:opacity .2s;-webkit-user-drag:none;user-select:none}
+.tela__img.troca{opacity:0}
+.tela__rodape{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:16px var(--gutr) 0 var(--gut)}
+.tela__cap{font-family:var(--wide);font-weight:300;font-size:clamp(1rem,4.2vw,1.3rem)}
+.tela__cont{font-family:var(--wide);font-size:.72rem;letter-spacing:.14em;color:var(--ink-45);white-space:nowrap}
+.tela__x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));
+  width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;cursor:pointer;padding:0}
+.tela__x:hover{background:rgba(255,255,255,.12)}
+.tela__x svg{width:40%;height:40%}
+.tela .seta{background:rgba(255,255,255,.08)}
+.tela.uma .seta,.tela.uma .tela__cont{display:none}
+html.travado,html.travado body{overflow:hidden}
+
+@media (min-width:880px){
+  :root{--navh:72px}
+  .nav__links{display:flex}
+  .nav .btn{opacity:1;visibility:visible}
+  html .nav{background:rgba(17,19,23,.72);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  /* hero dividido: texto à esquerda, torre à direita, como na página 6 do catálogo */
+  .hero{min-height:100svh;align-items:stretch;display:grid;grid-template-columns:1fr 1fr}
+  .hero__pic{position:relative;grid-column:2;grid-row:1;height:auto}
+  .hero__in{margin-top:0}
+  .hero__pic img{position:absolute;inset:0;object-position:50% 35%}
+  .hero__veil{grid-column:2;grid-row:1;position:relative;height:auto;background:linear-gradient(90deg,var(--bg) 0%,rgba(17,19,23,0) 22%)}
+  .hero__veil{z-index:1}
+  .hero__ctas .btn--ghost{display:inline-flex}
+  .hero__in{grid-column:1;grid-row:1;align-self:center;padding:calc(var(--navh) + 40px) 56px 64px max(var(--gut),calc((100vw - 1320px)/2 + var(--gut)))}
+  .def__in{grid-template-columns:auto 1fr auto;align-items:center;gap:56px}
+  .nums{grid-template-columns:repeat(4,1fr);max-width:1320px;margin:0 auto;padding:0 var(--gutr) 0 var(--gut);border-bottom:0}
+  .nums > div,.nums > div:nth-child(even){padding:40px 28px;border-right:1px solid var(--line-soft);border-bottom:0}
+  .nums > div:first-child{padding-left:0}
+  .nums > div:last-child{border-right:0}
+  .nums-wrap{border-bottom:1px solid var(--line-soft)}
+  .trio{grid-template-columns:repeat(3,1fr);gap:40px}
+  .trio__i,.trio__i:last-child{border-left:0;border-top:1px solid rgba(244,169,58,.4);padding:34px 0 0}
+  .trio__i:last-child{border-top-color:rgba(244,169,58,.4)}
+  .trio__i::before{left:0;top:-6px}
+  .apto{grid-template-columns:1.1fr .9fr;align-items:start}
+  .apto__fotos{grid-column:1/-1;grid-template-columns:repeat(3,1fr)}
+  .apto__fotos button:first-child{grid-column:span 1}
+  .apto__fotos button:first-child img,.apto__fotos img{height:260px}
+  .acab{grid-template-columns:1fr 1fr;column-gap:48px}
+  .vitrine__quadro{aspect-ratio:16/9;max-height:76svh}
+  .inv__grid{grid-template-columns:1fr 1fr}
+  .renda{grid-template-columns:1fr 1fr}
+  .loc{grid-template-columns:1.2fr .8fr;align-items:start}
+  .obra{grid-template-columns:1fr 2fr;align-items:center}
+  .form-in{grid-template-columns:1fr 1fr;align-items:start}
+  .dock{display:none}
+  .foot{padding-block:40px;grid-template-columns:auto 1fr;align-items:center;gap:40px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<nav class="nav" aria-label="Principal">
+  <div class="nav__in">
+    <a class="logo" href="#topo" aria-label="Hub 240 — início"><b>HUB</b><i>240</i></a>
+    <div class="nav__links">
+      <a href="#apartamentos">Apartamentos</a>
+      <a href="#lazer">Lazer</a>
+      <a href="#investimento">Investimento</a>
+      <a href="#localizacao">Localização</a>
+    </div>
+    <a class="btn" href="#contato">Receber valores</a>
+  </div>
+</nav>
+
+<header class="hero" id="topo">
+  <picture class="hero__pic">
+    <source media="(min-width:880px)" srcset="/static/hub240/torre-2.webp">
+    <img src="/static/hub240/torre-sol-2-m.webp" alt="Fachada do Hub 240 com o letreiro iluminado ao entardecer" fetchpriority="high">
+  </picture>
+  <div class="hero__veil"></div>
+  <div class="hero__in">
+    <p class="label label--dot">Perequê · Porto Belo/SC</p>
+    <h1>Onde a conexão com o <strong>novo</strong> acontece.</h1>
+    <p class="hero__sub">Studios e apartamentos de 1 suíte + 1 dormitório, a 800 m do mar. Para morar, trabalhar ou alugar.</p>
+    <div class="hero__tag"><span>Studio 42,72 m²</span><span>1 suíte + 1 dorm. 71,10 m²</span><span>Entrega set/2027</span></div>
+    <div class="hero__ctas">
+      <a class="btn" href="#contato">Receber valores e plantas</a>
+      <a class="btn btn--ghost" href="#apartamentos">Ver apartamentos</a>
+    </div>
+  </div>
+</header>
+
+<section class="def" aria-label="O que é um hub">
+  <div class="wrap def__in">
+    <p class="def__w">Hub · do inglês</p>
+    <ol>
+      <li><span>01</span>Cubo</li>
+      <li><span>02</span>Eixo</li>
+      <li><span>03</span>Concentrador</li>
+    </ol>
+    <p class="def__c" aria-label="Conexão">CONEXÃO</p>
+  </div>
+</section>
+
+<div class="nums-wrap">
+  <dl class="nums">
+    <div><dt>Torre</dt><dd>23<small>pavimentos</small></dd></div>
+    <div><dt>Unidades</dt><dd>76<small>4 por andar</small></dd></div>
+    <div><dt>Lazer</dt><dd>565,50<small>m²</small></dd></div>
+    <div><dt>Do mar</dt><dd>800<small>metros</small></dd></div>
+  </dl>
+</div>
+
+<section class="sec wrap" id="conceito">
+  <div class="sec__head">
+    <p class="label">O conceito</p>
+    <h2 class="hl">Um prédio pensado para um novo consumidor, <strong>conectado</strong> ao que facilita a vida.</h2>
+  </div>
+  <div class="trio">
+    <div class="trio__i">
+      <h3>Hub 240 is <em>easy</em></h3>
+      <p>Serviços dentro do prédio para resolver o dia sem sair de casa.</p>
+      <ul><li>Studio</li><li>Coworking e café</li><li>Lavanderia compartilhada</li><li>Mini mercado Seletto</li><li>Espaço pet</li></ul>
+    </div>
+    <div class="trio__i">
+      <h3>Hub 240 is <em>strategic</em></h3>
+      <p>Comércio a poucos minutos e acesso rápido às principais rodovias.</p>
+      <ul><li>Praia a 800 m</li><li>Mercado</li><li>Restaurantes</li><li>BR-101 a 11 km</li><li>Aeroportos</li></ul>
+    </div>
+    <div class="trio__i">
+      <h3>Hub 240 is <em>smart</em></h3>
+      <p>Projeto pensado para otimizar o retorno de quem compra para investir.</p>
+      <ul><li>Locação</li><li>Airbnb</li><li>Revenda</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec wrap" id="apartamentos" style="padding-top:0">
+  <div class="sec__head">
+    <p class="label">Apartamentos</p>
+    <h2 class="hl">Duas plantas, <strong>uma vaga</strong> de garagem para cada.</h2>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Tipologias">
+    <button class="tab" role="tab" id="tab-st" aria-controls="p-st" aria-selected="true" type="button"><b>Studio</b>42,72 m²</button>
+    <button class="tab" role="tab" id="tab-2d" aria-controls="p-2d" aria-selected="false" type="button" tabindex="-1"><b>1 suíte + 1</b>71,10 m²</button>
+  </div>
+
+  <div class="apto" id="p-st" role="tabpanel" aria-labelledby="tab-st">
+    <button class="apto__planta" type="button" data-abre="planta-st" aria-label="Ampliar planta do studio">
+      <img src="/static/hub240/planta-tipo-3.webp" alt="Planta humanizada do studio tipo 03, com living integrado, cozinha, banheiro e sacada com churrasqueira" loading="lazy">
+      <span class="apto__zoom">Ampliar planta</span>
+    </button>
+    <div>
+      <p class="apto__m">42,72<small>m²</small></p>
+      <p class="apto__t">Studio · tipos 03 e 04</p>
+      <dl class="areas">
+        <div><dt>Living integrado</dt><dd>34,23 m²</dd></div>
+        <div><dt>Banheiro</dt><dd>3,25 m²</dd></div>
+        <div><dt>Sacada com churrasqueira</dt><dd>fechamento em Reiki</dd></div>
+        <div><dt>Vaga de garagem</dt><dd>01</dd></div>
+      </dl>
+    </div>
+    <div class="apto__fotos">
+      <button type="button" data-abre="fotos-st" data-i="0"><img src="/static/hub240/t4-3.webp" alt="Living do studio com sofá, mesa de jantar e vista para o mar" loading="lazy"></button>
+      <button type="button" data-abre="fotos-st" data-i="1"><img src="/static/hub240/t4-8.webp" alt="Área de dormir do studio com cama baixa e iluminação indireta" loading="lazy"></button>
+      <button type="button" data-abre="fotos-st" data-i="2"><img src="/static/hub240/t4-6.webp" alt="Closet aberto do studio ao lado da cama" loading="lazy"></button>
+    </div>
+  </div>
+
+  <div class="apto" id="p-2d" role="tabpanel" aria-labelledby="tab-2d" hidden>
+    <button class="apto__planta" type="button" data-abre="planta-2d" aria-label="Ampliar planta do apartamento de 1 suíte + 1 dormitório">
+      <img src="/static/hub240/planta-tipo-1.webp" alt="Planta humanizada do apartamento tipo 01, com suíte, dormitório, dois banheiros e living integrado" loading="lazy">
+      <span class="apto__zoom">Ampliar planta</span>
+    </button>
+    <div>
+      <p class="apto__m">71,10<small>m²</small></p>
+      <p class="apto__t">1 suíte + 1 dormitório · tipos 01 e 02</p>
+      <dl class="areas">
+        <div><dt>Living integrado</dt><dd>29,65 m²</dd></div>
+        <div><dt>Suíte</dt><dd>13,25 m²</dd></div>
+        <div><dt>Dormitório</dt><dd>10,12 m²</dd></div>
+        <div><dt>Banheiros</dt><dd>3,38 + 3,44 m²</dd></div>
+        <div><dt>Sacada com churrasqueira</dt><dd>fechamento em Reiki</dd></div>
+        <div><dt>Vaga de garagem</dt><dd>01</dd></div>
+      </dl>
+    </div>
+    <div class="apto__fotos">
+      <button type="button" data-abre="fotos-2d" data-i="0"><img src="/static/hub240/t1-2.webp" alt="Living do apartamento com sofá em L e mesa de centro orgânica" loading="lazy"></button>
+      <button type="button" data-abre="fotos-2d" data-i="1"><img src="/static/hub240/t1-4.webp" alt="Living com painel de TV ripado e cozinha integrada ao fundo" loading="lazy"></button>
+      <button type="button" data-abre="fotos-2d" data-i="2"><img src="/static/hub240/t1-3.webp" alt="Jantar integrado ao living com painel vazado" loading="lazy"></button>
+    </div>
+  </div>
+
+  <ul class="acab" aria-label="Itens de todos os apartamentos">
+    <li>Amplo living integrado</li>
+    <li>Sacada com churrasqueira e fechamento em Reiki</li>
+    <li>Infraestrutura para ar-condicionado split</li>
+    <li>Tubulação de água quente</li>
+    <li>Medidores individuais de água, luz e gás</li>
+    <li>Manta acústica entre lajes</li>
+    <li>Teto rebaixado em gesso</li>
+    <li>Portas laqueadas</li>
+    <li>Infraestrutura para TV a cabo, internet e telefone</li>
+    <li>Hall de entrada decorado e mobiliado</li>
+  </ul>
+</section>
+
+<section class="sec lazer" id="lazer">
+  <div class="wrap">
+    <div class="sec__head">
+      <p class="label">Lazer · 5º pavimento</p>
+      <h2 class="hl"><strong>565,50 m²</strong> para viver, trabalhar e receber.</h2>
+    </div>
+    <ul class="lz-lista">
+      <li>Piscina adulto e infantil</li><li>Hidromassagem</li><li>Espelho d'água</li><li>Academia</li><li>Crossfit</li>
+      <li>Praça de fogo</li><li>Salão de festas</li><li>Sala de jogos</li><li>Sala de games</li><li>Coworking</li>
+      <li>Playground</li><li>Espaço pet</li><li class="marca">Lavanderia compartilhada</li><li class="marca">Mini mercado Empório Seletto</li>
+    </ul>
+    <div class="filters" role="group" aria-label="Filtrar fotos">
+      <button class="chip" type="button" data-f="todos" aria-pressed="true">Todos</button>
+      <button class="chip" type="button" data-f="agua" aria-pressed="false">Piscina e bem-estar</button>
+      <button class="chip" type="button" data-f="conv" aria-pressed="false">Convivência</button>
+      <button class="chip" type="button" data-f="serv" aria-pressed="false">Serviços</button>
+    </div>
+    <div class="vitrine" id="vitrine" role="region" aria-roledescription="carrossel" aria-label="Fotos do lazer">
+      <div class="vitrine__quadro" id="vitQuadro">
+        <img class="vitrine__img" id="vitImg" src="/static/hub240/piscina-2.webp" alt="" decoding="async">
+        <button class="seta seta--ant" id="vitAnt" type="button" aria-label="Foto anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="seta seta--prox" id="vitProx" type="button" aria-label="Próxima foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div class="vitrine__rodape">
+        <p class="vitrine__cap" id="vitCap" aria-live="polite">Piscina</p>
+        <p class="vitrine__cont" id="vitCont">01 / 20</p>
+      </div>
+    </div>
+    <button class="lz-planta" type="button" data-abre="planta-lazer">Ver a planta do lazer →</button>
+  </div>
+</section>
+
+<section class="sec wrap" id="investimento">
+  <div class="sec__head">
+    <p class="label">Investimento</p>
+    <h2 class="hl">Feito para <strong>render</strong> na temporada e fora dela.</h2>
+    <p class="say">Médias de locação por temporada na Costa Esmeralda, levantadas pela incorporadora para o lançamento.</p>
+  </div>
+  <div class="inv__grid">
+    <div class="card">
+      <p class="card__k">Alta temporada · dez a fev</p>
+      <p class="card__big">90%<small>de ocupação</small></p>
+      <dl>
+        <div><dt>Diária studio</dt><dd>R$ 200 a 250</dd></div>
+        <div><dt>Diária 1 suíte + 1</dt><dd>R$ 300 a 350</dd></div>
+      </dl>
+    </div>
+    <div class="card">
+      <p class="card__k">Baixa temporada · mar a nov</p>
+      <p class="card__big">50%<small>de ocupação</small></p>
+      <dl>
+        <div><dt>Diária studio</dt><dd>R$ 150</dd></div>
+        <div><dt>Diária 1 suíte + 1</dt><dd>R$ 250</dd></div>
+      </dl>
+    </div>
+  </div>
+  <div class="renda">
+    <div class="card">
+      <p class="card__k">Renda mensal estimada · studio</p>
+      <p class="renda__v">R$ 4.531<small>/mês</small></p>
+      <p class="renda__r">12% ao ano de rentabilidade estimada</p>
+    </div>
+    <div class="card">
+      <p class="card__k">Renda mensal estimada · 1 suíte + 1</p>
+      <p class="renda__v">R$ 7.079<small>/mês</small></p>
+      <p class="renda__r">14,5% ao ano de rentabilidade estimada</p>
+    </div>
+  </div>
+  <p class="note">Estimativas da incorporadora a partir da média de locação por temporada na Costa Esmeralda, projetadas para 2027 com IGP-M de 7% ao ano; não consideram datas comemorativas, taxas de administração, condomínio nem impostos. Não são promessa nem garantia de rentabilidade.</p>
+</section>
+
+<section class="sec wrap" id="localizacao" style="padding-top:0">
+  <div class="sec__head">
+    <p class="label">Localização</p>
+    <h2 class="hl">No centro do <strong>Perequê</strong>, a 800 m da praia.</h2>
+  </div>
+  <div class="loc">
+    <figure class="aerea">
+      <img src="/static/hub240/aerea.webp" alt="Vista aérea do Perequê com a torre do Hub 240 em destaque e o mar ao fundo" loading="lazy">
+      <div class="pin" aria-hidden="true"><span>HUB 240</span></div>
+    </figure>
+    <div>
+      <dl class="dist">
+        <div><dt>Av. Hironildo Conceição</dt><dd>400 m</dd></div>
+        <div><dt>Praia</dt><dd>800 m</dd></div>
+        <div><dt>BR-101</dt><dd>11 km</dd></div>
+        <div><dt>Balneário Camboriú</dt><dd>24,4 km</dd></div>
+        <div><dt>Aeroporto de Navegantes</dt><dd>56,2 km</dd></div>
+        <div><dt>Beto Carrero World</dt><dd>61,8 km</dd></div>
+        <div><dt>Aeroporto de Florianópolis</dt><dd>76,6 km</dd></div>
+      </dl>
+      <div class="addr">
+        <strong>Rua Leonor Baron, 240</strong>
+        <p>Balneário Perequê, Porto Belo/SC. A 400 m da Av. Hironildo Conceição, principal via comercial da cidade.</p>
+      </div>
+    </div>
+  </div>
+  <div class="obra">
+    <div>
+      <p class="label">Obra</p>
+      <p class="say" style="margin-top:10px">Em construção desde outubro de 2023.</p>
+    </div>
+    <div class="obra__l">
+      <p class="obra__d">Início<b>out/2023</b></p>
+      <i aria-hidden="true"></i>
+      <p class="obra__d" style="text-align:right">Entrega prevista<b>set/2027</b></p>
+    </div>
+  </div>
+</section>
+
+<section class="sec form-sec" id="contato">
+  <div class="wrap form-in">
+    <div class="sec__head" style="margin-bottom:0">
+      <p class="label">Valores e disponibilidade</p>
+      <h2 class="hl">Receba valores, plantas e as <strong>unidades livres.</strong></h2>
+      <p class="say">Deixe seu contato e um especialista envia os valores atualizados, as condições de pagamento e as unidades que ainda estão disponíveis.</p>
+    </div>
+    <div>
+      <form id="lead" novalidate>
+        <div class="field">
+          <label for="d-nome">Nome completo</label>
+          <input id="d-nome" name="nome" type="text" autocomplete="name" placeholder="Nome e sobrenome" required>
+        </div>
+        <div class="field">
+          <label for="d-email">E-mail</label>
+          <input id="d-email" name="e-mail" type="email" autocomplete="email" placeholder="seunome@email.com" required>
+        </div>
+        <div class="field">
+          <label for="d-zap">WhatsApp (com DDD)</label>
+          <input id="d-zap" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(47) 90000-0000" required>
+        </div>
+        <input type="hidden" name="campanha" id="d-utm-campanha">
+        <input type="hidden" name="conjunto-publico" id="d-utm-medium">
+        <input type="hidden" name="anuncio" id="d-utm-content">
+        <p class="err" id="d-err" hidden></p>
+        <button class="btn" type="submit">Receber material completo</button>
+        <p class="consent">Ao enviar, você autoriza o contato sobre o Hub 240.</p>
+      </form>
+      <div class="ok" id="d-ok" hidden>
+        <p class="label">Recebido</p>
+        <h3>Obrigado.</h3>
+        <p>Um especialista fala com você pelo WhatsApp informado com os valores, as plantas e a disponibilidade.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="fim">
+  <img src="/static/hub240/torre-2.webp" alt="Torre do Hub 240 com a fachada iluminada em linhas verticais, entre árvores" loading="lazy">
+  <div class="wrap fim__in">
+    <p class="label label--dot">Hub 240</p>
+    <h2 class="hl">Conecte-se ao <strong>Perequê.</strong></h2>
+    <a class="btn" href="#contato">Falar com um especialista</a>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <span class="logo" aria-label="Hub 240"><b>HUB</b><i>240</i></span>
+    <small>Hub 240 — Rua Leonor Baron, 240, Balneário Perequê, Porto Belo/SC.<br>
+    Imagens meramente ilustrativas. Projeto, metragens e condições sujeitos a alteração sem aviso prévio.<br>
+    Estimativas de locação não constituem promessa de rentabilidade.</small>
+  </div>
+</footer>
+
+<div class="dock">
+  <span class="dock__t">Studio e 1 suíte + 1 · 800 m do mar</span>
+  <a class="btn" href="#contato">Quero valores</a>
+</div>
+
+<div class="tela" id="tela" role="dialog" aria-modal="true" aria-label="Foto em tela cheia" hidden>
+  <button class="tela__x" id="telaX" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  <div class="tela__palco" id="telaPalco">
+    <img class="tela__img" id="telaImg" alt="">
+    <button class="seta seta--ant" id="telaAnt" type="button" aria-label="Foto anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="seta seta--prox" id="telaProx" type="button" aria-label="Próxima foto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  </div>
+  <div class="tela__rodape"><p class="tela__cap" id="telaCap"></p><p class="tela__cont" id="telaCont"></p></div>
+</div>
+
+<script>
+(function () {
+  var S = '/static/hub240/';
+  var root = document.documentElement;
+  function navState() { root.classList.toggle('nav-solid', window.scrollY > 24); }
+  navState(); window.addEventListener('scroll', navState, { passive: true });
+
+  var q = new URLSearchParams(location.search);
+  [['d-utm-campanha','utm_campaign'],['d-utm-medium','utm_medium'],['d-utm-content','utm_content']].forEach(function (p) {
+    var el = document.getElementById(p[0]); if (el) el.value = q.get(p[1]) || '';
+  });
+
+  /* ---- abas ---- */
+  var tabs = [document.getElementById('tab-st'), document.getElementById('tab-2d')];
+  var panels = [document.getElementById('p-st'), document.getElementById('p-2d')];
+  function pick(i) {
+    tabs.forEach(function (t, j) { t.setAttribute('aria-selected', String(j === i)); t.tabIndex = j === i ? 0 : -1; });
+    panels.forEach(function (p, j) { p.hidden = j !== i; });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener('click', function () { pick(i); });
+    t.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); var n = 1 - i; pick(n); tabs[n].focus(); }
+    });
+  });
+
+  /* ---- fotos ---- */
+  var F = function (c, src, cap, alt) { return { c: c, src: S + src + '.webp', cap: cap, alt: alt }; };
+  var LAZER = [
+    F('agua','piscina-2','Piscina','Piscina com cascata no muro, deck de madeira e puffs coloridos'),
+    F('agua','piscina-1','Piscina e espreguiçadeiras','Espreguiçadeiras dentro da água rasa da piscina, com paisagismo tropical'),
+    F('agua','academia-2','Academia','Academia com teto amarelo iluminado e letreiro GYM BOX'),
+    F('agua','academia-1','Academia','Academia com aparelhos, bicicletas e a palavra AGAIN na parede'),
+    F('agua','academia-3','Crossfit','Área de crossfit com saco de pancada e vista para a cidade'),
+    F('conv','fogo-2','Praça de fogo','Praça de fogo ao ar livre com sofás, lareiras e varal de luzes'),
+    F('conv','fogo-1','Churrasqueira e fire place','Espaço gourmet com bancada, banquetas e lareira externa'),
+    F('conv','festas-3','Salão de festas','Salão de festas com cozinha e vista para a piscina'),
+    F('conv','festas-1','Salão de festas','Salão de festas com mesas redondas e quadros amarelos'),
+    F('conv','jogos-2','Sala de jogos','Sala de jogos com sinuca, fliperama e neon do Pac-Man'),
+    F('conv','jogos-1','Sala de games','Sala de games com puffs, TV e jogo da velha iluminado'),
+    F('conv','playground','Playground','Playground com escorregador, lápis gigantes e letras coloridas'),
+    F('conv','pet','Espaço pet','Espaço pet com obstáculos, túnel e grama'),
+    F('serv','cowork-1','Coworking','Coworking com mesa redonda, quadro branco e parede amarela'),
+    F('serv','cowork-2','Coworking e café','Coworking com neon Hello London e vista para a cidade'),
+    F('serv','lavanderia-3','Lavanderia compartilhada','Lavanderia compartilhada com banco estofado e neon'),
+    F('serv','lavanderia-2','Lavanderia compartilhada','Lavanderia com lavadoras e secadoras empilhadas'),
+    F('serv','mercado','Mini mercado Empório Seletto','Mini mercado com prateleiras, geladeira e freezer de sorvete'),
+    F('serv','hall-2','Hall de entrada','Hall de entrada com parede amarela e luminárias redondas'),
+    F('serv','hall-1','Hall de entrada','Corredor do hall em amarelo com poltrona e luminárias')
+  ];
+  var EXTRA = {
+    'planta-st': [{ src: S + 'planta-tipo-3.webp', cap: 'Studio · 42,72 m²', alt: 'Planta humanizada do studio' }],
+    'planta-2d': [{ src: S + 'planta-tipo-1.webp', cap: '1 suíte + 1 dormitório · 71,10 m²', alt: 'Planta humanizada do apartamento de 71,10 m²' }],
+    'planta-lazer': [{ src: S + 'planta-lazer.webp', cap: 'Planta do lazer · 565,50 m²', alt: 'Planta humanizada do pavimento de lazer' }],
+    'fotos-st': [F('', 't4-3', 'Studio · living', ''), F('', 't4-8', 'Studio · dormir', ''), F('', 't4-6', 'Studio · closet', ''), F('', 't4-7', 'Studio · dormir', ''), F('', 't4-1', 'Studio · jantar', '')],
+    'fotos-2d': [F('', 't1-2', '1 suíte + 1 · living', ''), F('', 't1-4', '1 suíte + 1 · living', ''), F('', 't1-3', '1 suíte + 1 · jantar', ''), F('', 't4-2', '1 suíte + 1 · cozinha e jantar', '')]
+  };
+
+  /* ---- tela cheia (genérica) ---- */
+  var tela = document.getElementById('tela'), tImg = document.getElementById('telaImg'),
+      tCap = document.getElementById('telaCap'), tCont = document.getElementById('telaCont');
+  var tLista = [], tI = 0, aoMudar = null, voltaFoco = null;
+  var dois = function (n) { return (n < 10 ? '0' : '') + n; };
+  function pinta() {
+    var f = tLista[tI];
+    tCap.textContent = f.cap; tCont.textContent = dois(tI + 1) + ' / ' + dois(tLista.length);
+    if (tImg.getAttribute('src') === f.src) return;
+    tImg.classList.add('troca');
+    tImg.onload = function () { tImg.classList.remove('troca'); };
+    tImg.src = f.src; tImg.alt = f.alt || f.cap;
+  }
+  function vai(i) {
+    tI = (i % tLista.length + tLista.length) % tLista.length; pinta();
+    if (aoMudar) aoMudar(tI);
+  }
+  function abre(lista, i, cb) {
+    tLista = lista; tI = i || 0; aoMudar = cb || null; voltaFoco = document.activeElement;
+    tela.classList.toggle('uma', lista.length < 2);
+    tela.hidden = false; root.classList.add('travado'); pinta();
+    requestAnimationFrame(function () { tela.classList.add('aberta'); });
+    document.getElementById('telaX').focus({ preventScroll: true });
+  }
+  function fecha() {
+    tela.classList.remove('aberta'); root.classList.remove('travado');
+    setTimeout(function () { tela.hidden = true; }, 220);
+    if (voltaFoco && voltaFoco.focus) voltaFoco.focus({ preventScroll: true });
+  }
+  document.getElementById('telaX').addEventListener('click', fecha);
+  document.getElementById('telaAnt').addEventListener('click', function () { vai(tI - 1); });
+  document.getElementById('telaProx').addEventListener('click', function () { vai(tI + 1); });
+  document.addEventListener('keydown', function (e) {
+    if (tela.hidden) return;
+    if (e.key === 'Escape') fecha();
+    if (e.key === 'ArrowLeft' && tLista.length > 1) vai(tI - 1);
+    if (e.key === 'ArrowRight' && tLista.length > 1) vai(tI + 1);
+  });
+  var tx = null, ty = null;
+  tela.addEventListener('pointerdown', function (e) { if (!e.target.closest('button')) { tx = e.clientX; ty = e.clientY; } });
+  tela.addEventListener('pointerup', function (e) {
+    if (tx === null) return;
+    var dx = e.clientX - tx, dy = e.clientY - ty; tx = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) && tLista.length > 1) vai(tI + (dx < 0 ? 1 : -1));
+    else if (dy > 80) fecha();
+    else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && e.target !== tImg) fecha();
+  });
+  tela.addEventListener('pointercancel', function () { tx = null; });
+
+  document.querySelectorAll('[data-abre]').forEach(function (b) {
+    b.addEventListener('click', function () { abre(EXTRA[b.dataset.abre], +(b.dataset.i || 0)); });
+  });
+
+  /* ---- vitrine do lazer ---- */
+  var vImg = document.getElementById('vitImg'), vCap = document.getElementById('vitCap'), vCont = document.getElementById('vitCont');
+  var lista = LAZER.slice(), atual = 0, timer = null;
+  function mostra(i) {
+    atual = (i % lista.length + lista.length) % lista.length;
+    var f = lista[atual];
+    vCont.textContent = dois(atual + 1) + ' / ' + dois(lista.length);
+    vCap.textContent = f.cap;
+    if (vImg.getAttribute('src') !== f.src) {
+      vImg.classList.add('troca'); clearTimeout(timer);
+      timer = setTimeout(function () { vImg.src = f.src; vImg.alt = f.alt; }, 160);
+    }
+    vImg.alt = f.alt;
+    (new Image()).src = lista[(atual + 1) % lista.length].src;
+  }
+  vImg.addEventListener('load', function () { vImg.classList.remove('troca'); });
+  document.getElementById('vitAnt').addEventListener('click', function () { mostra(atual - 1); });
+  document.getElementById('vitProx').addEventListener('click', function () { mostra(atual + 1); });
+  document.getElementById('vitrine').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { e.preventDefault(); mostra(atual - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); mostra(atual + 1); }
+  });
+  var quadro = document.getElementById('vitQuadro'), x0 = null;
+  quadro.addEventListener('pointerdown', function (e) { if (!e.target.closest('button')) x0 = e.clientX; });
+  quadro.addEventListener('pointerup', function (e) {
+    if (x0 === null) return;
+    var dx = e.clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) mostra(atual + (dx < 0 ? 1 : -1));
+    else if (Math.abs(dx) < 10) abre(lista, atual, mostra);
+  });
+  quadro.addEventListener('pointercancel', function () { x0 = null; });
+  var chips = [].slice.call(document.querySelectorAll('.chip'));
+  chips.forEach(function (c) {
+    c.addEventListener('click', function () {
+      chips.forEach(function (o) { o.setAttribute('aria-pressed', String(o === c)); });
+      lista = LAZER.filter(function (x) { return c.dataset.f === 'todos' || x.c === c.dataset.f; });
+      mostra(0);
+    });
+  });
+  mostra(0);
+
+  /* ---- formulário (front-end apenas) ---- */
+  var form = document.getElementById('lead'), err = document.getElementById('d-err'), ok = document.getElementById('d-ok');
+  function digits(v) { return (v || '').replace(/\D/g, ''); }
+  document.getElementById('d-zap').addEventListener('input', function (e) {
+    var d = digits(e.target.value).slice(0, 11), out = d;
+    if (d.length > 2) out = '(' + d.slice(0, 2) + ') ' + d.slice(2);
+    if (d.length > 7) out = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length > 10 ? 7 : 6) + '-' + d.slice(d.length > 10 ? 7 : 6);
+    e.target.value = out;
+  });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var nome = form.nome.value.trim(), mail = form['e-mail'].value.trim(), zap = digits(form.whatsapp.value), problem = '';
+    if (nome.length < 3) problem = 'Informe seu nome completo.';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) problem = 'Informe um e-mail válido.';
+    else if (zap.length < 10) problem = 'Informe o WhatsApp com DDD.';
+    if (problem) { err.textContent = problem; err.hidden = false; return; }
+    err.hidden = true; form.hidden = true; ok.hidden = false;
+    ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+})();
+</script>
+</body>
+</html>
