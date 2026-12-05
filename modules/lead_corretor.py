@@ -18,7 +18,12 @@ o mesmo canal do aviso de lead do CRM. Um check só cobre os dois casos.
     WA_GRUPO_LEADS      — JID do grupo (...@g.us)
 
 Rotas:
-  POST /api/lead-corretor   — {nome, email, telefone, condicao, empreendimento, rd_url}
+  POST /api/lead-corretor   — {nome, email, telefone, condicao, empreendimento,
+                               rd_url, campanha, conjunto, anuncio}
+
+Quem chama: o Apps Script do Ap Marcelo e o lead.php do site do cliente
+(apartamentosportobelo.com), sempre servidor a servidor — o token nunca vai
+para o navegador.
 """
 
 import fcntl
@@ -164,8 +169,18 @@ def _mensagem(d):
         linhas.append(f'✉️ {email}')
     if condicao:
         linhas.append(f'💰 Condição de pagamento: {condicao}')
-    # Negociação criada na RD pelo mesmo Apps Script, um passo antes. Só abre
-    # para quem tem login nessa conta da RD.
+    # De onde veio (UTMs da página de captura). O lead do formulário da Meta
+    # não manda isso, e aí o bloco simplesmente não aparece.
+    origem = [(rotulo, (d.get(campo) or '').strip()[:120])
+              for rotulo, campo in (('Campanha', 'campanha'),
+                                    ('Conjunto', 'conjunto'),
+                                    ('Anúncio', 'anuncio'))]
+    origem = [(r, v) for r, v in origem if v]
+    if origem:
+        linhas.append('')
+        linhas += [f'📣 {r}: {v}' for r, v in origem]
+    # Negociação criada na RD um passo antes (pelo Apps Script ou pelo
+    # lead.php do site). Só abre para quem tem login nessa conta da RD.
     rd = (d.get('rd_url') or '').strip()
     if rd.startswith('https://'):
         linhas += ['', f'🔗 RD: {rd}']
