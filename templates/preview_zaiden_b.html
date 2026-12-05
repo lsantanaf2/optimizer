@@ -279,6 +279,28 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
   width:42px;height:42px;font-size:1.1rem;line-height:1;display:grid;place-items:center}
 .lb__x:hover{background:rgba(255,255,255,.14)}
 
+/* tela cheia da vitrine: a foto inteira, sem corte, com o resto escuro */
+.vitrine__quadro{cursor:zoom-in}
+.tela{position:fixed;inset:0;z-index:90;background:rgba(10,8,7,.96);display:flex;flex-direction:column;
+  padding:calc(64px + env(safe-area-inset-top,0px)) 0 calc(18px + env(safe-area-inset-bottom,0px));
+  opacity:0;transition:opacity .22s ease;touch-action:pan-y}
+.tela[hidden]{display:none}
+.tela.aberta{opacity:1}
+.tela__palco{position:relative;flex:1;min-height:0;display:grid;place-items:center;padding:0 clamp(8px,2vw,24px)}
+.tela__img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;transition:opacity .2s ease;-webkit-user-drag:none;user-select:none}
+.tela__img.troca{opacity:0}
+.tela__rodape{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:16px var(--gutr) 0 var(--gut);color:#fff}
+.tela__cap{font-family:var(--display);font-weight:300;font-size:clamp(1.15rem,4.6vw,1.6rem)}
+.tela__cont{font-size:.82rem;letter-spacing:.14em;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tela__x{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));
+  width:46px;height:46px;display:grid;place-items:center;background:transparent;border:1px solid rgba(255,255,255,.4);
+  color:#fff;cursor:pointer;padding:0}
+.tela__x:hover{background:rgba(255,255,255,.14)}
+.tela__x svg{width:40%;height:40%}
+.tela .vitrine__seta{background:rgba(255,255,255,.1)}
+.tela .vitrine__seta:hover{background:rgba(255,255,255,.22)}
+html.travado,html.travado body{overflow:hidden}
+
 /* ---------- LOCALIZAÇÃO ---------- */
 /* player: capa local + botao. O YouTube so e carregado no clique. */
 .video-sec{background:var(--sand-2)}
@@ -633,6 +655,15 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
     <button class="chip" type="button" data-f="fachada" aria-pressed="false">Fachada</button>
   </div>
 
+  <div class="tela" id="tela" role="dialog" aria-modal="true" aria-label="Foto em tela cheia" hidden>
+    <button class="tela__x" id="telaX" type="button" aria-label="Fechar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+    <div class="tela__palco" id="telaPalco">
+      <img class="tela__img" id="telaImg" alt="" decoding="async">
+      <button class="vitrine__seta vitrine__seta--ant" id="telaAnt" type="button" aria-label="Imagem anterior"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button class="vitrine__seta vitrine__seta--prox" id="telaProx" type="button" aria-label="Próxima imagem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <div class="tela__rodape"><p class="tela__cap" id="telaCap"></p><p class="tela__cont" id="telaCont"></p></div>
+  </div>
   <div class="vitrine" id="vitrine" role="region" aria-roledescription="carrossel" aria-label="Galeria do Zaiden">
     <div class="vitrine__quadro">
       <img class="vitrine__img" id="vitImg" src="/static/zaiden/piscina-03.webp" alt="Piscina na cobertura com espreguiçadeiras e guarda-sóis brancos" decoding="async">
@@ -828,6 +859,48 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   if (vImg) {
     var vCap = document.getElementById('vitCap'), vN = document.getElementById('vitN'), vT = document.getElementById('vitT');
     var lista = FOTOS.slice(), atual = 0, timer = null;
+    // tela cheia: mostra a foto inteira (contain), sem o corte da vitrine
+    var tela = document.getElementById('tela'), tImg = document.getElementById('telaImg'),
+        tCap = document.getElementById('telaCap'), tCont = document.getElementById('telaCont'), voltaFoco = null;
+    var pintaTela = function () {
+      var f = lista[atual];
+      tCap.textContent = f.cap; tCont.textContent = dois(atual + 1) + ' / ' + dois(lista.length);
+      if (tImg.getAttribute('src') === f.src) return;
+      tImg.classList.add('troca');
+      tImg.onload = function () { tImg.classList.remove('troca'); };
+      tImg.src = f.src; tImg.alt = f.alt;
+    };
+    var abreTela = function () {
+      voltaFoco = document.activeElement;
+      tela.hidden = false; document.documentElement.classList.add('travado');
+      pintaTela();
+      requestAnimationFrame(function () { tela.classList.add('aberta'); });
+      document.getElementById('telaX').focus({ preventScroll: true });
+    };
+    var fechaTela = function () {
+      tela.classList.remove('aberta'); document.documentElement.classList.remove('travado');
+      setTimeout(function () { tela.hidden = true; }, 220);
+      if (voltaFoco && voltaFoco.focus) voltaFoco.focus({ preventScroll: true });
+    };
+    document.getElementById('telaX').addEventListener('click', fechaTela);
+    document.getElementById('telaAnt').addEventListener('click', function () { mostra(atual - 1); });
+    document.getElementById('telaProx').addEventListener('click', function () { mostra(atual + 1); });
+    document.addEventListener('keydown', function (e) {
+      if (tela.hidden) return;
+      if (e.key === 'Escape') fechaTela();
+      if (e.key === 'ArrowLeft') mostra(atual - 1);
+      if (e.key === 'ArrowRight') mostra(atual + 1);
+    });
+    var tx0 = null, ty0 = null;
+    tela.addEventListener('pointerdown', function (e) { if (!e.target.closest('button')) { tx0 = e.clientX; ty0 = e.clientY; } });
+    tela.addEventListener('pointerup', function (e) {
+      if (tx0 === null) return;
+      var dx = e.clientX - tx0, dy = e.clientY - ty0; tx0 = null;
+      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) mostra(atual + (dx < 0 ? 1 : -1));
+      else if (dy > 80) fechaTela();                                   // puxar para baixo fecha
+      else if (Math.abs(dx) < 10 && Math.abs(dy) < 10 && e.target !== tImg) fechaTela();  // toque no escuro fecha
+    });
+    tela.addEventListener('pointercancel', function () { tx0 = null; });
     var dois = function (n) { return (n < 10 ? '0' : '') + n; };
     var mostra = function (i) {
       atual = (i % lista.length + lista.length) % lista.length;
@@ -841,6 +914,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
         vImg.style.objectPosition = f.pos || '50% 50%';
         vCap.textContent = f.cap;
       }, 160);
+      if (!tela.hidden) pintaTela();
       var viz = lista[(atual + 1) % lista.length];       // ja deixa a proxima carregando
       (new Image()).src = viz.src;
     };
@@ -858,6 +932,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
       if (x0 === null) return;
       var dx = e.clientX - x0; x0 = null;
       if (Math.abs(dx) > 40) mostra(atual + (dx < 0 ? 1 : -1));
+      else if (Math.abs(dx) < 10) abreTela();
     });
     quadro.addEventListener('pointercancel', function () { x0 = null; });
     // filtros por categoria
