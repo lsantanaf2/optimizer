@@ -35,8 +35,8 @@
      valor aqui e o <link> do Google Fonts por use.typekit.net/XXX.css. */
   --display:"Spectral",Georgia,"Times New Roman",serif;
   --sans:"Jost","Helvetica Neue",Arial,sans-serif;
-  --gut: max(20px, env(safe-area-inset-left, 0px));
-  --gutr: max(20px, env(safe-area-inset-right, 0px));
+  --gut: max(clamp(24px, 6vw, 64px), env(safe-area-inset-left, 0px));
+  --gutr: max(clamp(24px, 6vw, 64px), env(safe-area-inset-right, 0px));
   --navh: 58px;
 }
 *{box-sizing:border-box}
@@ -151,8 +151,8 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .btn--linha:hover{background-color:var(--ink);background-image:none;color:var(--sand);border-color:var(--ink);box-shadow:none}
 
 /* ---------- SEÇÕES ---------- */
-.sec{padding-block:clamp(46px,9vw,88px)}
-.sec__head{display:grid;gap:13px;margin-bottom:clamp(22px,4.4vw,38px)}
+.sec{padding-block:clamp(60px,11vw,112px)}
+.sec__head{display:grid;gap:16px;margin-bottom:clamp(28px,5vw,48px)}
 .say{font-size:clamp(1.02rem,3.7vw,1.14rem);color:var(--ink-70);max-width:46ch}
 
 /* imagem sangrando */
@@ -161,11 +161,11 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 /* O degrade atravessa a tela inteira, mas o TEXTO cai na mesma coluna do
    resto do site: o recuo cresce com a janela ate alcancar os 1320px. */
 .bleed__cap{position:absolute;left:0;right:0;bottom:0;
-  padding-block:clamp(80px,18vw,150px) clamp(18px,3.4vw,32px);
+  padding-block:clamp(120px,34vw,180px) clamp(24px,4.4vw,38px);
   padding-left:max(var(--gut), calc((100% - 1320px)/2 + var(--gut)));
   padding-right:max(var(--gutr), calc((100% - 1320px)/2 + var(--gutr)));
-  background:linear-gradient(to top,rgba(18,15,13,.95) 0%,rgba(18,15,13,.86) 28%,rgba(18,15,13,.52) 58%,rgba(18,15,13,.16) 82%,rgba(18,15,13,0) 100%);color:#fff}
-.bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em}
+  background:linear-gradient(to top,rgba(14,11,9,.97) 0%,rgba(14,11,9,.90) 34%,rgba(14,11,9,.68) 60%,rgba(14,11,9,.30) 84%,rgba(14,11,9,0) 100%);color:#fff}
+.bleed__cap .label{color:#fff;font-size:.75rem;letter-spacing:.3em;text-shadow:0 1px 12px rgba(14,11,9,.85)}
 .bleed__cap p{font-family:var(--display);font-weight:400;font-size:clamp(1.4rem,5.8vw,2.2rem);line-height:1.14;margin-top:9px;max-width:20ch;text-shadow:0 1px 20px rgba(18,15,13,.6)}
 
 /* ---------- TIPOLOGIAS (abas) ---------- */
@@ -458,7 +458,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   </div>
 </section>
 
-<section class="sec wrap" id="galeria" style="padding-top:0">
+<section class="sec wrap" id="galeria">
   <div class="sec__head">
     <p class="label">Galeria</p>
     <h2 class="hl">12 ambientes de lazer,<br>um <em>andar inteiro.</em></h2>
@@ -554,7 +554,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
   </div>
 </section>
 
-<section class="sec wrap" id="condicoes" style="padding-top:0">
+<section class="sec wrap" id="condicoes">
   <div class="sec__head">
     <p class="label">Condições</p>
     <h2 class="hl">Direto com a construtora.</h2>
