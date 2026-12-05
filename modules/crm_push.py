@@ -128,3 +128,26 @@ def avisar_lead(*, nome, whatsapp, origem, lead_id, recadastro=False):
 
     threading.Thread(target=_worker, name=f'push-{lead_id}', daemon=True).start()
     return True
+
+
+def avisar(*, titulo, corpo, url='/crm', tag='aviso'):
+    """Push genérico para todos os navegadores inscritos — síncrono.
+
+    Para alerta de sistema (sessão do WhatsApp caiu, por exemplo). O `tag` vai
+    no lugar do lead_id: o Service Worker usa como tag da notificação, então
+    o mesmo alerta repetido substitui o anterior em vez de empilhar.
+
+    Devolve quantas inscrições aceitaram.
+    """
+    if not habilitado():
+        logger.info("Push: desabilitado (VAPID_PRIVATE_KEY ausente)")
+        return 0
+    payload = {'titulo': titulo, 'corpo': corpo, 'lead_id': tag, 'url': url}
+    try:
+        subs = fetch_all('SELECT endpoint, p256dh, auth FROM crm_push_subs')
+    except Exception:
+        logger.exception("Push: não consegui ler as inscrições")
+        return 0
+    ok = sum(1 for s in subs if _enviar_para(s, payload))
+    logger.info("Push '%s': %s de %s inscrição(ões)", tag, ok, len(subs))
+    return ok

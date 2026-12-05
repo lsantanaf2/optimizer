@@ -79,6 +79,9 @@ app.register_blueprint(crm_bp)
 from modules.visitor_api import visitor_api_bp
 app.register_blueprint(visitor_api_bp)
 
+from modules.lead_corretor import lead_corretor_bp
+app.register_blueprint(lead_corretor_bp)
+
 from modules.database import init_db, close_db
 from modules.account_settings import (
     get_or_create_imported_account,
@@ -96,7 +99,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.84.0"
+VERSION = "v2.85.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -1921,6 +1924,14 @@ def ping_vps():
         db = 'db:ok'
     except Exception:
         db = 'db:down'
+    # Vigia da sessão do WhatsApp (lead do corretor). Pega carona neste ping
+    # de 60s em vez de criar cron; ele mesmo só checa a cada 5 min e roda em
+    # thread, então o ping não fica mais lento.
+    try:
+        from modules.lead_corretor import verificar_sessao
+        verificar_sessao()
+    except Exception:
+        pass
     return f"🚀 BATEU NA VPS! O Docker novo está rodando o nosso código atualizado e a página subiu!! [{db}]", 200
 
 # ─────────────────────────────────────────────────────────────────────────────
