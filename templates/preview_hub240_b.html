@@ -109,6 +109,16 @@ input{font-family:var(--sans);font-size:1rem;font-weight:300;padding:1em 1.1em;b
 input:focus{outline:none;border-color:var(--amber);background:rgba(255,255,255,.09)}
 input::placeholder{color:rgba(255,255,255,.45)}
 form .btn{width:100%;margin-top:4px}
+.entrada{border:0;margin:4px 0 0;padding:0;display:grid;gap:8px;min-width:0}
+.entrada legend{padding:0;margin-bottom:6px;font-size:.92rem;line-height:1.55;color:rgba(255,255,255,.86)}
+.entrada legend b{font-weight:500;color:var(--amber);white-space:nowrap}
+.entrada .opc{position:relative;display:flex;align-items:center;cursor:pointer;font-family:var(--sans);font-size:.95rem;font-weight:300;letter-spacing:0;text-transform:none;
+  color:#fff;padding:.85em 1.05em;border:1px solid rgba(255,255,255,.18);border-radius:10px;background:rgba(255,255,255,.05);transition:border-color .15s,background .15s}
+.entrada .opc input{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;pointer-events:none}
+.entrada .opc span::before{content:"";display:inline-block;vertical-align:-3px;width:16px;height:16px;margin-right:12px;border-radius:50%;border:1px solid rgba(255,255,255,.55);box-sizing:border-box}
+.entrada .opc:has(input:checked){border-color:var(--amber);background:rgba(244,169,58,.1)}
+.entrada .opc input:checked + span::before{border:5px solid var(--amber)}
+.entrada .opc input:focus-visible + span{outline:2px solid var(--amber);outline-offset:4px}
 .consent{font-size:.78rem;color:rgba(255,255,255,.55)}
 .err{font-size:.82rem;color:#FFB27A}
 .ok{background:var(--dark-2);border:1px solid rgba(244,169,58,.45);border-radius:var(--r);padding:clamp(24px,5vw,38px);display:grid;gap:12px;align-content:center;min-height:260px}
@@ -364,6 +374,12 @@ html.travado,html.travado body{overflow:hidden}
           <label for="d-zap">WhatsApp (com DDD)</label>
           <input id="d-zap" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(47) 90000-0000" required>
         </div>
+        <fieldset class="entrada">
+          <legend>A entrada das unidades começa em <b>R$ 250 mil</b>. Como está o seu planejamento?</legend>
+          <label class="opc"><input type="radio" name="entrada" value="Já tenho a entrada" required><span>Já tenho a entrada</span></label>
+          <label class="opc"><input type="radio" name="entrada" value="Tenho parte e quero ver as condições"><span>Tenho parte e quero ver as condições</span></label>
+          <label class="opc"><input type="radio" name="entrada" value="Ainda estou me organizando"><span>Ainda estou me organizando</span></label>
+        </fieldset>
         <input type="hidden" name="campanha" id="d-utm-campanha">
         <input type="hidden" name="conjunto-publico" id="d-utm-medium">
         <input type="hidden" name="anuncio" id="d-utm-content">
@@ -701,6 +717,7 @@ html.travado,html.travado body{overflow:hidden}
     if (nome.length < 3) p = 'Informe seu nome completo.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) p = 'Informe um e-mail válido.';
     else if (zap.length < 10) p = 'Informe o WhatsApp com DDD.';
+    else if (!form.querySelector('input[name=entrada]:checked')) p = 'Conte como está o seu planejamento para a entrada.';
     if (p) { err.textContent = p; err.hidden = false; return; }
     err.hidden = true; form.hidden = true; ok.hidden = false;
     ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
