@@ -38,13 +38,13 @@ p{margin:0;line-height:1.7}
 .wrap{padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
 .sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 
-/* logo: HUB pesado + 240 em pé, como na fachada */
-.logo{display:inline-flex;align-items:flex-start;gap:.08em;font-family:"Unbounded",var(--wide);font-weight:800;color:inherit;text-decoration:none;line-height:.8;letter-spacing:-.02em}
-.logo b{font-weight:800;font-size:1em}
-.logo i{font-style:normal;font-size:.34em;writing-mode:vertical-rl;letter-spacing:.02em;line-height:1;margin-top:.02em}
+/* logo oficial (PDF do cliente → SVG), pintado com currentColor via mask */
+.logo{display:inline-block;height:.86em;aspect-ratio:273.28/97.68;flex:none;background:currentColor;color:inherit;text-decoration:none;
+  -webkit-mask:url(/static/hub240/logo-hub240.svg) center/contain no-repeat;mask:url(/static/hub240/logo-hub240.svg) center/contain no-repeat}
 
 .label{font-family:var(--wide);font-size:.7rem;font-weight:400;letter-spacing:.28em;text-transform:uppercase;color:var(--amber)}
 .label--dot{display:inline-flex;align-items:center;gap:12px}
+.hero .label{font-size:.84rem;letter-spacing:.22em}
 .label--dot::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 4px rgba(244,169,58,.16)}
 .hl{font-family:var(--wide);font-weight:300;font-size:clamp(1.75rem,7vw,3.4rem);letter-spacing:-.02em;line-height:1.12}
 .hl strong{font-weight:600;color:var(--amber)}
@@ -71,7 +71,7 @@ p{margin:0;line-height:1.7}
 html.nav-solid .nav{background:rgba(17,19,23,.9);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom-color:var(--line-soft)}
 .nav__in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:var(--navh);
   padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
-.nav .logo{font-size:23px}
+.nav .logo{font-size:28px;color:#EDC370}
 .nav__links{display:none;gap:28px}
 .nav__links a{font-family:var(--wide);font-size:.64rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-70);text-decoration:none;transition:color .2s}
 .nav__links a:hover{color:var(--amber)}
@@ -187,6 +187,13 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible}
 .lz-planta:hover{color:var(--amber-2)}
 
 /* ---------- INVESTIMENTO ---------- */
+.prazo{display:grid;gap:14px;align-items:center;margin-bottom:12px;padding:clamp(22px,5vw,32px);border:1px solid rgba(244,169,58,.35);border-radius:6px;background:linear-gradient(120deg,rgba(244,169,58,.13),rgba(244,169,58,.02) 65%)}
+.prazo[hidden]{display:none}
+.prazo__d{font-family:var(--wide);font-size:.62rem;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-45)}
+.prazo__d b{display:block;font-weight:300;font-size:clamp(2.2rem,9vw,3rem);letter-spacing:-.02em;line-height:1.05;color:var(--amber);text-transform:none;margin-top:6px}
+.prazo__t{font-family:var(--wide);font-weight:300;font-size:clamp(1.15rem,4.6vw,1.5rem);line-height:1.3;letter-spacing:-.01em}
+.prazo__t b{font-weight:500;color:var(--amber)}
+.prazo__t small{display:block;font-family:var(--sans);font-size:.92rem;letter-spacing:0;color:var(--ink-70);margin-top:8px;line-height:1.5}
 .inv__grid{display:grid;gap:12px}
 .card{background:var(--bg-2);border:1px solid var(--line-soft);border-radius:6px;padding:clamp(22px,5vw,32px);display:grid;gap:14px;align-content:start}
 .card__k{font-family:var(--wide);font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;color:var(--ink-45)}
@@ -280,6 +287,7 @@ footer{border-top:1px solid var(--line-soft)}
 html.travado,html.travado body{overflow:hidden}
 
 @media (min-width:880px){
+  .prazo{grid-template-columns:auto 1fr;gap:56px;padding-inline:40px}
   :root{--navh:72px}
   .nav__links{display:flex}
   .nav .btn{opacity:1;visibility:visible}
@@ -324,7 +332,7 @@ html.travado,html.travado body{overflow:hidden}
 
 <nav class="nav" aria-label="Principal">
   <div class="nav__in">
-    <a class="logo" href="#topo" aria-label="Hub 240 — início"><b>HUB</b><i>240</i></a>
+    <a class="logo" href="#topo" aria-label="Hub 240 — início"></a>
     <div class="nav__links">
       <a href="#apartamentos">Apartamentos</a>
       <a href="#lazer">Lazer</a>
@@ -506,6 +514,10 @@ html.travado,html.travado body{overflow:hidden}
     <h2 class="hl">Feito para <strong>render</strong> na temporada e fora dela.</h2>
     <p class="say">Médias de locação por temporada na Costa Esmeralda, levantadas pela incorporadora para o lançamento.</p>
   </div>
+  <div class="prazo">
+    <p class="prazo__d">Pronto em<b>set/2027</b></p>
+    <p class="prazo__t">Rentabilize em menos de <b data-meses>10 meses</b>.<small>Entrega prevista para setembro de 2027, a tempo da temporada de verão 2027/2028.</small></p>
+  </div>
   <div class="inv__grid">
     <div class="card">
       <p class="card__k">Alta temporada · dez a fev</p>
@@ -553,6 +565,7 @@ html.travado,html.travado body{overflow:hidden}
       <dl class="dist">
         <div><dt>Av. Hironildo Conceição</dt><dd>400 m</dd></div>
         <div><dt>Praia</dt><dd>800 m</dd></div>
+        <div><dt>Píer e molhe</dt><dd>800 m</dd></div>
         <div><dt>BR-101</dt><dd>11 km</dd></div>
         <div><dt>Balneário Camboriú</dt><dd>24,4 km</dd></div>
         <div><dt>Aeroporto de Navegantes</dt><dd>56,2 km</dd></div>
@@ -568,7 +581,7 @@ html.travado,html.travado body{overflow:hidden}
   <div class="obra">
     <div>
       <p class="label">Obra</p>
-      <p class="say" style="margin-top:10px">Em construção desde outubro de 2023.</p>
+      <p class="say" style="margin-top:10px">Em construção desde outubro de 2023, com entrega prevista para setembro de 2027.</p>
     </div>
     <div class="obra__l">
       <p class="obra__d">Início<b>out/2023</b></p>
@@ -626,7 +639,7 @@ html.travado,html.travado body{overflow:hidden}
 
 <footer>
   <div class="wrap foot">
-    <span class="logo" aria-label="Hub 240"><b>HUB</b><i>240</i></span>
+    <span class="logo" role="img" aria-label="Hub 240"></span>
     <small>Hub 240 — Rua Leonor Baron, 240, Balneário Perequê, Porto Belo/SC.<br>
     Imagens meramente ilustrativas. Projeto, metragens e condições sujeitos a alteração sem aviso prévio.<br>
     Estimativas de locação não constituem promessa de rentabilidade.</small>
@@ -799,6 +812,22 @@ html.travado,html.travado body{overflow:hidden}
     });
   });
   mostra(0);
+  // passa sozinha a cada 4,5 s enquanto a vitrine está na tela; para com o mouse em cima
+  // e na tela cheia; seta, arraste ou filtro reiniciam a contagem
+  var autoT = null, autoVis = false, autoMouse = false;
+  var autoRoda = function () {
+    clearInterval(autoT); autoT = null;
+    if (autoVis && !autoMouse && tela.hidden && !document.hidden) autoT = setInterval(function () { mostra(atual + 1); }, 4500);
+  };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (es) { autoVis = es[0].isIntersecting; autoRoda(); }, { threshold: 0.35 }).observe(quadro);
+  } else { autoVis = true; autoRoda(); }
+  document.addEventListener('visibilitychange', autoRoda);
+  new MutationObserver(autoRoda).observe(tela, { attributes: true, attributeFilter: ['hidden'] });
+  quadro.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { autoMouse = true; autoRoda(); } });
+  quadro.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') { autoMouse = false; autoRoda(); } });
+  quadro.addEventListener('pointerup', function () { setTimeout(autoRoda, 0); });
+  document.addEventListener('click', function (e) { if (e.target.closest('.chip, #vitAnt, #vitProx')) autoRoda(); });
 
   /* ---- formulário (front-end apenas) ---- */
   var form = document.getElementById('lead'), err = document.getElementById('d-err'), ok = document.getElementById('d-ok');
@@ -818,6 +847,16 @@ html.travado,html.travado body{overflow:hidden}
     if (problem) { err.textContent = problem; err.hidden = false; return; }
     err.hidden = true; form.hidden = true; ok.hidden = false;
     ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+})();
+
+/* "menos de X meses": conta até o fim de set/2027 e arredonda pra cima; some depois da entrega */
+(function () {
+  var fim = new Date(2027, 9, 1), hoje = new Date();
+  var m = Math.ceil((fim - hoje) / (1000 * 60 * 60 * 24 * 30.44));
+  document.querySelectorAll('[data-meses]').forEach(function (el) {
+    if (m < 1) { var c = el.closest('.prazo'); if (c) c.hidden = true; return; }
+    el.textContent = m === 1 ? '1 mês' : m + ' meses';
   });
 })();
 </script>

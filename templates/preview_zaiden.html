@@ -239,7 +239,7 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
 .loc dd{font-family:var(--display);font-size:1.3rem;color:var(--brand);font-variant-numeric:tabular-nums;white-space:nowrap}
 .loc img{width:100%;height:clamp(230px,46vw,420px);object-fit:cover}
 .aerea{position:relative;line-height:0}
-.loc .aerea__mark{position:absolute;left:50%;top:30%;transform:translate(-50%,-50%);
+.loc .aerea__mark{position:absolute;left:50%;top:23.5%;transform:translate(-50%,-50%);
   width:min(44%,230px);height:auto;object-fit:contain;
   filter:brightness(0) invert(1) drop-shadow(0 1px 10px rgba(14,20,26,.8)) drop-shadow(0 0 26px rgba(14,20,26,.55))}
 .addr{background:var(--sand-2);padding:clamp(18px,4vw,26px);display:grid;gap:9px;margin-top:14px}
@@ -260,7 +260,13 @@ html.nav-solid .nav .btn{opacity:1;visibility:visible;transform:none}
     linear-gradient(160deg,#3A2C26 0%,#2C211C 48%,#241A16 100%)}
 .form-sec .hl{color:var(--sand)}
 .form-sec .hl em{color:var(--brand-soft)}
-.form-in{display:grid;gap:clamp(26px,5vw,56px);position:relative}
+.form-in{display:grid;grid-template-columns:minmax(0,1fr) 36%;grid-template-areas:"head head" "say torre" "form form";column-gap:18px;row-gap:0;position:relative}
+.form-in > .form-head{grid-area:head}
+.form-in > .say{grid-area:say;align-self:center;margin:0}
+/* torre de corpo inteiro: no celular ao lado do texto, no desktop coluna inteira */
+.form-torre{grid-area:torre;margin:0;aspect-ratio:1052/1600;overflow:hidden;align-self:center}
+.form-torre img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
+.form-in > .form-box{grid-area:form;margin-top:clamp(28px,6vw,48px)}
 .form-sec .say{color:rgba(243,239,232,.82)}
 form{display:grid;gap:16px}
 .field{display:grid;gap:7px}
@@ -318,7 +324,9 @@ footer{background:var(--sand-2)}
   .cell.big{grid-column:span 2}
   .loc{grid-template-columns:1fr 1.15fr;align-items:start}
   .pay{display:grid;grid-template-columns:1fr 1fr;column-gap:48px}
-  .form-in{grid-template-columns:1fr 1fr}
+  .form-in{grid-template-columns:minmax(0,.72fr) minmax(0,1fr);grid-template-areas:"torre head" "torre say" "torre form";grid-template-rows:auto auto 1fr;column-gap:clamp(40px,5vw,80px)}
+  .form-torre{aspect-ratio:auto;align-self:stretch;min-height:520px}
+  .form-in > .say{align-self:start}
   .dock{display:none}
   .foot{padding-block:40px 40px}
 }
@@ -571,14 +579,13 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 <section class="sec form-sec" id="contato">
   <div class="wrap">
     <div class="form-in">
-      <div>
-        <div class="sec__head">
-          <p class="label label--light">Fale com um especialista</p>
-          <h2 class="hl">Valores, plantas e <em>disponibilidade.</em></h2>
-        </div>
-        <p class="say">Preencha seus dados e um especialista entra em contato com as unidades frente mar ainda disponíveis.</p>
+      <div class="sec__head form-head">
+        <p class="label label--light">Fale com um especialista</p>
+        <h2 class="hl">Valores, plantas e <em>disponibilidade.</em></h2>
       </div>
-      <div>
+      <p class="say">Preencha seus dados e um especialista entra em contato com as unidades frente mar ainda disponíveis.</p>
+      <figure class="form-torre"><img src="/static/zaiden/torre.webp" alt="Torre do Zaiden vista de baixo, de corpo inteiro, ao entardecer" loading="lazy" decoding="async"></figure>
+      <div class="form-box">
         <form id="lead" novalidate>
           <div class="field">
             <label for="d-nome">Nome completo</label>

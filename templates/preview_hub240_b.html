@@ -39,13 +39,13 @@ h1,h2,h3{margin:0;line-height:1.08;text-wrap:balance}
 p{margin:0;line-height:1.65}
 .wrap{padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
 
-.logo{display:inline-flex;align-items:flex-start;gap:.08em;font-family:"Unbounded",var(--wide);font-weight:800;color:inherit;text-decoration:none;line-height:.8;letter-spacing:-.02em}
-.logo b{font-weight:800}
-.logo i{font-style:normal;font-size:.34em;writing-mode:vertical-rl;line-height:1;margin-top:.02em}
+.logo{display:inline-block;height:.86em;aspect-ratio:273.28/97.68;flex:none;background:currentColor;color:inherit;text-decoration:none;
+  -webkit-mask:url(/static/hub240/logo-hub240.svg) center/contain no-repeat;mask:url(/static/hub240/logo-hub240.svg) center/contain no-repeat}
 
 .tag{display:inline-flex;align-items:center;gap:10px;font-family:var(--wide);font-size:.64rem;font-weight:500;letter-spacing:.2em;text-transform:uppercase;color:var(--ink)}
 .tag::before{content:"";width:22px;height:8px;border-radius:99px;background:var(--amber)}
 .tag--light{color:#fff}
+.hero .tag{font-size:.78rem;letter-spacing:.18em}
 .h2{font-family:var(--wide);font-weight:500;font-size:clamp(1.7rem,7.2vw,3.3rem);letter-spacing:-.035em}
 .h2 mark{background:linear-gradient(transparent 58%,var(--amber) 58%,var(--amber) 92%,transparent 92%);color:inherit;padding:0 .08em}
 .say{color:var(--ink-70);font-size:1.02rem;max-width:56ch}
@@ -68,7 +68,7 @@ p{margin:0;line-height:1.65}
 .nav{position:fixed;top:0;left:0;right:0;z-index:55;padding-top:env(safe-area-inset-top,0px);color:#fff;transition:background-color .3s,color .3s,border-color .3s;border-bottom:1px solid transparent}
 html.nav-solid .nav{background:rgba(237,235,230,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:var(--ink);border-bottom-color:var(--line-soft)}
 .nav__in{display:flex;align-items:center;justify-content:space-between;gap:16px;height:var(--navh);padding-left:var(--gut);padding-right:var(--gutr);max-width:1320px;margin:0 auto}
-.nav .logo{font-size:23px}
+.nav .logo{font-size:28px}
 .nav__links{display:none;gap:28px}
 .nav__links a{font-family:var(--wide);font-size:.62rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;color:inherit;opacity:.8;text-decoration:none}
 .nav__links a:hover{opacity:1}
@@ -140,6 +140,13 @@ form .btn{width:100%;margin-top:4px}
 
 /* ---------- SIMULADOR ---------- */
 .sim-sec{background:var(--paper);border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
+.prazo{display:grid;gap:14px;align-items:center;margin-bottom:18px;padding:clamp(22px,5vw,30px);border-radius:var(--r);background:var(--ink);color:#fff}
+.prazo[hidden]{display:none}
+.prazo__d{font-family:var(--wide);font-size:.62rem;font-weight:500;letter-spacing:.18em;text-transform:uppercase;color:rgba(255,255,255,.6)}
+.prazo__d b{display:block;font-weight:400;font-size:clamp(2.2rem,9vw,3rem);letter-spacing:-.02em;line-height:1.05;color:var(--amber);text-transform:none;margin-top:6px}
+.prazo__t{font-family:var(--wide);font-weight:400;font-size:clamp(1.15rem,4.6vw,1.5rem);line-height:1.3;letter-spacing:-.01em}
+.prazo__t b{font-weight:500;color:var(--amber)}
+.prazo__t small{display:block;font-family:var(--sans);font-weight:300;font-size:.92rem;letter-spacing:0;color:rgba(255,255,255,.74);margin-top:8px;line-height:1.5}
 .sim{display:grid;gap:18px}
 .sim__tipo{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:6px;border-radius:999px;max-width:520px}
 .sim__tipo button{border:0;border-radius:999px;background:transparent;cursor:pointer;padding:1em .6em;color:var(--ink-70);
@@ -253,6 +260,7 @@ footer{background:var(--dark);color:rgba(255,255,255,.6)}
 html.travado,html.travado body{overflow:hidden}
 
 @media (min-width:880px){
+  .prazo{grid-template-columns:auto 1fr;gap:56px;padding-inline:40px}
   :root{--navh:72px}
   .nav__links{display:flex}
   .nav .btn{opacity:1;visibility:visible}
@@ -300,7 +308,7 @@ html.travado,html.travado body{overflow:hidden}
 
 <nav class="nav" aria-label="Principal">
   <div class="nav__in">
-    <a class="logo" href="#topo" aria-label="Hub 240 — início"><b>HUB</b><i>240</i></a>
+    <a class="logo" href="#topo" aria-label="Hub 240 — início"></a>
     <div class="nav__links">
       <a href="#plantas">Plantas</a>
       <a href="#simulador">Simulador</a>
@@ -420,6 +428,10 @@ html.travado,html.travado body{overflow:hidden}
       <h2 class="h2">Quanto o seu apartamento <mark>pode render?</mark></h2>
       <p class="say">Os valores iniciais são as médias de locação da Costa Esmeralda usadas no estudo do lançamento. Ajuste diária e ocupação para fazer a sua conta.</p>
     </div>
+    <div class="prazo">
+      <p class="prazo__d">Pronto em<b>set/2027</b></p>
+      <p class="prazo__t">Rentabilize em menos de <b data-meses>10 meses</b>.<small>Entrega prevista para setembro de 2027, a tempo da temporada de verão 2027/2028.</small></p>
+    </div>
     <div class="sim">
       <div class="sim__tipo" role="group" aria-label="Tipologia">
         <button type="button" id="sim-st" aria-pressed="true">Studio · 42,72 m²</button>
@@ -509,11 +521,13 @@ html.travado,html.travado body{overflow:hidden}
     <div>
       <dl class="dist">
         <div class="d1"><dt>da praia</dt><dd>800 m</dd></div>
+        <div><dt>do píer e do molhe</dt><dd>800 m</dd></div>
         <div><dt>da Av. Hironildo Conceição, via comercial</dt><dd>400 m</dd></div>
         <div><dt>da BR-101</dt><dd>11 km</dd></div>
         <div><dt>de Balneário Camboriú</dt><dd>24,4 km</dd></div>
         <div><dt>do Aeroporto de Navegantes</dt><dd>56,2 km</dd></div>
         <div><dt>do Beto Carrero World</dt><dd>61,8 km</dd></div>
+        <div><dt>do Aeroporto de Florianópolis</dt><dd>76,6 km</dd></div>
       </dl>
       <p class="addr"><b>Rua Leonor Baron, 240</b> · Balneário Perequê, Porto Belo/SC</p>
     </div>
@@ -546,13 +560,13 @@ html.travado,html.travado body{overflow:hidden}
       <h2 class="h2">Unidades de 2027 com <mark>condição de lançamento.</mark></h2>
       <a class="btn" href="#contato">Falar com um especialista</a>
     </div>
-    <span class="logo" aria-hidden="true"><b>HUB</b><i>240</i></span>
+    <span class="logo" aria-hidden="true"></span>
   </div>
 </section>
 
 <footer>
   <div class="wrap foot">
-    <span class="logo" aria-label="Hub 240"><b>HUB</b><i>240</i></span>
+    <span class="logo" role="img" aria-label="Hub 240"></span>
     <small>Hub 240 — Rua Leonor Baron, 240, Balneário Perequê, Porto Belo/SC.<br>
     Imagens meramente ilustrativas. Projeto, metragens e condições sujeitos a alteração sem aviso prévio.<br>
     Estimativas e simulações de locação não constituem promessa de rentabilidade.</small>
@@ -690,6 +704,16 @@ html.travado,html.travado body{overflow:hidden}
     if (p) { err.textContent = p; err.hidden = false; return; }
     err.hidden = true; form.hidden = true; ok.hidden = false;
     ok.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  });
+})();
+
+/* "menos de X meses": conta até o fim de set/2027 e arredonda pra cima; some depois da entrega */
+(function () {
+  var fim = new Date(2027, 9, 1), hoje = new Date();
+  var m = Math.ceil((fim - hoje) / (1000 * 60 * 60 * 24 * 30.44));
+  document.querySelectorAll('[data-meses]').forEach(function (el) {
+    if (m < 1) { var c = el.closest('.prazo'); if (c) c.hidden = true; return; }
+    el.textContent = m === 1 ? '1 mês' : m + ' meses';
   });
 })();
 </script>
