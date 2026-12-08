@@ -383,6 +383,8 @@ html.travado,html.travado body{overflow:hidden}
         <input type="hidden" name="campanha" id="d-utm-campanha">
         <input type="hidden" name="conjunto-publico" id="d-utm-medium">
         <input type="hidden" name="anuncio" id="d-utm-content">
+        <input type="hidden" name="utm_source" id="d-utm-source">
+        <input type="hidden" name="utm_term" id="d-utm-term">
         <p class="err" id="d-err" hidden></p>
         <button class="btn btn--amber" type="submit">Receber material completo</button>
         <p class="consent">Ao enviar, você autoriza o contato sobre o Hub 240.</p>
@@ -611,7 +613,7 @@ html.travado,html.travado body{overflow:hidden}
   navState(); window.addEventListener('scroll', navState, { passive: true });
 
   var q = new URLSearchParams(location.search);
-  [['d-utm-campanha','utm_campaign'],['d-utm-medium','utm_medium'],['d-utm-content','utm_content']].forEach(function (p) {
+  [['d-utm-campanha','utm_campaign'],['d-utm-medium','utm_medium'],['d-utm-content','utm_content'],['d-utm-source','utm_source'],['d-utm-term','utm_term']].forEach(function (p) {
     var el = document.getElementById(p[0]); if (el) el.value = q.get(p[1]) || '';
   });
 

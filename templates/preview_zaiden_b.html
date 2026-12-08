@@ -534,6 +534,8 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
           <input type="hidden" name="campanha" id="d-utm-campanha">
           <input type="hidden" name="conjunto-publico" id="d-utm-medium">
           <input type="hidden" name="anuncio" id="d-utm-content">
+          <input type="hidden" name="utm_source" id="d-utm-source">
+          <input type="hidden" name="utm_term" id="d-utm-term">
           <p class="err" id="d-err" hidden></p>
           <button class="btn" type="submit">Receber informações</button>
           <p class="consent">Ao enviar, você autoriza o contato sobre o Zaiden Oásis Residence.</p>
@@ -866,7 +868,7 @@ html{scroll-behavior:smooth;scroll-padding-top:calc(var(--navh) + env(safe-area-
 
   /* ---- UTMs ---- */
   var q = new URLSearchParams(location.search);
-  [['d-utm-campanha', 'utm_campaign'], ['d-utm-medium', 'utm_medium'], ['d-utm-content', 'utm_content']]
+  [['d-utm-campanha', 'utm_campaign'], ['d-utm-medium', 'utm_medium'], ['d-utm-content', 'utm_content'], ['d-utm-source', 'utm_source'], ['d-utm-term', 'utm_term']]
     .forEach(function (pair) {
       var el = document.getElementById(pair[0]);
       if (el) el.value = q.get(pair[1]) || '';
