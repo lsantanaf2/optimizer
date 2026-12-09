@@ -707,15 +707,22 @@ html.travado,html.travado body{overflow:hidden}
   /* ---- formulário (front-end apenas) ---- */
   var form = R('lead'), err = R('d-err'), ok = R('d-ok');
   function digits(v) { return (v || '').replace(/\D/g, ''); }
+  /* Autopreenchimento do navegador manda '+55 47 9...' ou '047 9...'. Sem tirar
+     o DDI e o zero antes de cortar em 11, os ULTIMOS digitos e que se perdiam. */
+  function soZap(v) {
+    var d = digits(v).replace(/^0+/, '');
+    if (d.length > 11 && d.indexOf('55') === 0) { d = d.slice(2).replace(/^0+/, ''); }
+    return d.slice(0, 11);
+  }
   R('d-zap').addEventListener('input', function (e) {
-    var d = digits(e.target.value).slice(0, 11), out = d;
+    var d = soZap(e.target.value), out = d;
     if (d.length > 2) out = '(' + d.slice(0, 2) + ') ' + d.slice(2);
     if (d.length > 7) out = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length > 10 ? 7 : 6) + '-' + d.slice(d.length > 10 ? 7 : 6);
     e.target.value = out;
   });
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    var nome = form.nome.value.trim(), mail = form['e-mail'].value.trim(), zap = digits(form.whatsapp.value), p = '';
+    var nome = form.nome.value.trim(), mail = form['e-mail'].value.trim(), zap = soZap(form.whatsapp.value), p = '';
     if (nome.length < 3) p = 'Informe seu nome completo.';
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) p = 'Informe um e-mail válido.';
     else if (zap.length < 10) p = 'Informe o WhatsApp com DDD.';
