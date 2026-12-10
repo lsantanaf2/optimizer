@@ -268,8 +268,12 @@ def _fetch_miniaturas(cfg, ad_ids, token):
         return {}
     d = meta_get(f'{GRAPH_BASE}/', {
         'access_token': token, 'ids': ','.join(ad_ids),
-        'fields': ('account_id,effective_status,'
-                   'creative{thumbnail_url,image_url,instagram_permalink_url}'),
+        # thumbnail_url padrão vem em 64x64 e fica borrado no card: pede a
+        # miniatura grande e prefere o image_url (arquivo original) quando há.
+        'fields': ('account_id,effective_status,preview_shareable_link,'
+                   'creative.thumbnail_width(720).thumbnail_height(720)'
+                   '{thumbnail_url,image_url,instagram_permalink_url,'
+                   'object_story_spec{video_data{image_url},link_data{picture}}}'),
     }, timeout=60, account=_acct(cfg))
     conta = cfg['ad_account_id'].replace('act_', '')
     out = {}
@@ -281,8 +285,15 @@ def _fetch_miniaturas(cfg, ad_ids, token):
         if str(a.get('account_id', '')).replace('act_', '') != conta:
             continue
         cr = a.get('creative') or {}
-        out[ad_id] = {'thumb': cr.get('thumbnail_url') or cr.get('image_url'),
-                      'link': cr.get('instagram_permalink_url'),
+        spec = cr.get('object_story_spec') or {}
+        out[ad_id] = {'thumb': (cr.get('image_url')
+                                or (spec.get('video_data') or {}).get('image_url')
+                                or (spec.get('link_data') or {}).get('picture')
+                                or cr.get('thumbnail_url')),
+                      # Post no Instagram; sem ele (catálogo, dinâmico), a
+                      # prévia pública do anúncio.
+                      'link': (cr.get('instagram_permalink_url')
+                               or a.get('preview_shareable_link')),
                       'ativo': a.get('effective_status') == 'ACTIVE'}
     return out
 

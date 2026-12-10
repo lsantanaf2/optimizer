@@ -108,7 +108,15 @@
   .st.off{background:rgba(42,42,94,.95);color:var(--text-muted)}
   .cri-b{padding:12px 14px;display:flex;flex-direction:column;gap:9px;flex:1}
   .cri-n{font-size:.8rem;line-height:1.35;word-break:break-word}
-  .cri-n a{color:var(--accent-soft);text-decoration:none}
+  .cri-n a{color:#AEB6FF;font-weight:600;text-decoration:underline;text-underline-offset:3px;
+    text-decoration-thickness:1px}
+  .cri-n a:hover{color:#fff}
+  a.cri-img{display:block;cursor:pointer}
+  a.cri-img::after{content:'Ver anúncio ↗';position:absolute;left:0;right:0;bottom:0;padding:8px;
+    background:linear-gradient(transparent,rgba(7,7,24,.9));font-size:.72rem;font-weight:600;
+    text-align:center;opacity:0;transition:opacity .15s}
+  a.cri-img:hover::after{opacity:1}
+  .cri-img{image-rendering:auto}
   .cri-hero{display:flex;align-items:baseline;gap:8px}
   .cri-hero b{font-size:1.3rem}
   .cri-hero span{font-size:.7rem;color:var(--text-muted)}
@@ -422,9 +430,9 @@ function htmlCriativos(cs, tipo) {
       : [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
          ['Carrinhos', num(c.carrinho)], ['Checkouts', num(c.checkout)], ['CPA', brl(c.cpa)]];
     return `<div class="cri">
-      <div class="cri-img" style="${thumb ? `background-image:url('${esc(thumb)}')` : ''}">
+      <${link ? `a href="${esc(link)}" target="_blank" rel="noopener"` : 'div'} class="cri-img" style="${thumb ? `background-image:url('${esc(thumb)}')` : ''}">
         <span class="pos">#${i + 1}</span>
-        ${c.ativo != null ? `<span class="st ${c.ativo ? 'on' : 'off'}">${c.ativo ? 'ativo' : 'pausado'}</span>` : ''}</div>
+        ${c.ativo != null ? `<span class="st ${c.ativo ? 'on' : 'off'}">${c.ativo ? 'ativo' : 'pausado'}</span>` : ''}</${link ? 'a' : 'div'}>
       <div class="cri-b"><div class="cri-n">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome)}</div>
         <div class="cri-hero">${hero}</div>
         <div class="cri-m">${met.map(([l, v]) => `<div><small>${l}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
