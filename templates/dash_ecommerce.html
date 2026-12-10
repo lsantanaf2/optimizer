@@ -129,6 +129,11 @@
     text-align:center;opacity:0;transition:opacity .15s}
   a.cri-img:hover::after{opacity:1}
   .cri-img{image-rendering:auto}
+  thead th{cursor:pointer;user-select:none}
+  thead th:hover{color:var(--text)}
+  thead th[data-ord]{color:var(--text)}
+  thead th[data-ord="desc"]::after{content:' ▼';font-size:.7em}
+  thead th[data-ord="asc"]::after{content:' ▲';font-size:.7em}
   a.tbl-link{color:#AEB6FF;font-weight:600;text-decoration:underline;text-underline-offset:3px}
   a.tbl-link:hover{color:#fff}
   .cri-hero{display:flex;align-items:baseline;gap:8px}
@@ -537,6 +542,38 @@ function renderGrafico(s) {
     },
   });
 }
+
+// Ordenação por coluna em qualquer tabela: clique no cabeçalho ordena,
+// clique de novo inverte. Ao abrir, cada tabela vem na ordem padrão
+// (investimento, do maior para o menor). "—" vai sempre para o fim.
+function valorCelula(td) {
+  const t = (td.textContent || '').replace('↗', '').trim();
+  if (!t || t === '—') return null;
+  const n = t.replace(/R\$|%|x$/g, '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(n) ? parseFloat(n) : t.toLowerCase();
+}
+document.addEventListener('click', ev => {
+  if (ev.target.closest('.dica')) return;
+  const th = ev.target.closest('thead th');
+  if (!th) return;
+  const tabela = th.closest('table'), corpo = tabela.tBodies[0];
+  if (!corpo) return;
+  const col = Array.from(th.parentNode.children).indexOf(th);
+  const texto = col === 0;
+  const dir = th.dataset.ord === 'desc' ? 'asc' : (th.dataset.ord === 'asc' ? 'desc' : (texto ? 'asc' : 'desc'));
+  th.parentNode.querySelectorAll('th').forEach(h => { delete h.dataset.ord; });
+  th.dataset.ord = dir;
+  const linhas = Array.from(corpo.rows);
+  linhas.sort((a, b) => {
+    const va = valorCelula(a.cells[col]), vb = valorCelula(b.cells[col]);
+    if (va === null && vb === null) return 0;
+    if (va === null) return 1;
+    if (vb === null) return -1;
+    const r = (typeof va === 'number' && typeof vb === 'number') ? va - vb : String(va).localeCompare(String(vb), 'pt-BR');
+    return dir === 'asc' ? r : -r;
+  });
+  linhas.forEach(l => corpo.appendChild(l));
+});
 
 document.addEventListener('DOMContentLoaded', () => load(false));
 </script>
