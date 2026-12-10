@@ -401,6 +401,34 @@ def _funil(t, segmento, alcance=None):
     return {'etapas': etapas, 'alcance': alcance, 'frequencia': freq}
 
 
+def _consolidar_criativos(rows, mini):
+    """Marca em cada linha o criativo a que ela pertence (`r['criativo']`).
+
+    Dois anúncios são o mesmo criativo se têm o MESMO NOME ou o MESMO POST.
+    Só o post não basta: duplicar um anúncio em outro conjunto cria um post
+    novo no Instagram ("AD CARROSSEL" virava 5 cards). Só o nome também não:
+    o mesmo post sobe com nomes diferentes ("DEZ26 FINAL DE ANO 03" e
+    "POST - Que comece a temporada"). União dos dois critérios.
+    """
+    pai = {}
+
+    def raiz(x):
+        pai.setdefault(x, x)
+        while pai[x] != x:
+            pai[x] = pai[pai[x]]
+            x = pai[x]
+        return x
+
+    for r in rows:
+        nome = f'nome:{r["ad"]}'
+        raiz(nome)
+        chave = (mini.get(r['ad_id']) or {}).get('chave')
+        if chave:
+            pai[raiz(f'post:{chave}')] = raiz(nome)
+    for r in rows:
+        r['criativo'] = raiz(f'nome:{r["ad"]}')
+
+
 def _agrupar(rows, chave):
     grupos = {}
     for r in rows:
@@ -558,10 +586,7 @@ def ecommerce_data(slug):
     except Exception as e:
         mini = {}
         logger.warning(f'[ecommerce:{slug}] miniaturas falharam: {e}')
-    for r in rows:
-        m = mini.get(r['ad_id']) or {}
-        # Sem identidade, cai no nome — o mesmo nome continua junto.
-        r['criativo'] = m.get('chave') or f'nome:{r["ad"]}'
+    _consolidar_criativos(rows, mini)
 
     segmentos = {}
     for seg, scfg in cfg['segmentos'].items():
