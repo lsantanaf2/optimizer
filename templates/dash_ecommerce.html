@@ -111,8 +111,8 @@
 
   /* Criativos */
   .cri-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-  .cri{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
-  .cri-img{aspect-ratio:1/1;background:var(--bg-deep) center/cover no-repeat;position:relative}
+  .cri{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);display:flex;flex-direction:column}
+  .cri-img{border-radius:var(--r-card) var(--r-card) 0 0;overflow:hidden;aspect-ratio:1/1;background:var(--bg-deep) center/cover no-repeat;position:relative}
   .cri-img .pos{position:absolute;top:8px;left:8px;background:rgba(7,7,24,.85);border-radius:6px;
     padding:3px 8px;font-size:.7rem;font-weight:700}
   .cri-img .st{position:absolute;top:8px;right:8px;border-radius:6px;padding:3px 8px;font-size:.64rem;font-weight:600}
@@ -210,6 +210,15 @@ const dica = t => `<span class="dica" data-dica="${esc(t)}">?</span>`;
 const urlSeguro = u => /^https:\/\//.test(u || '') ? u : '';
 
 let DADOS = null, SEG = 'ecommerce', grafico = null;
+const EXPLICA_3 = 'Conversa engajada: a pessoa mandou 3 ou mais mensagens no WhatsApp depois de clicar no anúncio. Separa quem só deu um oi de quem realmente conversou sobre comprar.';
+const EXPLICA_C3 = 'Investido no criativo ÷ conversas engajadas (3 ou mais mensagens). Quanto custou cada conversa de verdade.';
+// Explicação das etapas do funil para quem não é do ramo.
+const EXPLICA_ETAPA = {
+  conversas: 'Pessoas que clicaram no anúncio e abriram uma conversa no WhatsApp da loja.',
+  conversa_3: EXPLICA_3,
+  produto: 'Páginas de produto vistas. Uma visita costuma ver vários produtos, por isso passa do número de visitas.',
+  lpv: 'Cliques que chegaram a carregar o site.',
+};
 
 // Ícones das abas (traço, herdam a cor do texto).
 const ICONES = {
@@ -327,7 +336,7 @@ function htmlFunil(f) {
     const razao = e.formato === 'razao', suspeita = temTaxa && !razao && e.taxa > 100;
     const taxaTxt = razao ? Number(e.taxa).toLocaleString('pt-BR', {maximumFractionDigits: 1}) : pct(e.taxa);
     return `<div class="step" style="width:${larguras[i] || 74}%">
-      <div class="step-l">${esc(e.label)}</div><div class="step-v num">${num(e.valor)}</div>
+      <div class="step-l">${esc(e.label)}${EXPLICA_ETAPA[e.key] ? dica(EXPLICA_ETAPA[e.key]) : ''}</div><div class="step-v num">${num(e.valor)}</div>
       ${e.custo != null ? `<div class="step-cost"><small>${esc(e.custo_label)}</small><b class="num">${brl(e.custo)}</b></div>` : ''}
       ${temTaxa ? `<div class="rate ${suspeita ? 'warn' : ''}" ${suspeita ? 'title="Acima de 100%: o evento conta mais de uma vez por pessoa (ex.: vários produtos vistos por visita)."' : ''}>
         ${suspeita ? '⚠ ' : ''}${taxaTxt} <small>${esc(e.taxa_label)}</small></div>` : ''}</div>`;
@@ -410,7 +419,7 @@ function htmlLoja(s) {
     card('💸 Investido', brl(t.custo), delta(t.custo, a.custo), 'Gasto com os 12,15% de imposto da Meta.'),
     card('💬 Conversas', num(t.conversas), delta(t.conversas, a.conversas), 'Conversas iniciadas no WhatsApp a partir dos anúncios.'),
     card('🎯 Custo por conversa', brl(t.custo_conversa), delta(t.custo_conversa, a.custo_conversa, true), 'Investido ÷ conversas iniciadas.'),
-    card('🗨️ Engajadas (3+ msgs)', num(t.conversa_3), `${pct(t.taxa_engajada, 0)} das conversas · ${brl(t.custo_conversa_3)} cada`, 'Conversas em que a pessoa mandou 3 ou mais mensagens — sinal de interesse real.'),
+    card('🗨️ Engajadas (3+ msgs)', num(t.conversa_3), `${pct(t.taxa_engajada, 0)} das conversas · ${brl(t.custo_conversa_3)} cada`, EXPLICA_3),
     card('👁️ Alcance', num(t.alcance), `freq. ${t.frequencia != null ? t.frequencia.toFixed(2) + 'x' : '—'}`, 'Pessoas diferentes atingidas na região da loja.'),
     card('🖱️ CTR', pct(t.ctr), delta(t.ctr, a.ctr), 'Cliques ÷ impressões.'),
   ].join('');
@@ -448,7 +457,7 @@ function htmlCriativos(cs, tipo) {
       : `<b class="num">${num(c.compra)}</b><span>compras · ROAS ${xx(c.roas)}</span>`;
     const met = tipo === 'loja'
       ? [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
-         ['3+ msgs', num(c.conversa_3)], ['Custo 3+ msgs', brl(c.custo_conversa_3)], ['CPM', brl(c.cpm)]]
+         ['3+ msgs', num(c.conversa_3), EXPLICA_3], ['Custo 3+ msgs', brl(c.custo_conversa_3), EXPLICA_C3], ['CPM', brl(c.cpm)]]
       : [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
          ['Carrinhos', num(c.carrinho)], ['Checkouts', num(c.checkout)], ['CPA', brl(c.cpa)]];
     return `<div class="cri">
@@ -458,10 +467,10 @@ function htmlCriativos(cs, tipo) {
       <div class="cri-b"><div class="cri-n">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome)}</div>
         ${(c.tambem || []).length ? `<div class="dim" style="font-size:.68rem;line-height:1.4">também rodou como: ${c.tambem.map(esc).join(' · ')}</div>` : ''}
         <div class="cri-hero">${hero}</div>
-        <div class="cri-m">${met.map(([l, v]) => `<div><small>${l}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
+        <div class="cri-m">${met.map(([l, v, ex]) => `<div><small>${l}${ex ? dica(ex) : ''}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
   }).join('');
   const cab = tipo === 'loja'
-    ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs</th><th>Custo 3+ msgs</th>'
+    ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs ${dica(EXPLICA_3)}</th><th>Custo 3+ msgs ${dica(EXPLICA_C3)}</th>'
     : '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CTR</th><th>Hook</th><th>Visitas</th><th>Viu produto</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = ord.map(c => tipo === 'loja'
     ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td><td>${brl(c.custo_conversa_3)}</td></tr>`
