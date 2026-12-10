@@ -253,7 +253,11 @@ form .btn{margin-top:6px;width:100%}
 .ok h3{font-family:var(--wide);font-weight:300;font-size:2rem}
 .ok p{color:var(--ink-70)}
 .ok > .label,.ok > .tag{white-space:normal;overflow-wrap:anywhere}
-.ok__zap{margin-top:10px;width:100%;text-align:center}
+.ok__zap{margin-top:10px;width:100%;text-align:center;background:#25D366;color:#07300F;border:0;animation:zapHalo 2.8s ease-in-out infinite}
+/* Halo que respira: chama o olho para o botao sem piscar. */
+@keyframes zapHalo{0%,100%{box-shadow:0 0 0 0 rgba(37,211,102,.45),0 8px 22px rgba(37,211,102,.2)}50%{box-shadow:0 0 0 12px rgba(37,211,102,0),0 10px 30px rgba(37,211,102,.42)}}
+/* Quem pediu menos movimento no sistema ve o halo parado, nao o botao cru. */
+@media (prefers-reduced-motion:reduce){.ok__zap{animation:none;box-shadow:0 0 0 4px rgba(37,211,102,.22),0 8px 22px rgba(37,211,102,.25)}}
 
 /* ---------- CTA FINAL / RODAPÉ ---------- */
 .fim{position:relative;overflow:hidden;min-height:clamp(420px,90vw,620px);display:flex;align-items:flex-end}
