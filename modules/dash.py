@@ -721,7 +721,13 @@ def dash_list():
          'url': url_com_token(f'/dash/seguidores/{slug}', f'seguidores:{slug}')}
         for slug, cfg in SEGUIDORES.items()
     ]
+    from modules.ecommerce_dash import ECOMMERCES
     fixas = [
+        {'nome': f'{cfg.get("nome", slug)} — e-commerce e loja física',
+         'desc': 'Funil do site até a compra, conversas da loja e ritmo do orçamento',
+         'url': url_com_token(f'/dash/ecommerce/{slug}', f'ecommerce:{slug}')}
+        for slug, cfg in ECOMMERCES.items()
+    ] + [
         {'nome': 'Faturamento (Hotmart)',
          'desc': 'Funis de EMA, SSM, SFD e renovações — Iuri Castro',
          'url': url_com_token('/dash/faturamento', 'faturamento')},

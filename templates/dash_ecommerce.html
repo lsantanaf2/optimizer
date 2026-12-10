@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ nome }} — e-commerce e loja</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg-deep:#070718; --surface:#12123A; --surface-alt:#1A1A4A;
+    --stroke:#2A2A5E; --accent:#3D4FF5; --accent-soft:#8B93F8;
+    --text:#FFFFFF; --text-muted:#9AA0C7; --positive:#3DD68C; --negative:#F55E7A;
+    --warn:#F5C84E; --r-card:12px; --r-badge:10px;
+  }
+  body{background:var(--bg-deep);color:var(--text);
+    font-family:'Inter Tight',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    font-size:14px;min-height:100vh;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(60rem 40rem at 0% -10%,rgba(30,20,80,.55),transparent 60%),
+      radial-gradient(55rem 38rem at 100% -5%,rgba(61,79,245,.18),transparent 60%);
+    background-attachment:fixed}
+  .num{font-family:'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .wrap{max-width:1320px;margin:0 auto;padding:20px 18px 70px}
+  .dim{color:var(--text-muted)}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding:14px 18px;background:rgba(18,18,58,.85);backdrop-filter:blur(10px);
+    border:1px solid var(--stroke);border-radius:var(--r-card);position:sticky;top:12px;
+    z-index:60;margin-bottom:16px}
+  .brand{font-size:1.05rem;font-weight:600}
+  .ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .btn{padding:6px 12px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text-muted);font:inherit;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent-soft);color:var(--text)}
+  .btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  input[type=date]{padding:5px 8px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text);font:inherit;font-size:12px;color-scheme:dark}
+
+  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--stroke)}
+  .tab{padding:10px 18px;background:none;border:0;border-bottom:2px solid transparent;
+    color:var(--text-muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .tab.on{color:var(--text);border-bottom-color:var(--accent)}
+  .tab small{font-weight:400;font-size:.72rem;margin-left:6px}
+
+  .card{background:rgba(18,18,58,.85);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:20px;backdrop-filter:blur(6px)}
+  .card-t{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);
+    font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:7px;
+    justify-content:space-between;flex-wrap:wrap}
+  .mt{margin-top:14px}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px}
+  .kpi-l{font-size:.66rem;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);font-weight:600}
+  .kpi-v{font-size:1.9rem;font-weight:700;margin-top:7px;line-height:1.05}
+  .kpi-c{font-size:.72rem;color:var(--text-muted);margin-top:6px}
+  .up{color:var(--positive)} .down{color:var(--negative)}
+
+  /* Ritmo do orçamento */
+  .ritmo-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px}
+  .ritmo-top b{font-size:1.6rem}
+  .goal-bar{position:relative;height:12px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:99px;overflow:visible;margin:12px 0 10px}
+  .goal-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-soft))}
+  .goal-fill.over{background:linear-gradient(90deg,#b4434f,var(--negative))}
+  .goal-mark{position:absolute;top:-5px;width:2px;height:20px;background:var(--warn)}
+  .ritmo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .ritmo-grid div{background:var(--bg-deep);border-radius:8px;padding:9px 11px}
+  .ritmo-grid small{display:block;color:var(--text-muted);font-size:.62rem;text-transform:uppercase;letter-spacing:.05em}
+  .ritmo-grid b{font-size:.95rem;font-weight:600}
+
+  .funil-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+  @media(max-width:900px){.funil-grid{grid-template-columns:1fr}}
+  .step{position:relative;background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:13px 16px;margin-bottom:24px}
+  .step:last-child{margin-bottom:0}
+  .step-l{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em}
+  .step-v{font-size:1.5rem;font-weight:700;margin-top:4px}
+  .step-cost{position:absolute;right:14px;top:13px;text-align:right}
+  .step-cost small{display:block;font-size:.6rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
+  .step-cost b{font-size:.95rem;font-weight:600;color:var(--accent-soft)}
+  .rate{position:absolute;right:16px;bottom:-17px;z-index:2;background:var(--accent);color:#fff;
+    border-radius:var(--r-badge);padding:5px 11px;font-size:.72rem;font-weight:600;
+    box-shadow:0 4px 14px rgba(61,79,245,.35);display:flex;align-items:center;gap:6px}
+  .rate small{font-weight:400;opacity:.85;font-size:.64rem}
+  .rate.warn{background:#7c4a11;box-shadow:none}
+
+  .taxas{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+  .taxa-box{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);padding:12px 14px}
+  .taxa-l{font-size:.64rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center}
+  .taxa-v{font-size:1.35rem;font-weight:700;margin-top:5px}
+  .taxa-c{font-size:.66rem;color:var(--text-muted);margin-top:3px}
+  .taxa-box.destaque{border-color:var(--accent);background:rgba(61,79,245,.12)}
+
+  .chart-wrap{position:relative;height:260px}
+
+  /* Criativos */
+  .cri-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .cri{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);overflow:hidden;display:flex;flex-direction:column}
+  .cri-img{aspect-ratio:1/1;background:var(--bg-deep) center/cover no-repeat;position:relative}
+  .cri-img .pos{position:absolute;top:8px;left:8px;background:rgba(7,7,24,.85);border-radius:6px;
+    padding:3px 8px;font-size:.7rem;font-weight:700}
+  .cri-img .st{position:absolute;top:8px;right:8px;border-radius:6px;padding:3px 8px;font-size:.64rem;font-weight:600}
+  .st.on{background:rgba(61,214,140,.9);color:#062}
+  .st.off{background:rgba(42,42,94,.95);color:var(--text-muted)}
+  .cri-b{padding:12px 14px;display:flex;flex-direction:column;gap:9px;flex:1}
+  .cri-n{font-size:.8rem;line-height:1.35;word-break:break-word}
+  .cri-n a{color:var(--accent-soft);text-decoration:none}
+  .cri-hero{display:flex;align-items:baseline;gap:8px}
+  .cri-hero b{font-size:1.3rem}
+  .cri-hero span{font-size:.7rem;color:var(--text-muted)}
+  .cri-m{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:.7rem}
+  .cri-m div{background:var(--bg-deep);border-radius:7px;padding:6px 8px}
+  .cri-m small{display:block;color:var(--text-muted);font-size:.58rem;text-transform:uppercase;letter-spacing:.04em}
+  .cri-m b{font-size:.82rem;font-weight:600}
+
+  .tbl-wrap{overflow:auto;max-height:440px;border-radius:var(--r-card)}
+  table{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:12px;font-variant-numeric:tabular-nums}
+  thead th{position:sticky;top:0;background:var(--surface);color:var(--text-muted);font-size:11px;
+    text-transform:uppercase;letter-spacing:.05em;font-weight:500;padding:9px 10px;text-align:right;
+    border-bottom:1px solid var(--stroke);white-space:nowrap}
+  thead th:first-child{text-align:left}
+  tbody td{padding:8px 10px;text-align:right;border-bottom:1px solid rgba(42,42,94,.5);white-space:nowrap}
+  tbody td:first-child{text-align:left;color:var(--text-muted);max-width:330px;overflow:hidden;text-overflow:ellipsis}
+  tbody tr:nth-child(even){background:rgba(26,26,74,.4)}
+
+  .dica{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;
+    border-radius:50%;border:1px solid var(--stroke);color:var(--text-muted);font-size:9px;
+    font-weight:700;margin-left:5px;cursor:help;position:relative;vertical-align:middle}
+  .dica::after{content:attr(data-dica);position:absolute;top:calc(100% + 7px);left:50%;
+    transform:translateX(-50%);background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:8px;padding:9px 11px;width:220px;font-size:11px;line-height:1.5;color:var(--text);
+    text-align:left;white-space:normal;text-transform:none;letter-spacing:0;font-weight:400;
+    font-family:'Inter Tight',sans-serif;opacity:0;visibility:hidden;transition:opacity .12s;
+    z-index:300;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .dica:hover::after{opacity:1;visibility:visible}
+
+  #loading{text-align:center;padding:70px 0;color:var(--text-muted)}
+  .sp{display:inline-block;width:22px;height:22px;border:2px solid var(--stroke);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:10px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .warnbox{background:rgba(124,74,17,.18);border:1px solid #7c4a11;color:#fbbf24;
+    border-radius:var(--r-badge);padding:9px 13px;font-size:.74rem;margin-bottom:14px;line-height:1.5}
+  .note{font-size:.7rem;color:var(--text-muted);line-height:1.6;margin-top:18px;padding-top:14px;border-top:1px solid var(--stroke)}
+  .vazio{padding:30px 20px;text-align:center;color:var(--text-muted);font-size:.84rem}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <div class="brand">{{ nome }}</div>
+      <div class="dim" id="periodo-txt" style="font-size:.74rem">e-commerce e loja física</div>
+    </div>
+    <div class="ctrl">
+      <button class="btn" data-preset="mes">Mês atual</button>
+      <button class="btn" data-preset="7">7 dias</button>
+      <button class="btn" data-preset="30">30 dias</button>
+      <input type="date" id="dt-since">
+      <input type="date" id="dt-until">
+      <button class="btn" onclick="load(false)">Aplicar</button>
+      <button class="btn" onclick="load(true)" title="ignora o cache de 10 min">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="loading"><span class="sp"></span>Carregando…</div>
+  <div id="err"></div>
+
+  <div id="content" style="display:none">
+    <div class="tabs" id="tabs"></div>
+    <div id="avisos"></div>
+    <div id="painel"></div>
+    <div class="note" id="rodape"></div>
+  </div>
+</div>
+
+<script>
+const SLUG = {{ slug|tojson }};
+const brl = (v, d = 2) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
+const num = v => v == null ? '—' : Math.round(Number(v)).toLocaleString('pt-BR');
+const pct = (v, d = 2) => v == null ? '—' : Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d}) + '%';
+const xx = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + 'x';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const dataBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '—';
+const dica = t => `<span class="dica" data-dica="${esc(t)}">?</span>`;
+const urlSeguro = u => /^https:\/\//.test(u || '') ? u : '';
+
+let DADOS = null, SEG = 'ecommerce', grafico = null;
+
+// Variação contra o período anterior de mesmo tamanho. `menorMelhor` para custo.
+function delta(atual, antes, menorMelhor) {
+  if (atual == null || antes == null || !antes) return '';
+  const v = (atual - antes) / antes * 100;
+  if (!isFinite(v) || Math.abs(v) < 0.5) return '<span class="dim">= anterior</span>';
+  const bom = menorMelhor ? v < 0 : v > 0;
+  return `<span class="${bom ? 'up' : 'down'}">${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(0)}%</span> <span class="dim">vs anterior</span>`;
+}
+
+function card(l, v, c, explica) {
+  return `<div class="card"><div class="kpi-l">${l}${explica ? dica(explica) : ''}</div>
+    <div class="kpi-v num">${v}</div><div class="kpi-c">${c || ''}</div></div>`;
+}
+
+function boxes(itens) {
+  return itens.map(i => `<div class="taxa-box ${i.destaque ? 'destaque' : ''}">
+    <div class="taxa-l">${i.label}${i.explica ? dica(i.explica) : ''}</div>
+    <div class="taxa-v num">${i.valor}</div><div class="taxa-c">${i.contexto || ''}</div></div>`).join('');
+}
+
+function setPreset(p) {
+  const hoje = new Date(), iso = d => d.toISOString().slice(0, 10);
+  const loc = new Date(hoje.getTime() - hoje.getTimezoneOffset() * 60000);
+  let s;
+  if (p === 'mes') s = iso(loc).slice(0, 8) + '01';
+  else { const d = new Date(loc); d.setDate(d.getDate() - (Number(p) - 1)); s = iso(d); }
+  document.getElementById('dt-since').value = s;
+  document.getElementById('dt-until').value = iso(loc);
+  load(false);
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => setPreset(b.dataset.preset));
+
+async function load(refresh) {
+  const l = document.getElementById('loading'), c = document.getElementById('content'),
+        e = document.getElementById('err');
+  l.style.display = 'block'; c.style.display = 'none'; e.innerHTML = '';
+  const p = new URLSearchParams(location.search);   // preserva o ?t= do link
+  const s = document.getElementById('dt-since').value, u = document.getElementById('dt-until').value;
+  if (s) p.set('since', s);
+  if (u) p.set('until', u);
+  if (refresh) p.set('refresh', '1'); else p.delete('refresh');
+  try {
+    const r = await fetch(`/api/dash/ecommerce/${SLUG}/data?` + p.toString());
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'falha ao carregar');
+    DADOS = d;
+    document.getElementById('dt-since').value = d.periodo.since;
+    document.getElementById('dt-until').value = d.periodo.until;
+    document.getElementById('periodo-txt').textContent =
+      `${dataBR(d.periodo.since)} a ${dataBR(d.periodo.until)} · comparado com ` +
+      `${dataBR(d.periodo.anterior.since)} a ${dataBR(d.periodo.anterior.until)}`;
+    render();
+    l.style.display = 'none'; c.style.display = 'block';
+  } catch (err) {
+    l.style.display = 'none';
+    e.innerHTML = `<div class="warnbox">Não foi possível carregar: ${esc(err.message)}</div>`;
+  }
+}
+
+function render() {
+  const segs = DADOS.segmentos;
+  document.getElementById('tabs').innerHTML = Object.entries(segs).map(([k, s]) =>
+    `<button class="tab ${k === SEG ? 'on' : ''}" onclick="SEG='${k}';render()">
+      ${k === 'loja' ? '🏬' : '🛒'} ${esc(s.label)}<small class="dim">${brl(s.totais.custo, 0)}</small></button>`).join('');
+  document.getElementById('avisos').innerHTML = (DADOS.avisos || []).length
+    ? `<div class="warnbox">${DADOS.avisos.map(esc).join('<br>')}</div>` : '';
+  const s = segs[SEG];
+  document.getElementById('painel').innerHTML = SEG === 'loja' ? htmlLoja(s) : htmlEcom(s);
+  renderGrafico(s);
+  document.getElementById('rodape').innerHTML =
+    `Investimento sempre com os ${pct(DADOS.config.imposto * 100)} de imposto da Meta — não bate com o Gerenciador, que mostra sem imposto. ` +
+    `Campanhas com <b>${(DADOS.config.padroes_loja || []).map(esc).join(', ')}</b> no nome contam como loja física; as demais, como e-commerce. ` +
+    'Compra, carrinho e checkout são os eventos do Pixel na janela de atribuição da conta (7 dias de clique, 1 de visualização). ' +
+    'Hook rate = quem assistiu 2s contínuos ÷ impressões; retenção = ThruPlay ÷ quem assistiu 2s.';
+}
+
+function htmlRitmo(r, label) {
+  if (!r) return '';
+  const fill = Math.min(r.pct || 0, 100), mark = r.ideal_ate_hoje / r.orcamento * 100;
+  const atrasado = r.desvio < 0;
+  return `<div class="card mt">
+    <div class="card-t"><span>Orçamento de ${esc(label)} · ${esc(r.mes)}</span>
+      <span class="dim">dia ${r.dia} de ${r.dias_mes} · valores com imposto</span></div>
+    <div class="ritmo-top"><div><b class="num">${brl(r.gasto_mes)}</b>
+      <span class="dim"> de ${brl(r.orcamento)} (${pct(r.pct, 1)})</span></div>
+      <div class="${Math.abs(r.desvio) < r.orcamento * 0.05 ? 'dim' : (atrasado ? 'dim' : 'down')}">
+        ${atrasado ? `${brl(-r.desvio)} abaixo do ritmo` : `${brl(r.desvio)} acima do ritmo`}</div></div>
+    <div class="goal-bar"><div class="goal-fill ${r.pct > 100 ? 'over' : ''}" style="width:${fill}%"></div>
+      <div class="goal-mark" style="left:${Math.min(mark, 100)}%" title="onde deveria estar hoje"></div></div>
+    <div class="ritmo-grid">
+      <div><small>Ideal até hoje</small><b class="num">${brl(r.ideal_ate_hoje)}</b></div>
+      <div><small>Projeção do mês</small><b class="num ${r.projecao > r.orcamento * 1.03 ? 'down' : ''}">${brl(r.projecao)}</b></div>
+      <div><small>Saldo</small><b class="num">${brl(r.saldo)}</b></div>
+      <div><small>Por dia até o fim ${dica('Quanto gastar por dia, com imposto, para fechar o mês no orçamento. Ao lado, o valor para colocar no Gerenciador (sem imposto).')}</small>
+        <b class="num">${brl(r.diario_restante)}</b> <span class="dim" style="font-size:.7rem">${brl(r.diario_restante_meta)} no Gerenciador</span></div>
+      <div><small>Verba líquida do mês ${dica('Orçamento menos o imposto da Meta: é o que vai de fato para o leilão.')}</small><b class="num">${brl(r.verba_meta)}</b></div>
+    </div></div>`;
+}
+
+function htmlFunil(f) {
+  const larguras = [100, 96, 92, 88, 84, 80, 76];
+  return f.etapas.map((e, i) => {
+    const temTaxa = e.taxa_label && e.taxa != null;
+    const razao = e.formato === 'razao', suspeita = temTaxa && !razao && e.taxa > 100;
+    const taxaTxt = razao ? Number(e.taxa).toLocaleString('pt-BR', {maximumFractionDigits: 1}) : pct(e.taxa);
+    return `<div class="step" style="width:${larguras[i] || 74}%">
+      <div class="step-l">${esc(e.label)}</div><div class="step-v num">${num(e.valor)}</div>
+      ${e.custo != null ? `<div class="step-cost"><small>${esc(e.custo_label)}</small><b class="num">${brl(e.custo)}</b></div>` : ''}
+      ${temTaxa ? `<div class="rate ${suspeita ? 'warn' : ''}" ${suspeita ? 'title="Acima de 100%: o evento conta mais de uma vez por pessoa (ex.: vários produtos vistos por visita)."' : ''}>
+        ${suspeita ? '⚠ ' : ''}${taxaTxt} <small>${esc(e.taxa_label)}</small></div>` : ''}</div>`;
+  }).join('');
+}
+
+function htmlEcom(s) {
+  const t = s.totais, a = s.anterior || {};
+  const kpis = [
+    card('💸 Investido', brl(t.custo), delta(t.custo, a.custo), 'Gasto com os 12,15% de imposto da Meta.'),
+    card('🛍️ Compras', num(t.compra), delta(t.compra, a.compra), 'Compras atribuídas pelo Pixel às campanhas de e-commerce.'),
+    card('💰 Receita', brl(t.receita), delta(t.receita, a.receita), 'Valor das compras atribuídas pelo Pixel.'),
+    card('📈 ROAS', xx(t.roas), delta(t.roas, a.roas), 'Receita ÷ investido com imposto. Abaixo de 1x o anúncio não se paga.'),
+    card('🎯 Custo por compra', brl(t.cpa), delta(t.cpa, a.cpa, true), 'Investido ÷ compras.'),
+    card('🧾 Ticket médio', brl(t.ticket), delta(t.ticket, a.ticket), 'Receita ÷ compras.'),
+  ].join('');
+  const taxas = boxes([
+    {label: 'CTR', valor: pct(t.ctr), contexto: delta(t.ctr, a.ctr), explica: 'Cliques no link ÷ impressões.'},
+    {label: 'Connect Rate', valor: pct(t.connect_rate), contexto: delta(t.connect_rate, a.connect_rate), explica: 'Visitas carregadas ÷ cliques. Abaixo de 70% costuma ser site lento.'},
+    {label: 'Conversão do site', valor: pct(t.conv_visita), contexto: 'compras ÷ visitas', destaque: true, explica: 'De cada 100 visitas, quantas compraram.'},
+    {label: 'Abandono de carrinho', valor: pct(t.abandono_carrinho), contexto: 'carrinho sem checkout', explica: 'Quem adicionou ao carrinho e não iniciou o checkout.'},
+    {label: 'Abandono de checkout', valor: pct(t.abandono_checkout), contexto: 'checkout sem compra', explica: 'Quem iniciou o checkout e não comprou. Alto costuma ser frete, forma de pagamento ou cadastro.'},
+    {label: 'Frequência', valor: t.frequencia != null ? t.frequencia.toFixed(2) + 'x' : '—', contexto: `${num(t.alcance)} pessoas`, explica: 'Impressões ÷ alcance. Acima de 3 em público frio costuma indicar saturação.'},
+    {label: 'Hook rate', valor: pct(t.hook_rate), contexto: delta(t.hook_rate, a.hook_rate), explica: 'Quem assistiu 2s contínuos ÷ impressões. Mede se o começo do vídeo prende.'},
+    {label: 'Retenção', valor: pct(t.hold_rate), contexto: 'ThruPlay ÷ 2s', explica: 'De quem parou, quantos assistiram até o fim (ou 15s).'},
+  ]);
+  const custos = boxes([
+    {label: 'CPM', valor: brl(t.cpm), contexto: delta(t.cpm, a.cpm, true)},
+    {label: 'CPC', valor: brl(t.cpc), contexto: delta(t.cpc, a.cpc, true)},
+    {label: 'Por carrinho', valor: brl(t.custo_carrinho), contexto: delta(t.custo_carrinho, a.custo_carrinho, true)},
+    {label: 'Por checkout', valor: brl(t.custo_checkout), contexto: delta(t.custo_checkout, a.custo_checkout, true)},
+  ]);
+  return htmlRitmo(s.ritmo, s.label) +
+    `<div class="kpis mt">${kpis}</div>
+    ${htmlMercado(t)}
+    <div class="funil-grid mt">
+      <div class="card"><div class="card-t"><span>Funil — do anúncio à compra</span><span class="dim">custo por etapa com imposto</span></div>${htmlFunil(s.funil)}</div>
+      <div><div class="card"><div class="card-t"><span>Taxas</span></div><div class="taxas">${taxas}</div></div>
+        <div class="card mt"><div class="card-t"><span>Custos</span></div><div class="taxas">${custos}</div></div></div>
+    </div>
+    <div class="card mt"><div class="card-t"><span>Compras e investimento por dia</span></div><div class="chart-wrap"><canvas id="grafico"></canvas></div></div>
+    ${htmlCriativos(s.criativos, 'ecom')}
+    ${htmlCampanhas(s.campanhas, 'ecom')}`;
+}
+
+// Cada etapa contra a referência de mercado (base de ~300 e-commerces). O
+// quadro aponta o gargalo: a etapa mais abaixo da referência é onde mexer.
+function htmlMercado(t) {
+  const ref = DADOS.config.referencias || {};
+  const itens = [
+    ['ctr', 'CTR', 'cliques ÷ impressões', 'Criativo e público'],
+    ['connect_rate', 'Connect Rate', 'visitas ÷ cliques', 'Velocidade do site'],
+    ['carrinho_clique', 'Carrinho por clique', 'carrinhos ÷ cliques', 'Página de produto, fotos, grade'],
+    ['checkout_carrinho', 'Checkout por carrinho', 'checkouts ÷ carrinhos', 'Frete e forma de pagamento'],
+    ['conv_visita', 'Compra por visita', 'compras ÷ visitas', 'Todas as etapas anteriores'],
+  ].filter(([k]) => ref[k] != null);
+  let pior = null;
+  for (const [k] of itens) {
+    if (t[k] == null) continue;
+    const r = t[k] / ref[k];
+    if (r < 1 && (!pior || r < pior.r)) pior = {k, r};
+  }
+  const caixas = itens.map(([k, l, base, onde]) => {
+    const v = t[k], ok = v != null && v >= ref[k];
+    const cor = v == null ? 'dim' : (ok ? 'up' : 'down');
+    return `<div class="taxa-box ${pior && pior.k === k ? 'destaque' : ''}">
+      <div class="taxa-l">${l}${dica(base + '. Se estiver abaixo, olhar: ' + onde + '.')}</div>
+      <div class="taxa-v num ${cor}">${pct(v)}</div>
+      <div class="taxa-c">referência ${pct(ref[k], 0)} ${v == null ? '' : (ok ? '· ✓ acima' : '· abaixo')}</div></div>`;
+  }).join('');
+  const gargalo = pior ? itens.find(i => i[0] === pior.k) : null;
+  return `<div class="card mt"><div class="card-t"><span>Comparado com o mercado</span>
+      <span class="dim">${gargalo ? `gargalo: <b style="color:var(--text)">${gargalo[1]}</b> — ${gargalo[3].toLowerCase()}` : 'todas as etapas na referência ou acima'}</span></div>
+    <div class="taxas">${caixas}</div></div>`;
+}
+
+function htmlLoja(s) {
+  const t = s.totais, a = s.anterior || {};
+  const kpis = [
+    card('💸 Investido', brl(t.custo), delta(t.custo, a.custo), 'Gasto com os 12,15% de imposto da Meta.'),
+    card('💬 Conversas', num(t.conversas), delta(t.conversas, a.conversas), 'Conversas iniciadas no WhatsApp a partir dos anúncios.'),
+    card('🎯 Custo por conversa', brl(t.custo_conversa), delta(t.custo_conversa, a.custo_conversa, true), 'Investido ÷ conversas iniciadas.'),
+    card('🗨️ Engajadas', num(t.conversa_3), `${pct(t.taxa_engajada, 0)} das conversas`, 'Conversas em que a pessoa mandou 3 ou mais mensagens — sinal de interesse real.'),
+    card('👁️ Alcance', num(t.alcance), `freq. ${t.frequencia != null ? t.frequencia.toFixed(2) + 'x' : '—'}`, 'Pessoas diferentes atingidas na região da loja.'),
+    card('🖱️ CTR', pct(t.ctr), delta(t.ctr, a.ctr), 'Cliques ÷ impressões.'),
+  ].join('');
+  const taxas = boxes([
+    {label: 'CPM', valor: brl(t.cpm), contexto: delta(t.cpm, a.cpm, true)},
+    {label: 'CPC', valor: brl(t.cpc), contexto: delta(t.cpc, a.cpc, true)},
+    {label: 'Conversa por clique', valor: pct(t.conversa_clique), contexto: 'conversas ÷ cliques', destaque: true, explica: 'De quem clicou, quantos de fato mandaram mensagem.'},
+    {label: 'Conversas com 2+ msgs', valor: num(t.conversa_2), contexto: pct(t.conversas ? t.conversa_2 / t.conversas * 100 : null, 0) + ' das conversas'},
+    {label: 'Hook rate', valor: pct(t.hook_rate), contexto: delta(t.hook_rate, a.hook_rate), explica: 'Quem assistiu 2s contínuos ÷ impressões.'},
+    {label: 'Retenção', valor: pct(t.hold_rate), contexto: 'ThruPlay ÷ 2s'},
+  ]);
+  return htmlRitmo(s.ritmo, s.label) +
+    `<div class="kpis mt">${kpis}</div>
+    <div class="funil-grid mt">
+      <div class="card"><div class="card-t"><span>Funil — do anúncio à conversa</span><span class="dim">custo por etapa com imposto</span></div>${htmlFunil(s.funil)}</div>
+      <div class="card"><div class="card-t"><span>Taxas e custos</span></div><div class="taxas">${taxas}</div>
+        <div class="dim" style="font-size:.72rem;margin-top:14px;line-height:1.5">A venda da loja acontece no balcão e a Meta não enxerga. O funil para na conversa — para fechar a conta do retorno, é preciso registrar quantas conversas viraram venda.</div></div>
+    </div>
+    <div class="card mt"><div class="card-t"><span>Conversas e investimento por dia</span></div><div class="chart-wrap"><canvas id="grafico"></canvas></div></div>
+    ${htmlCriativos(s.criativos, 'loja')}
+    ${htmlCampanhas(s.campanhas, 'loja')}`;
+}
+
+function htmlCriativos(cs, tipo) {
+  if (!cs.length) return `<div class="card mt"><div class="card-t"><span>Criativos</span></div><div class="vazio">Sem criativo com entrega no período.</div></div>`;
+  // Ranking: e-commerce por compras (e ROAS no desempate); loja por conversas.
+  const ord = cs.slice().sort((x, y) => tipo === 'loja'
+    ? (y.conversas - x.conversas) || (x.custo_conversa ?? 1e9) - (y.custo_conversa ?? 1e9)
+    : (y.compra - x.compra) || (y.roas ?? 0) - (x.roas ?? 0) || (y.carrinho - x.carrinho));
+  const top = ord.slice(0, 12);
+  const cards = top.map((c, i) => {
+    const thumb = urlSeguro(c.thumb), link = urlSeguro(c.link);
+    const hero = tipo === 'loja'
+      ? `<b class="num">${num(c.conversas)}</b><span>conversas · ${brl(c.custo_conversa)} cada</span>`
+      : `<b class="num">${num(c.compra)}</b><span>compras · ROAS ${xx(c.roas)}</span>`;
+    const met = tipo === 'loja'
+      ? [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
+         ['CPM', brl(c.cpm)], ['Cliques', num(c.cliques)], ['3+ msgs', num(c.conversa_3)]]
+      : [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
+         ['Carrinhos', num(c.carrinho)], ['Checkouts', num(c.checkout)], ['CPA', brl(c.cpa)]];
+    return `<div class="cri">
+      <div class="cri-img" style="${thumb ? `background-image:url('${esc(thumb)}')` : ''}">
+        <span class="pos">#${i + 1}</span>
+        ${c.ativo != null ? `<span class="st ${c.ativo ? 'on' : 'off'}">${c.ativo ? 'ativo' : 'pausado'}</span>` : ''}</div>
+      <div class="cri-b"><div class="cri-n">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome)}</div>
+        <div class="cri-hero">${hero}</div>
+        <div class="cri-m">${met.map(([l, v]) => `<div><small>${l}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
+  }).join('');
+  const cab = tipo === 'loja'
+    ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs</th>'
+    : '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CTR</th><th>Hook</th><th>Visitas</th><th>Viu produto</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
+  const linhas = ord.map(c => tipo === 'loja'
+    ? `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td></tr>`
+    : `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+  return `<div class="card mt"><div class="card-t"><span>Principais criativos</span>
+      <span class="dim">${tipo === 'loja' ? 'por conversas' : 'por compras, depois ROAS'} · ${cs.length} no período</span></div>
+    <div class="cri-grid">${cards}</div></div>
+    <div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>Todos os criativos</span></div>
+    <div class="tbl-wrap"><table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+}
+
+function htmlCampanhas(cs, tipo) {
+  if (!cs.length) return '';
+  const cab = tipo === 'loja'
+    ? '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th>'
+    : '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
+  const linhas = cs.map(c => tipo === 'loja'
+    ? `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td></tr>`
+    : `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+  return `<div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>Campanhas</span><span class="dim">${cs.length}</span></div>
+    <div class="tbl-wrap"><table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div></div>`;
+}
+
+function renderGrafico(s) {
+  if (grafico) { grafico.destroy(); grafico = null; }
+  const el = document.getElementById('grafico');
+  const serie = s.diario || [];
+  if (!el || !serie.length) return;
+  const loja = SEG === 'loja';
+  const rot = loja ? 'Conversas' : 'Compras';
+  grafico = new Chart(el.getContext('2d'), {
+    data: {
+      labels: serie.map(d => dataBR(d.data)),
+      datasets: [
+        {type: 'bar', label: rot, data: serie.map(d => loja ? d.conversas : d.compra),
+         backgroundColor: 'rgba(139,147,248,.9)', borderRadius: 4, yAxisID: 'y'},
+        {type: 'line', label: 'Investido (R$)', data: serie.map(d => d.custo),
+         borderColor: '#F5C84E', backgroundColor: '#F5C84E', tension: .3, pointRadius: 3, yAxisID: 'y2'},
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {labels: {color: '#9AA0C7', boxWidth: 12}},
+        tooltip: {callbacks: {label: c => c.datasetIndex === 1 ? `Investido: ${brl(c.raw)}` : `${rot}: ${num(c.raw)}`}}},
+      scales: {
+        x: {ticks: {color: '#9AA0C7'}, grid: {color: 'rgba(42,42,94,.5)'}},
+        y: {position: 'left', beginAtZero: true, ticks: {color: '#9AA0C7', precision: 0}, grid: {color: 'rgba(42,42,94,.5)'}},
+        y2: {position: 'right', beginAtZero: true, ticks: {color: '#F5C84E'}, grid: {display: false}},
+      },
+    },
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => load(false));
+</script>
+</body>
+</html>
