@@ -357,6 +357,8 @@ def _metricas(t):
                               if t['checkout'] else None),
         # Loja
         'custo_conversa': _div(c, t['conversas']),
+        # Conversa com 3+ mensagens da pessoa: o sinal de interesse real.
+        'custo_conversa_3': _div(c, t['conversa_3']),
         'conversa_clique': _div(t['conversas'], t['cliques'], 100),
         'taxa_resposta': _div(t['respostas'], t['conversas'], 100),
         'taxa_engajada': _div(t['conversa_3'], t['conversas'], 100),

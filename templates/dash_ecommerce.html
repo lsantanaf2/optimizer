@@ -40,7 +40,19 @@
   input[type=date]{padding:5px 8px;background:var(--bg-deep);border:1px solid var(--stroke);
     border-radius:var(--r-badge);color:var(--text);font:inherit;font-size:12px;color-scheme:dark}
 
-  .tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--stroke)}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+  .tabs .tab{display:flex;align-items:center;justify-content:center;gap:14px;padding:18px 20px;
+    background:rgba(18,18,58,.85);border:1px solid var(--stroke);border-radius:var(--r-card);
+    color:var(--text-muted);font:inherit;font-size:1.2rem;font-weight:700;cursor:pointer;
+    transition:border-color .15s,background .15s}
+  .tabs .tab:hover{border-color:var(--accent-soft);color:var(--text)}
+  .tabs .tab.on{background:linear-gradient(135deg,rgba(61,79,245,.35),rgba(61,79,245,.12));
+    border-color:var(--accent);color:#fff;box-shadow:0 6px 22px rgba(61,79,245,.25)}
+  .tabs .tab svg{width:34px;height:34px;flex:none}
+  .tabs .tab .tab-txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+  .tabs .tab .tab-txt small{font-size:.74rem;font-weight:500;color:var(--text-muted);margin-top:3px}
+  .tabs .tab.on .tab-txt small{color:#C9CDF0}
+  @media(max-width:600px){.tabs .tab{font-size:1rem;padding:14px 10px;gap:9px}.tabs .tab svg{width:26px;height:26px}}
   .tab{padding:10px 18px;background:none;border:0;border-bottom:2px solid transparent;
     color:var(--text-muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
   .tab.on{color:var(--text);border-bottom-color:var(--accent)}
@@ -199,6 +211,12 @@ const urlSeguro = u => /^https:\/\//.test(u || '') ? u : '';
 
 let DADOS = null, SEG = 'ecommerce', grafico = null;
 
+// Ícones das abas (traço, herdam a cor do texto).
+const ICONES = {
+  ecommerce: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3.5h2.6l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2l1.6-7.3H6.2"/></svg>`,
+  loja: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9.5 5 4h14l1.5 5.5"/><path d="M3.5 9.5a2.8 2.8 0 0 0 5.6 0 2.9 2.9 0 0 0 5.8 0 2.8 2.8 0 0 0 5.6 0"/><path d="M5 12v8h14v-8"/><path d="M10 20v-5h4v5"/></svg>`,
+};
+
 // Variação contra o período anterior de mesmo tamanho. `menorMelhor` para custo.
 function delta(atual, antes, menorMelhor) {
   if (atual == null || antes == null || !antes) return '';
@@ -262,7 +280,7 @@ function render() {
   const segs = DADOS.segmentos;
   document.getElementById('tabs').innerHTML = Object.entries(segs).map(([k, s]) =>
     `<button class="tab ${k === SEG ? 'on' : ''}" onclick="SEG='${k}';render()">
-      ${k === 'loja' ? '🏬' : '🛒'} ${esc(s.label)}<small class="dim">${brl(s.totais.custo, 0)}</small></button>`).join('');
+      ${ICONES[k] || ''}<span class="tab-txt">${esc(s.label)}<small>${brl(s.totais.custo, 0)} investidos no período</small></span></button>`).join('');
   document.getElementById('avisos').innerHTML = (DADOS.avisos || []).length
     ? `<div class="warnbox">${DADOS.avisos.map(esc).join('<br>')}</div>` : '';
   const s = segs[SEG];
@@ -293,7 +311,7 @@ function htmlRitmo(r, label) {
       <div><small>Projeção do investimento</small><b class="num ${r.projecao > r.orcamento * 1.03 ? 'down' : ''}">${brl(r.projecao)}</b></div>
       ${SEG === 'loja'
         ? `<div><small>Projeção de conversas ${dica('Conversas do mês até hoje no mesmo ritmo até o fim do mês.')}</small><b class="num">${num(r.projecao_conversas)}</b> <span class="dim" style="font-size:.7rem">${num(r.conversas_mes)} até hoje</span></div>`
-        : `<div><small>Projeção de receita ${dica('Receita do Pixel no mês até hoje, no mesmo ritmo até o fim do mês. Fica mais confiável conforme o mês anda: no começo, uma venda a mais ou a menos muda bastante a projeção.')}</small><b class="num">${brl(r.projecao_receita)}</b> <span class="dim" style="font-size:.7rem">${brl(r.receita_mes)} até hoje · ~${num(r.projecao_compras)} compras · ROAS ${xx(r.roas_mes)}</span></div>`}
+        : `<div><small>Projeção de receita ${dica('Receita do Pixel no mês até hoje, no mesmo ritmo até o fim do mês. Fica mais confiável conforme o mês anda: no começo, uma venda a mais ou a menos muda bastante a projeção.')}</small><b class="num">${brl(r.projecao_receita)}</b> <span class="dim" style="font-size:.7rem">${brl(r.receita_mes)} até hoje · ~${num(r.projecao_compras)} compras atribuídas ao anúncio · ROAS ${xx(r.roas_mes)}</span></div>`}
       <div><small>Saldo</small><b class="num">${brl(r.saldo)}</b></div>
       <div><small>Por dia até o fim ${dica('Quanto gastar por dia, com imposto, para fechar o mês no orçamento. Ao lado, o valor para colocar no Gerenciador (sem imposto).')}</small>
         <b class="num">${brl(r.diario_restante)}</b> <span class="dim" style="font-size:.7rem">${brl(r.diario_restante_meta)} no Gerenciador</span></div>
@@ -391,7 +409,7 @@ function htmlLoja(s) {
     card('💸 Investido', brl(t.custo), delta(t.custo, a.custo), 'Gasto com os 12,15% de imposto da Meta.'),
     card('💬 Conversas', num(t.conversas), delta(t.conversas, a.conversas), 'Conversas iniciadas no WhatsApp a partir dos anúncios.'),
     card('🎯 Custo por conversa', brl(t.custo_conversa), delta(t.custo_conversa, a.custo_conversa, true), 'Investido ÷ conversas iniciadas.'),
-    card('🗨️ Engajadas', num(t.conversa_3), `${pct(t.taxa_engajada, 0)} das conversas`, 'Conversas em que a pessoa mandou 3 ou mais mensagens — sinal de interesse real.'),
+    card('🗨️ Engajadas (3+ msgs)', num(t.conversa_3), `${pct(t.taxa_engajada, 0)} das conversas · ${brl(t.custo_conversa_3)} cada`, 'Conversas em que a pessoa mandou 3 ou mais mensagens — sinal de interesse real.'),
     card('👁️ Alcance', num(t.alcance), `freq. ${t.frequencia != null ? t.frequencia.toFixed(2) + 'x' : '—'}`, 'Pessoas diferentes atingidas na região da loja.'),
     card('🖱️ CTR', pct(t.ctr), delta(t.ctr, a.ctr), 'Cliques ÷ impressões.'),
   ].join('');
@@ -429,7 +447,7 @@ function htmlCriativos(cs, tipo) {
       : `<b class="num">${num(c.compra)}</b><span>compras · ROAS ${xx(c.roas)}</span>`;
     const met = tipo === 'loja'
       ? [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
-         ['CPM', brl(c.cpm)], ['Cliques', num(c.cliques)], ['3+ msgs', num(c.conversa_3)]]
+         ['3+ msgs', num(c.conversa_3)], ['Custo 3+ msgs', brl(c.custo_conversa_3)], ['CPM', brl(c.cpm)]]
       : [['Investido', brl(c.custo, 0)], ['CTR', pct(c.ctr)], ['Hook', pct(c.hook_rate, 1)],
          ['Carrinhos', num(c.carrinho)], ['Checkouts', num(c.checkout)], ['CPA', brl(c.cpa)]];
     return `<div class="cri">
@@ -442,10 +460,10 @@ function htmlCriativos(cs, tipo) {
         <div class="cri-m">${met.map(([l, v]) => `<div><small>${l}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
   }).join('');
   const cab = tipo === 'loja'
-    ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs</th>'
+    ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs</th><th>Custo 3+ msgs</th>'
     : '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CTR</th><th>Hook</th><th>Visitas</th><th>Viu produto</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = ord.map(c => tipo === 'loja'
-    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td></tr>`
+    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td><td>${brl(c.custo_conversa_3)}</td></tr>`
     : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
   return `<div class="card mt"><div class="card-t"><span>Principais criativos</span>
       <span class="dim">${tipo === 'loja' ? 'por conversas' : 'por compras, depois ROAS'} · ${cs.length} no período</span></div>
