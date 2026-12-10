@@ -434,6 +434,7 @@ function htmlCriativos(cs, tipo) {
         <span class="pos">#${i + 1}</span>
         ${c.ativo != null ? `<span class="st ${c.ativo ? 'on' : 'off'}">${c.ativo ? 'ativo' : 'pausado'}</span>` : ''}</${link ? 'a' : 'div'}>
       <div class="cri-b"><div class="cri-n">${link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome)}</div>
+        ${(c.tambem || []).length ? `<div class="dim" style="font-size:.68rem;line-height:1.4">também rodou como: ${c.tambem.map(esc).join(' · ')}</div>` : ''}
         <div class="cri-hero">${hero}</div>
         <div class="cri-m">${met.map(([l, v]) => `<div><small>${l}</small><b class="num">${v}</b></div>`).join('')}</div></div></div>`;
   }).join('');
@@ -441,8 +442,8 @@ function htmlCriativos(cs, tipo) {
     ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs</th>'
     : '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CTR</th><th>Hook</th><th>Visitas</th><th>Viu produto</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = ord.map(c => tipo === 'loja'
-    ? `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td></tr>`
-    : `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td></tr>`
+    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
   return `<div class="card mt"><div class="card-t"><span>Principais criativos</span>
       <span class="dim">${tipo === 'loja' ? 'por conversas' : 'por compras, depois ROAS'} · ${cs.length} no período</span></div>
     <div class="cri-grid">${cards}</div></div>
@@ -456,8 +457,8 @@ function htmlCampanhas(cs, tipo) {
     ? '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th>'
     : '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = cs.map(c => tipo === 'loja'
-    ? `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td></tr>`
-    : `<tr><td title="${esc(c.nome)}">${esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td></tr>`
+    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
   return `<div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>Campanhas</span><span class="dim">${cs.length}</span></div>
     <div class="tbl-wrap"><table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div></div>`;
 }

@@ -266,13 +266,20 @@ def _fetch_miniaturas(cfg, ad_ids, token):
     from modules.meta_client import meta_get
     if not ad_ids:
         return {}
+    ad_ids = list(dict.fromkeys(ad_ids))
+    if len(ad_ids) > 50:     # ?ids= aceita até 50 por chamada
+        out = {}
+        for i in range(0, len(ad_ids), 50):
+            out.update(_fetch_miniaturas(cfg, ad_ids[i:i + 50], token))
+        return out
     d = meta_get(f'{GRAPH_BASE}/', {
         'access_token': token, 'ids': ','.join(ad_ids),
         # thumbnail_url padrão vem em 64x64 e fica borrado no card: pede a
         # miniatura grande e prefere o image_url (arquivo original) quando há.
         'fields': ('account_id,effective_status,preview_shareable_link,'
                    'creative.thumbnail_width(720).thumbnail_height(720)'
-                   '{thumbnail_url,image_url,instagram_permalink_url,'
+                   '{id,effective_object_story_id,effective_instagram_media_id,'
+                   'thumbnail_url,image_url,instagram_permalink_url,'
                    'object_story_spec{video_data{image_url},link_data{picture}}}'),
     }, timeout=60, account=_acct(cfg))
     conta = cfg['ad_account_id'].replace('act_', '')
@@ -294,7 +301,14 @@ def _fetch_miniaturas(cfg, ad_ids, token):
                       # prévia pública do anúncio.
                       'link': (cr.get('instagram_permalink_url')
                                or a.get('preview_shareable_link')),
-                      'ativo': a.get('effective_status') == 'ACTIVE'}
+                      'ativo': a.get('effective_status') == 'ACTIVE',
+                      # Identidade do criativo: o mesmo post sobe em vários
+                      # anúncios, com nomes diferentes (ex.: "DEZ26 FINAL DE
+                      # ANO 03" e "POST - Que comece a temporada" são um post só).
+                      'chave': (cr.get('effective_instagram_media_id')
+                                or cr.get('instagram_permalink_url')
+                                or cr.get('effective_object_story_id')
+                                or cr.get('id'))}
     return out
 
 
@@ -396,8 +410,13 @@ def _agrupar(rows, chave):
         t = _soma(linhas)
         if not t['custo'] and not t['impressoes']:
             continue
-        item = {'nome': nome, **_limpo(t), **_metricas(t),
-                'ad_id': max(linhas, key=lambda x: x['custo'])['ad_id']}
+        principal = max(linhas, key=lambda x: x['custo'])
+        nomes = sorted({l.get('ad') or '' for l in linhas} - {''},
+                       key=lambda n: -sum(l['custo'] for l in linhas if l.get('ad') == n))
+        item = {**_limpo(t), **_metricas(t), 'ad_id': principal['ad_id'],
+                'nome': principal['ad'] if chave == 'criativo' else nome,
+                'tambem': nomes[1:] if chave == 'criativo' else [],
+                'anuncios': len({l['ad_id'] for l in linhas})}
         saida.append(item)
     saida.sort(key=lambda x: x['custo'], reverse=True)
     return saida
@@ -530,8 +549,21 @@ def ecommerce_data(slug):
         gasto_mes = None
         avisos.append(f'Gasto do mês indisponível: {e}')
 
+    # Identidade e miniatura de todos os anúncios ANTES de agrupar: é ela que
+    # junta o mesmo criativo rodando com nomes diferentes.
+    ids = sorted({r['ad_id'] for r in rows if r['custo'] or r['impressoes']})
+    try:
+        mini = cache('mini', since, until,
+                     lambda: _fetch_miniaturas(cfg, ids, token))
+    except Exception as e:
+        mini = {}
+        logger.warning(f'[ecommerce:{slug}] miniaturas falharam: {e}')
+    for r in rows:
+        m = mini.get(r['ad_id']) or {}
+        # Sem identidade, cai no nome — o mesmo nome continua junto.
+        r['criativo'] = m.get('chave') or f'nome:{r["ad"]}'
+
     segmentos = {}
-    destaque_ids = []
     for seg, scfg in cfg['segmentos'].items():
         linhas = [r for r in rows if r['segmento'] == seg]
         t = _soma(linhas)
@@ -540,8 +572,10 @@ def ecommerce_data(slug):
         if anteriores is not None:
             ta = _soma([r for r in anteriores if r['segmento'] == seg])
             ant = {**_limpo(ta), **_metricas(ta)}
-        criativos = _agrupar(linhas, 'ad')
-        destaque_ids += [c['ad_id'] for c in criativos[:24]]
+        criativos = _agrupar(linhas, 'criativo')
+        for c in criativos:
+            c.update({k: v for k, v in (mini.get(c['ad_id']) or {}).items()
+                      if k != 'chave'})
         segmentos[seg] = {
             'label': scfg['label'],
             'totais': {**_limpo(t), **_metricas(t),
@@ -561,16 +595,6 @@ def ecommerce_data(slug):
                 f'{scfg["label"]}: o alcance soma {alc["campanhas"]} campanhas — '
                 'quem viu mais de uma conta duas vezes, então é um teto e a '
                 'frequência, um piso.')
-
-    try:
-        mini = cache('mini', since, until,
-                     lambda: _fetch_miniaturas(cfg, destaque_ids, token))
-    except Exception as e:
-        mini = {}
-        logger.warning(f'[ecommerce:{slug}] miniaturas falharam: {e}')
-    for s in segmentos.values():
-        for c in s['criativos']:
-            c.update(mini.get(c['ad_id']) or {})
 
     return jsonify({
         'success': True,
