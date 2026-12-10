@@ -231,7 +231,8 @@ def _fetch_gasto_mes(cfg, token, hoje):
         'time_range': json.dumps({'since': inicio, 'until': hoje.isoformat()},
                                  separators=(',', ':')),
     }
-    mes = {k: {'gasto': 0.0, 'receita': 0.0, 'compras': 0.0, 'conversas': 0.0}
+    mes = {k: {'gasto': 0.0, 'receita': 0.0, 'compras': 0.0, 'conversas': 0.0,
+               'conversa_3': 0.0}
            for k in ('ecommerce', 'loja')}
     for r in meta_get_insights_rows(f'{GRAPH_BASE}/{_acct(cfg)}/insights',
                                     params, timeout=60):
@@ -241,6 +242,7 @@ def _fetch_gasto_mes(cfg, token, hoje):
         e['receita'] += _receita(r.get('action_values') or [])
         e['compras'] += _primeiro(acoes, EVENTOS['compra'])
         e['conversas'] += _primeiro(acoes, EVENTOS['conversas'])
+        e['conversa_3'] += _primeiro(acoes, EVENTOS['conversa_3'])
     return {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in mes.items()}
 
 
@@ -488,6 +490,8 @@ def _ritmo(orcamento, mes, hoje):
         'projecao_receita': round(mes['receita'] / decorridos * dias_mes, 2),
         'projecao_compras': round(mes['compras'] / decorridos * dias_mes, 1),
         'projecao_conversas': round(mes['conversas'] / decorridos * dias_mes, 1),
+        'conversa_3_mes': mes['conversa_3'],
+        'projecao_conversa_3': round(mes['conversa_3'] / decorridos * dias_mes, 1),
         'roas_mes': _div(mes['receita'], gasto_mes),
     }
 
@@ -590,7 +594,7 @@ def ecommerce_data(slug):
         avisos.append(f'Alcance indisponível: {e}')
 
     try:
-        gasto_mes = cache('mes-resultado', hoje.isoformat(), '',
+        gasto_mes = cache('mes-resultado-2', hoje.isoformat(), '',
                           lambda: _fetch_gasto_mes(cfg, token, hoje))
     except Exception as e:
         gasto_mes = None
