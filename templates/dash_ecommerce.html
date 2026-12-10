@@ -129,6 +129,8 @@
     text-align:center;opacity:0;transition:opacity .15s}
   a.cri-img:hover::after{opacity:1}
   .cri-img{image-rendering:auto}
+  a.tbl-link{color:#AEB6FF;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  a.tbl-link:hover{color:#fff}
   .cri-hero{display:flex;align-items:baseline;gap:8px}
   .cri-hero b{font-size:1.3rem}
   .cri-hero span{font-size:.7rem;color:var(--text-muted)}
@@ -443,13 +445,25 @@ function htmlLoja(s) {
     ${htmlCampanhas(s.campanhas, 'loja')}`;
 }
 
+function nomeLink(c) {
+  const link = urlSeguro(c.link);
+  return link ? `<a class="tbl-link" href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome);
+}
+
 function htmlCriativos(cs, tipo) {
   if (!cs.length) return `<div class="card mt"><div class="card-t"><span>Criativos</span></div><div class="vazio">Sem criativo com entrega no período.</div></div>`;
   // Ranking: e-commerce por compras (e ROAS no desempate); loja por conversas.
-  const ord = cs.slice().sort((x, y) => tipo === 'loja'
-    ? (y.conversas - x.conversas) || (x.custo_conversa ?? 1e9) - (y.custo_conversa ?? 1e9)
-    : (y.compra - x.compra) || (y.roas ?? 0) - (x.roas ?? 0) || (y.carrinho - x.carrinho));
-  const top = ord.slice(0, 12);
+  // "Principais" = quem recebeu verba de verdade: pelo menos 5% do
+  // investimento do período (e R$ 10). Abaixo disso o criativo mal rodou, e
+  // uma compra ou conversa por acaso o jogaria para o topo.
+  const total = cs.reduce((a, c) => a + c.custo, 0);
+  const piso = Math.max(10, total * 0.05);
+  const resultado = c => tipo === 'loja' ? c.conversas : c.compra;
+  const top = cs.filter(c => c.custo >= piso)
+    .sort((x, y) => (resultado(y) - resultado(x)) || (y.custo - x.custo))
+    .slice(0, 8);
+  // A tabela lista todos, do maior investimento para o menor.
+  const ord = cs.slice().sort((x, y) => y.custo - x.custo);
   const cards = top.map((c, i) => {
     const thumb = urlSeguro(c.thumb), link = urlSeguro(c.link);
     const hero = tipo === 'loja'
@@ -473,10 +487,10 @@ function htmlCriativos(cs, tipo) {
     ? '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Hook</th><th>Conversas</th><th>Custo/conversa</th><th>3+ msgs ${dica(EXPLICA_3)}</th><th>Custo 3+ msgs ${dica(EXPLICA_C3)}</th>'
     : '<th>Criativo</th><th>Investido</th><th>Impressões</th><th>CTR</th><th>Hook</th><th>Visitas</th><th>Viu produto</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = ord.map(c => tipo === 'loja'
-    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td><td>${brl(c.custo_conversa_3)}</td></tr>`
-    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${nomeLink(c)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td><td>${brl(c.custo_conversa_3)}</td></tr>`
+    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${nomeLink(c)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${pct(c.ctr)}</td><td>${pct(c.hook_rate, 1)}</td><td>${num(c.lpv)}</td><td>${num(c.produto)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
   return `<div class="card mt"><div class="card-t"><span>Principais criativos</span>
-      <span class="dim">${tipo === 'loja' ? 'por conversas' : 'por compras, depois ROAS'} · ${cs.length} no período</span></div>
+      <span class="dim">${tipo === 'loja' ? 'mais conversas' : 'mais vendas'} entre os que receberam ao menos ${brl(piso, 0)} · ${top.length} de ${cs.length}</span></div>
     <div class="cri-grid">${cards}</div></div>
     <div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>Todos os criativos</span></div>
     <div class="tbl-wrap"><table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div></div>`;
@@ -488,8 +502,8 @@ function htmlCampanhas(cs, tipo) {
     ? '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th>'
     : '<th>Campanha</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Carrinho</th><th>Checkout</th><th>Compras</th><th>Receita</th><th>CPA</th><th>ROAS</th>';
   const linhas = cs.map(c => tipo === 'loja'
-    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td></tr>`
-    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${esc(c.nome)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
+    ? `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${nomeLink(c)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td></tr>`
+    : `<tr><td title="${esc([c.nome, ...(c.tambem || [])].join(' · '))}">${nomeLink(c)}${(c.tambem || []).length ? ` <span class="dim">+${c.tambem.length}</span>` : ''}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr)}</td><td>${num(c.carrinho)}</td><td>${num(c.checkout)}</td><td>${num(c.compra)}</td><td>${brl(c.receita)}</td><td>${brl(c.cpa)}</td><td>${xx(c.roas)}</td></tr>`).join('');
   return `<div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>Campanhas</span><span class="dim">${cs.length}</span></div>
     <div class="tbl-wrap"><table><thead><tr>${cab}</tr></thead><tbody>${linhas}</tbody></table></div></div>`;
 }
