@@ -156,15 +156,21 @@ def _mensagem(d):
     nome = (d.get('nome') or '').strip() or 'Sem nome'
     email = (d.get('email') or '').strip()
     tel = _so_digitos(d.get('telefone'))
+    # O formulario das LPs manda o numero em E.164, com o DDI escolhido pelo
+    # lead. Quando esse campo vem, ele e a verdade: prefixar 55 so vale para
+    # quem nao manda DDI (o lead do formulario da Meta). Sem isso, numero de
+    # fora do Brasil virava 55 + numero estrangeiro e o link nao abria.
+    e164 = _so_digitos(d.get('e164'))
     condicao = (d.get('condicao') or '').strip()
     empreendimento = (d.get('empreendimento') or '').strip()
 
     linhas = [f"🏢 *Novo lead{' — ' + empreendimento if empreendimento else ''}*", '',
               f'👤 {nome}']
-    if tel:
-        # wa.me abre a conversa com o lead num toque. Número sem DDI ganha o 55.
-        tel_wa = tel if tel.startswith('55') and len(tel) >= 12 else f'55{tel}'
-        linhas.append(f'📱 {d.get("telefone")} — wa.me/{tel_wa}')
+    if tel or e164:
+        # wa.me abre a conversa com o lead num toque.
+        tel_wa = e164 or (tel if tel.startswith('55') and len(tel) >= 12 else f'55{tel}')
+        visivel = (d.get('telefone') or '').strip() or f'+{e164}'
+        linhas.append(f'📱 {visivel} — wa.me/{tel_wa}')
     if email:
         linhas.append(f'✉️ {email}')
     if condicao:
