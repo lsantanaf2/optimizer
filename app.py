@@ -110,7 +110,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.92.0"
+VERSION = "v2.92.1"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -281,16 +281,6 @@ def add_no_cache_headers(response):
     """
     path = request.path or ''
     ctype = (response.headers.get('Content-Type') or '').lower()
-
-    # Exceção: /static/zaiden/ é a proposta de LP servida para fora, com ~4,7 MB
-    # de render. O 'no-store' global proíbe guardar o arquivo, então nem o 304
-    # acontece e o visitante rebaixa tudo a cada visita. Uma hora de cache com
-    # revalidação resolve sem risco de versão velha: passada a hora o browser
-    # revalida pelo ETag e leva 304 se nada mudou. Não vale o ?v=VERSION aqui,
-    # porque os nomes dos arquivos não mudam a cada release.
-    if path.startswith(('/static/zaiden/', '/static/hub240/')):
-        response.headers['Cache-Control'] = 'public, max-age=3600, must-revalidate'
-        return response
 
     is_static = path.startswith('/static/')
     is_html = 'text/html' in ctype
@@ -1990,38 +1980,9 @@ def ping_vps():
         pass
     return f"🚀 BATEU NA VPS! O Docker novo está rodando o nosso código atualizado e a página subiu!! [{db}]", 200
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Proposta de LP — Zaiden Oásis Residence (Le Prime)
-# ─────────────────────────────────────────────────────────────────────────────
-# Página de apresentação para o cliente, servida estática a partir do template.
-# Não usa crm_forms nem grava lead: o formulário é só front-end. Fica fora do
-# /lp/<slug> de propósito, para não depender de linha no banco nem se misturar
-# com as LPs que capturam de verdade.
-@app.route('/preview/zaiden')
-def preview_zaiden():
-    return render_template('preview_zaiden.html')
-
-
-# Versao B: nasceu como copia exata da A em v2.80.0, para apresentar duas
-# propostas ao cliente. A A fica congelada; os ajustes daqui em diante vao so
-# na B. Os arquivos de static/zaiden/ sao compartilhados pelas duas.
-@app.route('/preview/zaiden-b')
-def preview_zaiden_b():
-    return render_template('preview_zaiden_b.html')
-
-
-# Hub 240 (Perequê, Porto Belo): duas propostas de LP, mesma ideia do Zaiden.
-# A segue o catálogo (grafite e âmbar); B é a versão voltada ao investidor,
-# com simulador de locação. Front-end apenas; imagens em static/hub240/.
-@app.route('/preview/hub240')
-def preview_hub240():
-    return render_template('preview_hub240.html')
-
-
-@app.route('/preview/hub240-b')
-def preview_hub240_b():
-    return render_template('preview_hub240_b.html')
-
+# As LPs do Le Prime (Zaiden e Hub 240) sairam daqui: templates e imagens
+# moram na pasta do cliente, fora deste repositorio, que e publico. O site
+# que vale e apartamentosportobelo.com -- estas rotas eram so previa.
 
 if __name__ == '__main__':
     print("Servidor rodando! Acesse http://localhost:5000 no seu navegador.")
