@@ -12,6 +12,7 @@ O Worker reporta cada hit aqui DEPOIS de já ter respondido ao visitante
 cliente. Se a VPS estiver fora, perde-se a métrica, nunca o serviço.
 """
 
+import hmac
 import os
 import logging
 from urllib.parse import urlparse
@@ -80,7 +81,8 @@ def registrar_hit():
     entregaria informação para quem estivesse sondando o endpoint.
     """
     segredo = os.environ.get('VISITOR_API_SECRET')
-    if not segredo or request.headers.get('X-Visitor-Secret') != segredo:
+    recebido = request.headers.get('X-Visitor-Secret') or ''
+    if not segredo or not hmac.compare_digest(recebido.encode(), segredo.encode()):
         return '', 204
 
     if not _db_ok():

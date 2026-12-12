@@ -114,7 +114,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.94.0"
+VERSION = "v2.94.1"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -720,6 +720,7 @@ def setup_campanha(campaign_id):
 
     except Exception as e:
         err_str = str(e)
+        from html import escape as _h
         from modules.meta_guard import MetaRateLimited as _Pausa
         if (isinstance(e, _Pausa) or 'User request limit reached' in err_str
                 or 'error_subcode": 2446079' in err_str or 'code": 17' in err_str):
@@ -730,14 +731,16 @@ def setup_campanha(campaign_id):
                 "<p>A conta de anúncios atingiu o limite temporário de chamadas à API do Facebook.</p>"
                 "<p style='color:#aaa;font-size:0.9em'>Isso não é um erro do sistema — é uma proteção automática da Meta.</p>"
                 "<p><strong>O que fazer:</strong> Aguarde <strong>15 a 30 minutos</strong> e tente novamente.</p>"
-                f"<a href='/campanha/{campaign_id}/setup' style='display:inline-block;margin-top:16px;"
+                f"<a href='/campanha/{_h(campaign_id)}/setup' style='display:inline-block;margin-top:16px;"
                 "padding:10px 20px;background:#ff6b35;color:#fff;border-radius:8px;text-decoration:none;'>"
                 "🔄 Tentar novamente</a>&nbsp;&nbsp;"
                 "<a href='/' style='display:inline-block;margin-top:16px;padding:10px 20px;"
                 "background:#333;color:#fff;border-radius:8px;text-decoration:none;'>← Voltar</a>"
                 "</div>"
             )
-        return f"Erro ao carregar setup: {e}<br><a href='/'>Voltar</a>"
+        # A mensagem da Meta repete o id que veio na URL: escapar, senão um
+        # link com <script> no lugar do id roda na sessão de quem abrir.
+        return f"Erro ao carregar setup: {_h(err_str)}<br><a href='/'>Voltar</a>"
 
 # ======================== API: IDENTITY & TRACKING ========================
 
@@ -885,12 +888,13 @@ def google_ads_callback():
     if not tokens:
         return "Erro ao trocar código por tokens", 500
     if tokens.get('error'):
+        from html import escape as _h
         return (f"<h2>Erro ao trocar código por tokens</h2>"
-                f"<p><b>Status HTTP:</b> {tokens.get('status')}</p>"
-                f"<p><b>Redirect URI enviado:</b> {tokens.get('redirect_uri_usado')}</p>"
+                f"<p><b>Status HTTP:</b> {_h(str(tokens.get('status')))}</p>"
+                f"<p><b>Redirect URI enviado:</b> {_h(str(tokens.get('redirect_uri_usado')))}</p>"
                 f"<p><b>Resposta do Google:</b></p>"
                 f"<pre style='background:#f4f4f4;padding:12px;border-radius:6px;'>"
-                f"{tokens.get('body')}</pre>"
+                f"{_h(str(tokens.get('body')))}</pre>"
                 f"<p><a href='/auth/account/profile'>← voltar</a></p>"), 500
 
     # Listar contas acessíveis para auto-selecionar
@@ -1809,6 +1813,8 @@ def upload_start(campaign_id):
 def upload_status(campaign_id, job_id):
     """Polling do estado do job. Sobrevive à morte do Service Worker porque o estado
     mora em disco compartilhado (não na memória do worker nem na conexão HTTP)."""
+    if not session.get('user_id'):
+        return jsonify({'success': False, 'error': 'Não autenticado'}), 401
     data = _job_read(job_id)
     if not data:
         return jsonify({'success': False, 'status': 'unknown',

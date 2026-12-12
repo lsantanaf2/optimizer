@@ -764,7 +764,8 @@ def meta_callback():
         else:
             logger.warning(f"Falha ao trocar por long-lived token: {ll_resp}. Usando short-lived.")
     except Exception as e:
-        logger.warning(f"Erro ao trocar token: {e}. Usando short-lived.")
+        from modules.seguranca import sem_segredos
+        logger.warning(f"Erro ao trocar token: {sem_segredos(e)}. Usando short-lived.")
 
     # Buscar meta_user_id
     me = req.get(f"{GRAPH_BASE}/me?access_token={access_token}", timeout=15).json()

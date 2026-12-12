@@ -16,6 +16,7 @@ import os
 import csv
 import io
 import json
+import re
 import time
 import logging
 import threading
@@ -1357,10 +1358,17 @@ def api_dash_debug_actions(slug):
     if not meta_token:
         return 'Sistema não autenticado.', 503
 
+    from html import escape as _h
     from modules.cruzamento import preset_to_dates
+    # Esta página é HTML montado à mão: tudo que vem da URL ou da Meta passa
+    # pelo _h(). Sem isso, um link com ?since=<script> rodava no navegador de
+    # quem abrisse — inclusive no de quem está logado no painel.
     date_preset = request.args.get('date_preset', 'last_30d')
     since       = request.args.get('since')
     until       = request.args.get('until')
+    _data_ok = re.compile(r'\d{4}-\d{2}-\d{2}').fullmatch
+    if not (since and until and _data_ok(since) and _data_ok(until)):
+        since = until = None
 
     base_url = f'{GRAPH_BASE}/{meta_account_id}/insights'
     # Nível da conta (sem `level`): uma linha por dia, mesmos totais por tipo
@@ -1392,7 +1400,7 @@ def api_dash_debug_actions(slug):
                 if date:
                     entry['days'].add(date)
     except Exception as e:
-        return f'<pre style="color:#f87171;padding:24px;font-family:monospace">Erro: {e}</pre>', 500
+        return f'<pre style="color:#f87171;padding:24px;font-family:monospace">Erro: {_h(str(e))}</pre>', 500
 
     # Sort: relevantes primeiro (purchase/lead/conversion/typeform), depois por valor
     KEYWORDS_RELEVANT = ('purchase', 'lead', 'conversion', 'typeform', 'submit', 'complete_registration', 'subscribe')
@@ -1419,7 +1427,7 @@ def api_dash_debug_actions(slug):
             current_badge = '<span style="background:#22c55e;color:#000;padding:2px 8px;border-radius:4px;font-size:.7rem;font-weight:700;margin-left:8px">EM USO</span>' if is_current else ''
             rows_html += (
                 f'<tr style="{row_style}">'
-                f'<td style="padding:8px 14px;font-family:monospace;font-size:.85rem;color:#e2e8f0">{r["action_type"]}{current_badge}</td>'
+                f'<td style="padding:8px 14px;font-family:monospace;font-size:.85rem;color:#e2e8f0">{_h(r["action_type"])}{current_badge}</td>'
                 f'<td style="padding:8px 14px;text-align:right;font-weight:600;color:{"#22c55e" if highlight else "#94a3b8"}">{int(r["value"])}</td>'
                 f'<td style="padding:8px 14px;text-align:right;color:#94a3b8">{r["days"]}</td>'
                 f'</tr>'
@@ -1427,7 +1435,9 @@ def api_dash_debug_actions(slug):
     else:
         rows_html = '<tr><td colspan="3" style="padding:24px;text-align:center;color:#64748b">Nenhuma ação retornada pela Meta no período.</td></tr>'
 
-    period_label = (f'{since} → {until}' if since and until else date_preset)
+    period_label = _h(f'{since} → {until}' if since and until else date_preset)
+    slug, current_event = _h(slug), _h(current_event)
+    t_link = _h(request.args.get('t', ''))
     html = f'''<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><title>Debug Actions — {slug}</title>
 <style>
@@ -1459,11 +1469,11 @@ def api_dash_debug_actions(slug):
 </div>
 
 <div class="filters">
-  <a href="?t={request.args.get('t','')}&date_preset=last_7d">7 dias</a>
-  <a href="?t={request.args.get('t','')}&date_preset=last_30d">30 dias</a>
-  <a href="?t={request.args.get('t','')}&date_preset=this_month">Este mês</a>
-  <a href="?t={request.args.get('t','')}&date_preset=last_month">Mês passado</a>
-  <a href="?t={request.args.get('t','')}&date_preset=maximum">Tempo todo</a>
+  <a href="?t={t_link}&date_preset=last_7d">7 dias</a>
+  <a href="?t={t_link}&date_preset=last_30d">30 dias</a>
+  <a href="?t={t_link}&date_preset=this_month">Este mês</a>
+  <a href="?t={t_link}&date_preset=last_month">Mês passado</a>
+  <a href="?t={t_link}&date_preset=maximum">Tempo todo</a>
 </div>
 
 <table>

@@ -164,6 +164,10 @@ def _cabecalhos(resp):
     h.setdefault('Strict-Transport-Security', 'max-age=31536000')
     h.setdefault('X-Content-Type-Options', 'nosniff')
     h.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    # CSP mínima: barra <base> injetado (que redirecionaria todo link e script
+    # relativo da página) e plugin/objeto. A CSP que barra <script> injetado
+    # exige tirar os onclick inline dos templates — ainda não feita.
+    h.setdefault('Content-Security-Policy', "base-uri 'self'; object-src 'none'")
     if not request.path.startswith(_PODE_EMBUTIR):
         h.setdefault('X-Frame-Options', 'SAMEORIGIN')
     return resp
