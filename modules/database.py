@@ -4,6 +4,7 @@ Usa pool de conexões para eficiência com Gunicorn (4 workers).
 """
 
 import os
+import re
 import logging
 from contextlib import contextmanager
 from psycopg2 import pool, extras, OperationalError, InterfaceError
@@ -152,6 +153,49 @@ def execute(query, params=None):
             cur.execute(query, params)
             return cur.rowcount
     return _with_conn_retry(_op)
+
+
+# ── RLS ──────────────────────────────────────────────────────────────────────
+# Convenção da casa: toda tabela do schema public com RLS ligado (server-only =
+# RLS + zero policies). Sem isso a API pública do Supabase (PostgREST) serve a
+# tabela para quem tiver a chave anon do projeto.
+_SQL_SEM_RLS = """
+    SELECT c.relname
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relrowsecurity
+     ORDER BY 1"""
+_NOME_TABELA = re.compile(r'[a-z_][a-z0-9_]{0,62}')
+
+
+def tabelas_sem_rls():
+    """Nomes das tabelas do schema public que estão sem RLS."""
+    return [r['relname'] for r in fetch_all(_SQL_SEM_RLS)]
+
+
+def ligar_rls(tabelas):
+    """Liga RLS nas tabelas da lista que ainda estão sem.
+
+    Devolve as que continuam sem RLS no schema inteiro (não só as da lista).
+
+    Só mexe em quem precisa: depois da primeira subida isto é um SELECT e mais
+    nada. Não muda nada para a aplicação: quem consegue dar o ALTER tem
+    privilégio de dono da tabela, e dono não é barrado por RLS (nunca usamos
+    FORCE). Se a role não for dona, o ALTER falha e fica tudo como estava.
+    """
+    faltam = set(tabelas_sem_rls())
+    for tabela in tabelas:
+        if tabela not in faltam or not _NOME_TABELA.fullmatch(tabela):
+            continue
+        try:
+            # O ALTER pede lock exclusivo. Com a tabela ocupada, desiste em 2s
+            # em vez de segurar na fila as consultas que chegarem depois dele.
+            execute(f"SET LOCAL lock_timeout = '2s'; "
+                    f"ALTER TABLE public.{tabela} ENABLE ROW LEVEL SECURITY")
+            faltam.discard(tabela)
+        except Exception as e:
+            logger.warning(f"RLS em {tabela} não ligado (não-fatal): {e}")
+    return sorted(faltam)
 
 
 def execute_returning(query, params=None):

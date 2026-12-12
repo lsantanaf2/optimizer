@@ -114,7 +114,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.94.1"
+VERSION = "v2.94.2"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -224,6 +224,14 @@ def ensure_db():
             execute("CREATE INDEX IF NOT EXISTS idx_meta_insights_cache_expires ON meta_insights_cache (expires_at)")
         except Exception as e:
             print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
+        # Estas três nasceram sem RLS (as outras já são criadas com ele).
+        try:
+            from modules.database import ligar_rls
+            sem_rls = ligar_rls(('api_call_logs', 'dash_snapshots', 'crm_push_subs'))
+            if sem_rls:
+                print(f"⚠️ Tabelas sem RLS: {', '.join(sem_rls)}")
+        except Exception as e:
+            print(f"⚠️ Conferência de RLS falhou (não-fatal): {e}")
         # Token do robô da agência. Ver database/migrations/2026-12-12-meta-robo.sql.
         try:
             execute("""
@@ -2010,6 +2018,17 @@ def ping_vps():
             db += ' 2fa:ok'
         except Exception:
             db += ' 2fa:sem-colunas'
+        # Toda tabela com RLS ligado? De fora só aparece ok/falta; os nomes,
+        # só para quem está logado.
+        try:
+            from html import escape as _h
+            from modules.database import tabelas_sem_rls
+            sem = tabelas_sem_rls()
+            db += ' rls:falta' if sem else ' rls:ok'
+            if sem and session.get('user_id'):
+                db += f" ({_h(', '.join(sem))})"
+        except Exception:
+            db += ' rls:?'
     except Exception:
         db = 'db:down'
     # Vigia da sessão do WhatsApp (lead do corretor). Pega carona neste ping
