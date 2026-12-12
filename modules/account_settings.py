@@ -76,11 +76,14 @@ def get_or_create_imported_account(user_id, meta_account_id, account_name=None):
 # Squad 2 — ad_account_settings
 # ─────────────────────────────────────────────────────────────
 
-def get_account_settings(imported_account_id):
+def get_account_settings(imported_account_id, com_google_ads=False):
     """
     Retorna {'saved_assets': {...}, 'cac_target_value': float|None}
     para um imported_account_id (UUID).
     Cria a linha se não existir. Retorna {} se banco indisponível.
+
+    O bloco 'google_ads' guarda tokens OAuth e fica de fora por padrão: este
+    retorno vai para o navegador. Só modules/google_ads.py pede com_google_ads.
     """
     if not _db_ok() or not imported_account_id:
         return {}
@@ -99,6 +102,8 @@ def get_account_settings(imported_account_id):
         assets = row['saved_assets'] or {}
         if isinstance(assets, str):
             assets = json.loads(assets)
+        if not com_google_ads:
+            assets.pop('google_ads', None)
 
         return {
             'saved_assets': assets,
@@ -109,7 +114,7 @@ def get_account_settings(imported_account_id):
         return {}
 
 
-def get_settings_for_setup(user_id, meta_account_id):
+def get_settings_for_setup(user_id, meta_account_id, com_google_ads=False):
     """
     Atalho: dado user_id + meta_account_id, retorna settings completo.
     Seguro para chamar mesmo se banco estiver offline.
@@ -120,7 +125,7 @@ def get_settings_for_setup(user_id, meta_account_id):
         imported_id = get_or_create_imported_account(user_id, meta_account_id)
         if not imported_id:
             return {}
-        return get_account_settings(imported_id)
+        return get_account_settings(imported_id, com_google_ads)
     except Exception as e:
         logger.error(f"[account_settings] Erro ao get_settings_for_setup: {e}")
         return {}

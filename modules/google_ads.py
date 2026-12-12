@@ -369,6 +369,24 @@ def fetch_google_ads_campaigns(access_token, customer_id):
         return []
 
 
+# Campos de saved_assets['google_ads'] que vão cifrados para o banco.
+_CAMPOS_SECRETOS = ('access_token', 'refresh_token')
+
+
+def _cifrar_config(config):
+    """Cópia da config com os tokens cifrados (o que já está cifrado fica igual)."""
+    from modules.token_crypto import encrypt_token, is_encrypted
+    return {k: encrypt_token(v) if k in _CAMPOS_SECRETOS and v and not is_encrypted(v) else v
+            for k, v in (config or {}).items()}
+
+
+def _decifrar_config(config):
+    """Cópia da config com os tokens em claro (aceita linha antiga sem cifra)."""
+    from modules.token_crypto import decrypt_token
+    return {k: decrypt_token(v) if k in _CAMPOS_SECRETOS else v
+            for k, v in (config or {}).items()}
+
+
 def get_google_ads_config_from_db(user_id, meta_account_id):
     """
     Lê configuração do Google Ads salva no banco (saved_assets['google_ads']).
@@ -376,11 +394,11 @@ def get_google_ads_config_from_db(user_id, meta_account_id):
     """
     try:
         from modules.account_settings import get_settings_for_setup
-        settings = get_settings_for_setup(user_id, meta_account_id)
+        settings = get_settings_for_setup(user_id, meta_account_id, com_google_ads=True)
         assets = settings.get('saved_assets', {})
         ga_config = assets.get('google_ads')
         if ga_config and ga_config.get('refresh_token') and ga_config.get('customer_id'):
-            return ga_config
+            return _decifrar_config(ga_config)
     except Exception as e:
         print(f"[google_ads] Erro ao ler config do banco: {e}")
     return None
@@ -390,6 +408,8 @@ def save_google_ads_config(user_id, meta_account_id, config):
     """
     Salva configuração do Google Ads no banco (saved_assets['google_ads']).
     config: dict com access_token, refresh_token, expires_at, customer_id.
+    Os tokens são cifrados aqui; sem APP_SECRET a gravação falha em vez de
+    cair para texto puro.
     """
     try:
         from modules.account_settings import get_or_create_imported_account, _db_ok
@@ -410,7 +430,7 @@ def save_google_ads_config(user_id, meta_account_id, config):
         if isinstance(assets, str):
             assets = json.loads(assets)
 
-        assets['google_ads'] = config
+        assets['google_ads'] = _cifrar_config(config)
 
         execute(
             "UPDATE ad_account_settings SET saved_assets = %s WHERE ad_account_id = %s",
