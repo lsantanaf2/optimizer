@@ -177,8 +177,10 @@ class MetaUploader:
         self.logs = []
         self._callback = None
 
-        FacebookAdsApi.init(app_id, app_secret, access_token)
-        self.account = AdAccount(account_id)
+        # api explícita: o padrão do SDK é global e outra thread pode trocá-lo
+        # pelo token de outra conta no meio de um upload.
+        self.api = FacebookAdsApi.init(app_id, app_secret, access_token)
+        self.account = AdAccount(account_id, api=self.api)
 
     # Escritas e leituras cruas passam pelo freio compartilhado (meta_guard):
     # conta em descanso → MetaRateLimited sem tocar na Meta; uso e erro de
@@ -869,7 +871,7 @@ class MetaUploader:
 
         # ── Fonte 2: /me/accounts (páginas diretas — requer pages_show_list) ──
         try:
-            me = User(fbid='me')
+            me = User(fbid='me', api=self.api)
             pages = me.get_accounts(fields=['name', 'access_token', 'instagram_business_account'])
             before = len(result)
             for p in pages:
@@ -2292,7 +2294,7 @@ class MetaUploader:
             return adset_id
 
         def _do():
-            source = AdSet(source_adset_id)
+            source = AdSet(source_adset_id, api=self.api)
             params = {
                 'deep_copy': False,
                 'status_option': 'PAUSED',  # sempre cria pausado; ajustamos depois

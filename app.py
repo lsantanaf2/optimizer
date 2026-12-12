@@ -63,6 +63,7 @@ app.register_blueprint(anuncios_bp)
 from modules.instagram_downloader import instagram_dl_bp
 app.register_blueprint(instagram_dl_bp)
 
+from modules.robo_meta import token_da_conta
 from modules.auth import auth_bp, login_required, meta_required, sessao_valida, token_meta_do_usuario, vigiar_origem
 app.register_blueprint(auth_bp)
 
@@ -113,7 +114,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.93.0"
+VERSION = "v2.94.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -221,6 +222,21 @@ def ensure_db():
                 )""")
             execute("ALTER TABLE meta_insights_cache ENABLE ROW LEVEL SECURITY")
             execute("CREATE INDEX IF NOT EXISTS idx_meta_insights_cache_expires ON meta_insights_cache (expires_at)")
+        except Exception as e:
+            print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
+        # Token do robô da agência. Ver database/migrations/2026-12-12-meta-robo.sql.
+        try:
+            execute("""
+                CREATE TABLE IF NOT EXISTS meta_robo (
+                    id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+                    access_token TEXT NOT NULL,
+                    meta_user_id TEXT NOT NULL,
+                    contas JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    escopos TEXT,
+                    expires_at TIMESTAMPTZ,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )""")
+            execute("ALTER TABLE meta_robo ENABLE ROW LEVEL SECURITY")
         except Exception as e:
             print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
         # Sweep de retenção
@@ -353,9 +369,18 @@ def _rota_publica_com_token():
     return request.path.startswith(_PREFIXOS_PUBLICOS_COM_TOKEN)
 
 
-def obter_token():
+def _conta_da_campanha():
+    """Conta em uso nas rotas que só trazem o id da campanha ou da página."""
+    if not session.get('user_id'):      # anônimo: nem lê o corpo do upload
+        return None
+    return request.form.get('account_id') or session.get('account_id')
+
+
+def obter_token(conta=None):
     """Token Meta para o request atual.
 
+    Conta atendida pelo robô da agência usa o token dele (modules/robo_meta).
+    `conta` é a de anúncios que vai ser consultada; sem ela, vale a da URL.
     Logado: o do usuário no banco, senão o do arquivo, senão o mais recente.
     Anônimo: só nas rotas públicas acima.
     Nunca vai para a sessão: o cookie do Flask é assinado, não cifrado — quem
@@ -367,12 +392,20 @@ def obter_token():
     if not uid:
         if not _rota_publica_com_token():
             return None
+    robo = token_da_conta(conta or (request.view_args or {}).get('account_id'))
+    if robo:
+        return robo
+    if not uid:
         return carregar_token() or _token_from_db()
     return token_meta_do_usuario(uid) or carregar_token() or _token_from_db()
 
 def inicializar_api(access_token):
-    """Inicializa a API do Facebook com o token fornecido."""
-    FacebookAdsApi.init(APP_ID, APP_SECRET, access_token)
+    """Inicializa a API do Facebook com o token fornecido e a devolve.
+
+    Passe o retorno em `api=` ao criar objetos do SDK: o padrão é global no
+    processo, e outra thread pode trocá-lo pelo token de outra conta.
+    """
+    return FacebookAdsApi.init(APP_ID, APP_SECRET, access_token)
 
 def limpar_token():
     """Remove o token da sessão e do arquivo."""
@@ -427,8 +460,8 @@ def set_account(account_id):
 
     # Busca o nome da conta para exibir no Top Bar
     try:
-        inicializar_api(access_token)
-        conta = AdAccount(account_id)
+        api = inicializar_api(access_token)
+        conta = AdAccount(account_id, api=api)
         info = conta.api_get(fields=['name'])
         session['account_name'] = info.get('name', 'Conta de Anúncios')
     except Exception as e:
@@ -461,8 +494,8 @@ def listar_contas():
             return render_template('accounts.html', accounts=ACCOUNTS_CACHE[token]['accounts'])
 
     try:
-        inicializar_api(token)
-        me = User(fbid='me')
+        api = inicializar_api(token)
+        me = User(fbid='me', api=api)
         # Fetch accounts directly from user context
         # Fields: name, id, currency, status, business info
         contas_raw = me.get_ad_accounts(
@@ -532,8 +565,8 @@ def api_accounts_json():
             return jsonify({'accounts': ACCOUNTS_CACHE[token]['accounts']})
 
     try:
-        inicializar_api(token)
-        me = User(fbid='me')
+        api = inicializar_api(token)
+        me = User(fbid='me', api=api)
         contas_raw = me.get_ad_accounts(
             fields=['name', 'account_id', 'currency', 'account_status', 'business_name'],
             params={'limit': 100}
@@ -561,8 +594,8 @@ def api_businesses():
         return jsonify({'error': 'Não autenticado'}), 401
     
     try:
-        inicializar_api(access_token)
-        me = User(fbid='me')
+        api = inicializar_api(access_token)
+        me = User(fbid='me', api=api)
         bms_raw = me.get_businesses(fields=['name', 'id'])
         
         bms = []
@@ -599,12 +632,12 @@ def api_campanhas(account_id):
     if not access_token:
         return jsonify({'error': 'Não autenticado'}), 401
     try:
-        inicializar_api(access_token)
+        api = inicializar_api(access_token)
 
         # Aproveita para setar o nome da conta na sessão se ainda não foi feito
         if not session.get('account_name'):
             try:
-                info = AdAccount(account_id).api_get(fields=['name'])
+                info = AdAccount(account_id, api=api).api_get(fields=['name'])
                 session['account_name'] = info.get('name', account_id)
             except Exception:
                 pass
@@ -654,12 +687,12 @@ def api_campanhas(account_id):
 
 @app.route('/campanha/<campaign_id>/setup', methods=['GET'])
 def setup_campanha(campaign_id):
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return redirect('/')
 
     try:
-        inicializar_api(access_token)
+        api = inicializar_api(access_token)
         account_id = session.get('account_id', '')
 
         # O SDK não passa pelo freio compartilhado: ao menos respeita o descanso
@@ -668,7 +701,7 @@ def setup_campanha(campaign_id):
         if restante:
             raise MetaRateLimited(restante, account_id)
 
-        campanha = Campaign(campaign_id)
+        campanha = Campaign(campaign_id, api=api)
         campanha_info = campanha.api_get(fields=['name'])
         campaign_name = campanha_info.get('name', campaign_id)
 
@@ -1179,7 +1212,7 @@ def api_drive_list_folder():
 @app.route('/api/pagina/<page_id>/leadgen_forms')
 def api_leadgen_forms(page_id):
     """Busca formulários de lead de uma página."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token: return jsonify({'error': 'Not authenticated'}), 401
     try:
         account_id = session.get('account_id', '')
@@ -1195,14 +1228,14 @@ def api_leadgen_forms(page_id):
 @app.route('/api/campanha/<campaign_id>/historico_textos')
 def historico_textos(campaign_id):
     """Busca criativos recentes da campanha e retorna URLs, UTMs, textos e títulos únicos."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return jsonify({'error': 'Não autenticado'}), 401
 
     try:
-        inicializar_api(access_token)
+        api = inicializar_api(access_token)
 
-        campanha = Campaign(campaign_id)
+        campanha = Campaign(campaign_id, api=api)
         ads = campanha.get_ads(
             fields=['creative{effective_object_story_spec,url_tags,name,body,title,link_url,asset_feed_spec}'],
             params={'limit': 50}
@@ -1294,7 +1327,7 @@ def upload_stage(campaign_id):
     """Recebe UM arquivo do Service Worker e persiste no STAGE_DIR.
     Retorna um stage_id que o request SSE de criação usa para referenciar
     o arquivo já salvo — evitando o transfer duplo no mesmo request."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return jsonify({'success': False, 'error': 'Não autenticado'}), 401
 
@@ -1738,7 +1771,7 @@ def upload_start(campaign_id):
     """Inicia o upload de UM anúncio em background e devolve job_id imediatamente.
     Idempotente via job_key: um retry NUNCA recria o anúncio. O progresso é gravado
     no arquivo de estado do job (STAGE_DIR), lido pelo /upload/status/<job_id>."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return jsonify({'success': False, 'error': 'Não autenticado'}), 401
 
@@ -1789,7 +1822,7 @@ def upload_status(campaign_id, job_id):
 def upload_single(campaign_id):
     """Upload de um único anúncio via SSE stream (legado). Mantido como fallback;
     o caminho padrão do Service Worker agora é /upload/start + /upload/status."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return jsonify({'success': False, 'error': 'Não autenticado'}), 401
 
@@ -1840,7 +1873,7 @@ def upload_single(campaign_id):
 @app.route('/campanha/<campaign_id>/duplicate-adset', methods=['POST'])
 def duplicate_adset_route(campaign_id):
     """Duplica um Ad Set 1x. Retorna o ID do novo. Chamado ANTES do loop de criativos."""
-    access_token = obter_token()
+    access_token = obter_token(_conta_da_campanha())
     if not access_token:
         return jsonify({'success': False, 'error': 'Não autenticado'}), 401
 

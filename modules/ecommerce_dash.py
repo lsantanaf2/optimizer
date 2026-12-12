@@ -555,7 +555,7 @@ def ecommerce_data(slug):
         invalidate(f'ecommerce:{slug}')
 
     from app import obter_token
-    token = obter_token()
+    token = obter_token(cfg['ad_account_id'])
     if not token:
         return jsonify({'success': False,
                         'error': 'Sistema não autenticado na Meta.'}), 502

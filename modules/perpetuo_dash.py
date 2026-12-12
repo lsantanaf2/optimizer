@@ -428,7 +428,7 @@ def perpetuo_data(slug):
         invalidate(f'perpetuo:{slug}')
 
     from app import obter_token
-    token = obter_token()   # resolvido aqui: a sessão não existe nas threads
+    token = obter_token(cfg['ad_account_id'])   # resolvido aqui: a sessão não existe nas threads
     if not token:
         return jsonify({'success': False,
                         'error': 'Sistema não autenticado na Meta.'}), 502

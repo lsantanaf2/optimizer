@@ -273,24 +273,24 @@ def renovacoes_de(rows, resolve_funil):
     return {tx for tx, n in recs.items() if n > 1}
 
 
-def _fetch_gasto_meta(since_d, until_d, token):
+def _fetch_gasto_meta(since_d, until_d, tokens):
     """Investimento por baia no período, já com o imposto da Meta.
 
-    Uma chamada por conta, em paralelo. O token vem de fora porque estas
+    Uma chamada por conta, em paralelo. `tokens` ({conta: token}) vem de fora porque estas
     buscas rodam em thread e obter_token() lê a sessão do Flask, que não
     existe fora do contexto da requisição.
     """
     import concurrent.futures
     from modules.meta_client import GRAPH_BASE, meta_get, apply_meta_tax
 
-    if not token:
+    if not any(tokens.values()):
         raise RuntimeError('Sistema não autenticado na Meta.')
     desde = (since_d or PRIMEIRA_VENDA).isoformat()
     ate = (until_d or date.today()).isoformat()
 
     def _uma(acct):
         params = {
-            'access_token': token, 'level': 'account', 'fields': 'spend',
+            'access_token': tokens[acct], 'level': 'account', 'fields': 'spend',
             'time_range': json.dumps({'since': desde, 'until': ate},
                                      separators=(',', ':')),
         }
@@ -630,9 +630,10 @@ def faturamento_data():
     gasto, gasto_erros = {}, []
     try:
         from app import obter_token
-        token = obter_token()   # resolvido aqui: não existe sessão nas threads
+        # resolvido aqui: não existe sessão nas threads
+        tokens = {conta: obter_token(conta) for conta in CONTAS_FUNIL}
         g = get_or_fetch(('hotmart_gasto', str(since_d), str(until_d)), CACHE_TTL,
-                         lambda: _fetch_gasto_meta(since_d, until_d, token))
+                         lambda: _fetch_gasto_meta(since_d, until_d, tokens))
         gasto, gasto_erros = g['gasto'], g['erros']
     except Exception as e:
         logger.warning(f'[faturamento] investimento indisponível: {e}')

@@ -219,6 +219,35 @@
         </div>
     </div>
 
+    <!-- Robô da agência -->
+    <div class="card" style="margin-top: 16px;">
+        <div class="card-title">Robô da agência (Meta)</div>
+        <div style="margin-top: 12px; display: flex; flex-direction: column; gap: 12px; font-size: 13px;">
+            {% if robo %}
+            <div style="padding: 12px 16px; background: rgba(72, 187, 120, 0.1); border: 1px solid rgba(72, 187, 120, 0.3); border-radius: 8px;">
+                <div style="font-size: 14px; font-weight: 500; color: var(--success);">Conectado</div>
+                <div style="color: var(--text-muted); margin-top: 2px;">{{ 'Vence em ' ~ robo.vence if robo.vence else 'Não vence' }}</div>
+                <div style="margin-top: 8px;">Contas atendidas por ele:</div>
+                <ul style="margin: 4px 0 0 18px;">
+                    {% for id, nome in robo.contas %}<li>{{ nome }} <span style="color: var(--text-muted);">({{ id }})</span></li>{% else %}<li>Nenhuma</li>{% endfor %}
+                </ul>
+                {% if robo.faltam %}<div style="color: var(--danger); margin-top: 8px;">Permissões que faltaram no token: {{ robo.faltam|join(', ') }}</div>{% endif %}
+            </div>
+            {% else %}
+            <div style="color: var(--text-muted);">Não conectado. Todas as contas usam a conexão do Facebook acima.</div>
+            {% endif %}
+            <input type="password" id="robo-token" autocomplete="off" style="width: 100%; padding: 10px 14px; background: var(--bg-deep); border: 1px solid var(--border); border-radius: 8px; font-size: 14px; color: var(--text-primary); box-sizing: border-box;" aria-label="Token do robô"
+                placeholder="{{ 'Cole um token novo para substituir' if robo else 'Cole o token do robô' }}">
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-primary" onclick="roboMeta(this, 'salvar')">Salvar token</button>
+                {% if robo %}
+                <button type="button" class="btn" onclick="roboMeta(this, 'atualizar')">Atualizar contas</button>
+                <button type="button" class="btn" style="background: transparent; border: 1px solid var(--danger); color: var(--danger);" onclick="roboMeta(this, 'remover')">Remover</button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
     <!-- Conexão Google Ads -->
     {% if ga_configured %}
     <div class="card" style="margin-top: 16px;">
@@ -385,6 +414,25 @@
             btn.disabled = false;
             btn.textContent = 'Desconectar';
         }
+    }
+
+    // Robô da agência
+    async function roboMeta(btn, acao) {
+        if (acao === 'remover' && !confirm('Remover o token do robô? As contas dele voltam a usar a conexão do Facebook.')) return;
+        btn.disabled = true;
+        try {
+            const resp = await fetch('/auth/robo-meta', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ acao, token: acao === 'salvar' ? document.getElementById('robo-token').value : undefined })
+            });
+            const data = await resp.json();
+            if (data.success) return window.location.reload();
+            mostrarToast(data.error || 'Não deu certo. Tente de novo.');
+        } catch (err) {
+            mostrarToast('Erro de conexão');
+        }
+        btn.disabled = false;
     }
 
     // Desconectar Meta

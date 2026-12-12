@@ -135,12 +135,12 @@ def _erro(msg, status, **extra):
     return jsonify({'error': msg, **extra}), status
 
 
-def _token():
-    """Token Meta de quem está logado, ou None."""
+def _token(conta=None):
+    """Token Meta de quem está logado (ou do robô, se a conta é dele), ou None."""
     if not session.get('user_id'):
         return None
     from app import obter_token
-    return obter_token()
+    return obter_token(conta)
 
 
 @biblioteca_bp.route('/subir-criativos')
@@ -167,11 +167,11 @@ def contas():
 
 @biblioteca_bp.route('/api/subir-criativos/existentes', methods=['POST'])
 def existentes():
-    token = _token()
-    if not token:
-        return _erro('Sua sessão terminou. Entre de novo.', 401)
     corpo = request.get_json(silent=True) or {}
     conta, nomes = str(corpo.get('conta') or ''), corpo.get('nomes')
+    token = _token(conta)
+    if not token:
+        return _erro('Sua sessão terminou. Entre de novo.', 401)
     if not conta.isdigit() or not isinstance(nomes, list):
         return _erro('Pedido inválido.', 400)
     try:
@@ -242,12 +242,12 @@ def parte(envio):
 @biblioteca_bp.route('/api/subir-criativos/<envio>/avancar', methods=['POST'])
 def avancar(envio):
     """Manda para a Meta o que já chegou, por até TEMPO_AVANCAR segundos."""
-    token = _token()
-    if not token:
+    if not _token():
         return _erro('Sua sessão terminou. Entre de novo.', 401)
     dados = _ler(envio)
     if not dados:
         return _erro('Envio não encontrado no servidor.', 410)
+    token = _token(dados['conta'])
     with _trava(envio, 'meta') as livre:
         if not livre:
             return jsonify({'ocupado': True})

@@ -339,7 +339,7 @@ def seguidores_data(slug):
         return jsonify({'success': False, 'error': 'Dashboard não encontrada'}), 404
 
     from app import obter_token
-    token = obter_token()
+    token = obter_token(cfg['ad_account_id'])
     if not token:
         return jsonify({'success': False, 'error': 'Sistema não autenticado na Meta.'}), 502
 

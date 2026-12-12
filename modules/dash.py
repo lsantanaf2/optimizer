@@ -865,7 +865,7 @@ def api_dash_data(slug):
 
     # Token Meta: sessão → token.json → banco (fallback durável pós-deploy)
     from app import obter_token
-    meta_token = obter_token()
+    meta_token = obter_token(client['meta_ad_account_id'])
 
     date_preset = request.args.get('date_preset', 'last_7_days')
     since       = request.args.get('since')
@@ -1142,7 +1142,7 @@ def api_dash_comparativo(slug):
     """
     client = _require_client(slug)
     from app import obter_token
-    meta_token = obter_token()
+    meta_token = obter_token(client['meta_ad_account_id'])
     if not meta_token:
         return jsonify({'success': False, 'error': 'Token Meta indisponível'}), 503
 
@@ -1191,7 +1191,7 @@ def api_dash_meta_only(slug):
     ticket_value     = float(client.get('ticket_value') or 0)
 
     from app import obter_token
-    meta_token = obter_token()
+    meta_token = obter_token(client['meta_ad_account_id'])
 
     # Padrão da dash Meta-only: mês atual (o front manda o preset explícito;
     # isto vale para chamada direta à API)
@@ -1353,7 +1353,7 @@ def api_dash_debug_actions(slug):
     current_event   = client.get('typeform_action_type') or '—'
 
     from app import obter_token
-    meta_token = obter_token()
+    meta_token = obter_token(client['meta_ad_account_id'])
     if not meta_token:
         return 'Sistema não autenticado.', 503
 
@@ -1635,7 +1635,7 @@ def api_dash_consolidado(slug):
     filter_kw       = client.get('google_ads_filter_keyword') or ''
 
     from app import obter_token
-    meta_token = obter_token()
+    meta_token = obter_token(client['meta_ad_account_id'])
     if not meta_token:
         return jsonify({'success': False, 'error': 'Sistema não autenticado'}), 503
 

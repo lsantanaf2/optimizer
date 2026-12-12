@@ -901,7 +901,9 @@ def account_profile():
     except Exception:
         pass
 
+    from modules.robo_meta import situacao as situacao_do_robo
     return render_template('account/profile.html',
+        robo=situacao_do_robo(),
         user_email=user['email'],
         plan=user.get('plan', 'free'),
         plan_label=plan_labels.get(user.get('plan', 'free'), 'Plano Gratuito'),
@@ -972,6 +974,35 @@ def disconnect_meta():
         except Exception:
             pass
 
+    return {'success': True}
+
+
+@auth_bp.route('/robo-meta', methods=['POST'])
+@login_required
+def robo_meta():
+    """Conecta, atualiza ou remove o token do robô da agência."""
+    from modules import robo_meta as robo
+    corpo = request.get_json(silent=True) or {}
+    acao = corpo.get('acao')
+    try:
+        if acao == 'salvar':
+            token = str(corpo.get('token') or '').strip()
+            if not token:
+                return {'error': 'Cole o token.'}, 400
+            robo.salvar(token)
+        elif acao == 'atualizar':
+            robo.atualizar_contas()
+        elif acao == 'remover':
+            robo.remover()
+        else:
+            return {'error': 'Pedido inválido.'}, 400
+    except robo.ErroRobo as e:
+        return {'error': str(e)}, 400
+    except Exception as e:
+        from modules.seguranca import sem_segredos
+        logger.error(f"[robo] {acao} falhou: {sem_segredos(e)}")
+        return {'error': 'A Meta ou o banco não respondeu. Tente de novo.'}, 502
+    logger.warning(f"[robo] {acao} por {session['user_id']}.")
     return {'success': True}
 
 

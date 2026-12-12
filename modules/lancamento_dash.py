@@ -212,7 +212,7 @@ def _fetch_meta(cfg, since, until):
         acct = f'act_{acct}'
 
     from app import obter_token
-    token = obter_token()
+    token = obter_token(cfg['ad_account_id'])
     if not token:
         raise RuntimeError('Sistema não autenticado na Meta. Contate o administrador.')
 
@@ -716,7 +716,7 @@ def _fetch_por_anuncio(cfg, since, until):
         acct = f'act_{acct}'
 
     from app import obter_token
-    token = obter_token()
+    token = obter_token(cfg['ad_account_id'])
     if not token:
         raise RuntimeError('Sistema não autenticado na Meta. Contate o administrador.')
 
@@ -1306,7 +1306,7 @@ def lancamento_instagram(slug):
         return jsonify({'success': False, 'error': 'Lançamento não encontrado'}), 404
 
     from app import obter_token
-    token = obter_token()
+    token = obter_token(cfg['ad_account_id'])
     if not token:
         return jsonify({'success': False, 'error': 'Sistema não autenticado na Meta.'}), 503
 
@@ -1396,7 +1396,7 @@ def lancamento_criativo(slug, ad_id):
 
     from app import obter_token
     from modules.meta_client import meta_get
-    token = obter_token()
+    token = obter_token(_cfg(slug).get('ad_account_id'))
     if not token:
         return jsonify({'success': False, 'error': 'Sem token Meta'}), 503
 
@@ -1478,7 +1478,7 @@ def lancamento_fases(slug):
     # a única forma de ter frequência real.
     publicos, alcance_fase, avisos = [], {}, []
     from app import obter_token
-    token = obter_token()   # resolvido aqui: a sessão não existe nas threads
+    token = obter_token(cfg['ad_account_id'])   # resolvido aqui: a sessão não existe nas threads
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
         f_pub = ex.submit(get_or_fetch, (f'lancamento:{slug}', 'publicos', since, until),
                           CACHE_TTL, lambda: _fetch_publicos(cfg, since, until, token))
