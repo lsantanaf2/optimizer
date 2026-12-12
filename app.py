@@ -97,6 +97,9 @@ app.register_blueprint(visitor_api_bp)
 from modules.lead_corretor import lead_corretor_bp
 app.register_blueprint(lead_corretor_bp)
 
+from modules.wa.rotas import wa_bp
+app.register_blueprint(wa_bp)
+
 from modules.database import init_db, close_db
 from modules.account_settings import (
     get_or_create_imported_account,
@@ -114,7 +117,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.94.2"
+VERSION = "v2.95.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -247,6 +250,12 @@ def ensure_db():
             execute("ALTER TABLE meta_robo ENABLE ROW LEVEL SECURITY")
         except Exception as e:
             print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
+        # WhatsApp oficial (tabelas wa_*). Ver database/migrations/2026-12-12-whatsapp.sql.
+        try:
+            from modules.wa import esquema as wa_esquema
+            wa_esquema.garantir()
+        except Exception as e:
+            print(f"⚠️ Migração do WhatsApp falhou (não-fatal): {e}")
         # Sweep de retenção
         for label, sql in (
             ('tokens Meta expirados',

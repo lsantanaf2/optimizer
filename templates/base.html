@@ -88,6 +88,14 @@
                     <span class="nav-label">CRM</span>
                 </a>
 
+                <!-- WhatsApp oficial: atendimento, modelos e disparos -->
+                <a href="{{ url_for('wa.pagina') }}"
+                    class="nav-item {% if (request.endpoint or '').startswith('wa.') %}active{% endif %}"
+                    title="WhatsApp oficial">
+                    <span class="nav-icon">💬</span>
+                    <span class="nav-label">WhatsApp</span>
+                </a>
+
                 <!-- Visitor API própria -->
                 <a href="{{ url_for('visitor_api.visitor_page') }}"
                     class="nav-item {% if 'visitor_api' in (request.endpoint or '') %}active{% endif %}"
