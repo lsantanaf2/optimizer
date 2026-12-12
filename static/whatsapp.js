@@ -553,21 +553,19 @@
         } else if (!est.contas.length) {
             caixa.innerHTML = '<p class="wa-dica" style="margin:0">Nenhum número conectado ainda.</p>';
         } else {
-            caixa.innerHTML = est.contas.map((c) => {
-                const recebe = c.webhook_visto_em
-                    ? '<span class="wa-chip ok">Recebendo · último evento ' + esc(dataHora(c.webhook_visto_em)) + '</span>'
-                    : (c.webhook_assinado_em ? '<span class="wa-chip alerta">Ligado, nenhum evento chegou ainda</span>' : '<span class="wa-chip ruim">Recebimento desligado</span>');
-                return '<div style="padding:10px 0;border-bottom:1px solid var(--border-subtle)" data-conta="' + esc(c.id) + '">' +
-                    '<div class="wa-linha wa-entre"><div><b>' + esc(c.nome) + '</b> · ' + esc(c.numero || '') +
-                    '<div class="wa-dica">Conta WhatsApp ' + esc(c.waba_id) + (c.qualidade ? ' · qualidade ' + esc(c.qualidade) : '') +
-                    ' · token ' + (c.token_vencido ? '<span style="color:var(--danger)">vencido</span>' : (c.token_expira_em ? 'vence em ' + esc(dia(c.token_expira_em)) : 'não vence')) + '</div></div>' +
-                    (c.ativo ? '' : '<span class="wa-chip ruim">Desativado</span>') + '</div>' +
-                    '<div class="wa-linha" style="margin-top:8px">' + recebe +
-                    '<button class="wa-btn" data-acao="ligar-webhook">Ligar recebimento</button>' +
-                    '<button class="wa-btn" data-acao="registrar-numero" title="Só para número novo que ainda não foi ligado na API">Registrar número</button>' +
-                    '<button class="wa-btn" data-acao="alternar-conta" data-ativo="' + (c.ativo ? '0' : '1') + '">' + (c.ativo ? 'Desativar' : 'Reativar') + '</button></div></div>';
-            }).join('') + '<p class="wa-dica" style="margin:10px 0 0">Endereço que a Meta chama: <code>' + esc(est.webhook_url) + '</code></p>';
+            caixa.innerHTML = est.contas.map((c) =>
+                '<div style="padding:10px 0" data-conta="' + esc(c.id) + '">' +
+                '<div class="wa-linha wa-entre"><div><b>' + esc(c.nome) + '</b> · ' + esc(c.numero || '') +
+                '<div class="wa-dica">' + (c.qualidade ? 'Qualidade ' + esc(c.qualidade) + ' · ' : '') +
+                'token ' + (c.token_vencido ? '<span style="color:var(--danger)">vencido</span>' : (c.token_expira_em ? 'vence em ' + esc(dia(c.token_expira_em)) : 'não vence')) + '</div></div>' +
+                '<div class="wa-linha">' + (c.ativo
+                    ? '<button class="wa-btn" data-acao="ver-situacao">Conferir de novo</button><button class="wa-btn" data-acao="alternar-conta" data-ativo="0">Desativar</button>'
+                    : '<span class="wa-chip ruim">Desativado</span><button class="wa-btn" data-acao="alternar-conta" data-ativo="1">Reativar</button>') + '</div></div>' +
+                (c.ativo ? '<div data-situacao style="margin-top:10px"><p class="wa-dica" style="margin:0">Conferindo na Meta…</p></div>' : '') + '</div>').join('');
+            est.contas.filter((c) => c.ativo).forEach((c) => carregarSituacao(c.id));
         }
+        $('#c-salvo').hidden = !est.contas.some((c) => c.ativo);
+        $$('#aba-conexao [data-link]').forEach((a) => { a.href = est.links[a.dataset.link]; });
         const p = est.precos;
         $('#c-precos').innerHTML = '<table class="wa-tab"><tbody>' +
             '<tr><td>Marketing</td><td style="white-space:nowrap">' + reaisFino(p.marketing) + '</td><td class="wa-dica">modelo de oferta, novidade, reativação</td></tr>' +
@@ -577,24 +575,60 @@
             '</tbody></table><p class="wa-dica" style="margin:10px 0 0">Tabela de referência (vigência ' + esc(est.precos_vigencia.split('-').reverse().join('/')) + '), ainda não conferida na tabela oficial em reais. Mensagem que a pessoa manda nunca é cobrada.</p>';
     }
 
-    async function conferirToken(botao) {
+    const MARCA = { ok: '✓', alerta: '!', ruim: '✕', manual: '?' };
+    const NOME_DO_LINK = { numero: 'Abrir na Meta', mensagens: 'Conferir na Meta', sistema: 'Gerar outro token', gerenciador: 'Abrir na Meta', app: 'Abrir o app' };
+
+    function desenharPasso(p) {
+        let botao = '';
+        if (p.acao === 'registrar-numero') {
+            botao = '<form class="wa-linha" data-pin style="margin-top:8px"><input class="wa-in" style="width:150px" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" aria-label="PIN de 6 dígitos" placeholder="PIN de 6 dígitos">' +
+                '<button class="wa-btn" type="submit">Ligar na API</button></form>' +
+                '<p class="wa-dica" style="margin:6px 0 0">Guarde o PIN: a Meta pede para mudar o número de lugar. O Optimizer não guarda.</p>';
+        } else if (p.acao === 'ligar-webhook') {
+            botao = '<div style="margin-top:8px"><button class="wa-btn" data-acao="ligar-webhook">' + (p.estado === 'ruim' ? 'Ligar recebimento' : 'Ligar de novo') + '</button></div>';
+        } else if (p.link && E.estado.links[p.link]) {
+            botao = '<div style="margin-top:8px"><a class="wa-btn" target="_blank" rel="noopener noreferrer" href="' + esc(E.estado.links[p.link]) + '">' + NOME_DO_LINK[p.link] + ' ↗</a></div>';
+        }
+        return '<div class="wa-check ' + esc(p.estado) + '"><i>' + (MARCA[p.estado] || '') + '</i><div><b>' + esc(p.titulo) + '</b><div class="wa-dica">' + esc(p.detalhe) + '</div>' + botao + '</div></div>';
+    }
+
+    async function carregarSituacao(id) {
+        const achar = () => $('[data-conta="' + id + '"] [data-situacao]');
+        let html;
+        try {
+            const r = await api('/api/wa/conexao/' + encodeURIComponent(id) + '/situacao');
+            html = r.passos.map(desenharPasso).join('');
+        } catch (e) {
+            html = '<p class="wa-erro" style="margin:0">' + esc(e.message) + '</p>';
+        }
+        const caixa = achar();               // a lista pode ter sido redesenhada no meio
+        if (caixa) caixa.innerHTML = html;
+    }
+
+    async function conferirToken(botao, usarSalvo) {
         ocupado(botao, true);
         erro('c-erro');
         $('#c-opcoes').innerHTML = '';
         try {
             const token = $('#c-token').value.trim();
-            const r = await api('/api/wa/conexao/conferir', { token: token });
-            E.tokenConferido = token;
-            let html = r.de_pessoa ? '<p class="wa-erro" style="margin:0 0 10px">Este token é de uma pessoa, não do usuário do sistema: ele vence e some se a pessoa sair. Serve para testar.</p>' : '';
+            const pedido = usarSalvo ? { usar_salvo: true } : { token: token };
+            const r = await api('/api/wa/conexao/conferir', pedido);
+            E.tokenConferido = pedido;
+            let html = r.avisos.length
+                ? r.avisos.map((t) => '<p class="wa-aviso" style="margin:0 0 10px">' + esc(t) + '</p>').join('')
+                : '<p class="wa-dica" style="margin:0 0 10px;color:var(--success)">✓ Token válido, do usuário do sistema e só com as permissões do WhatsApp.</p>';
+            let quantos = 0;
             r.opcoes.forEach((o) => {
                 if (!o.numeros.length) html += '<p class="wa-dica">' + esc(o.nome) + ': nenhum número nesta conta.</p>';
                 o.numeros.forEach((n) => {
+                    quantos += 1;
                     html += '<label class="wa-opcao"><input type="radio" name="c-numero" value="' + esc(o.waba_id) + '|' + esc(n.phone_number_id) + '">' +
                         '<span><b>' + esc(n.numero || n.phone_number_id) + '</b> · ' + esc(n.nome_verificado || 'sem nome verificado') +
-                        '<br><span class="wa-dica">Conta ' + esc(o.nome) + (n.plataforma ? ' · ' + esc(n.plataforma === 'CLOUD_API' ? 'na API oficial' : 'ainda não está na API (' + n.plataforma + ')') : '') + '</span></span></label>';
+                        '<br><span class="wa-dica">Conta ' + esc(o.nome) + (n.plataforma === 'CLOUD_API' ? ' · na API oficial' : (n.confirmado ? ' · falta ligar na API, depois de conectar' : ' · falta confirmar o código na Meta')) + '</span></span></label>';
                 });
             });
-            $('#c-opcoes').innerHTML = html + '<button class="wa-btn forte" data-acao="salvar-conexao">Conectar o número marcado</button>';
+            $('#c-opcoes').innerHTML = html + (quantos ? '<button class="wa-btn forte" data-acao="salvar-conexao">Conectar o número marcado</button>' : '');
+            if (quantos === 1) $('input[name="c-numero"]').checked = true;
         } catch (e) {
             erro('c-erro', e);
         }
@@ -608,14 +642,15 @@
         erro('c-erro');
         try {
             const partes = marcado.value.split('|');
-            const r = await api('/api/wa/conexao/salvar', { token: E.tokenConferido, waba_id: partes[0], phone_number_id: partes[1] });
+            const r = await api('/api/wa/conexao/salvar', Object.assign({ waba_id: partes[0], phone_number_id: partes[1] }, E.tokenConferido));
             E.tokenConferido = null;
             $('#c-token').value = '';
             $('#c-opcoes').innerHTML = '';
             E.conta = r.conta.id;
             await carregarEstado();
             desenharConexao();
-            window.mostrarToast('Número conectado. Agora ligue o recebimento.');
+            window.mostrarToast('Número conectado. Veja ao lado o que ainda falta.');
+            ocupado(botao, false);
             if (r.aviso) erro('c-erro', new Error(r.aviso));
         } catch (e) {
             erro('c-erro', e);
@@ -623,27 +658,22 @@
         }
     }
 
-    async function acaoDaConta(acao, botao) {
+    async function acaoDaConta(acao, botao, pin) {
         const id = botao.closest('[data-conta]').dataset.conta;
-        const base = '/api/wa/conexao/' + encodeURIComponent(id);
-        let corpo = {}, caminho = '';
-        if (acao === 'ligar-webhook') caminho = '/webhook';
-        if (acao === 'registrar-numero') {
-            const pin = window.prompt('PIN de 6 dígitos. Ele vira a verificação em duas etapas do número — guarde.');
-            if (!pin) return;
-            caminho = '/registrar'; corpo = { pin: pin.trim() };
-        }
-        if (acao === 'alternar-conta') { caminho = '/ativo'; corpo = { ativo: botao.dataset.ativo === '1' }; }
+        const pedido = {
+            'ligar-webhook': ['/webhook', {}, 'Recebimento ligado. Mande uma mensagem para o número para conferir.'],
+            'registrar-numero': ['/registrar', { pin: pin }, 'Número ligado na API.'],
+            'alternar-conta': ['/ativo', { ativo: botao.dataset.ativo === '1' }, ''],
+        }[acao];
         ocupado(botao, true);
-        erro('c-erro');
+        erro('c-erro-conta');
         try {
-            await api(base + caminho, corpo);
+            await api('/api/wa/conexao/' + encodeURIComponent(id) + pedido[0], pedido[1]);
             await carregarEstado();
             desenharConexao();
-            if (acao === 'ligar-webhook') window.mostrarToast('Recebimento ligado. Mande uma mensagem para o número para conferir.');
-            if (acao === 'registrar-numero') window.mostrarToast('Número registrado na API.');
+            if (pedido[2]) window.mostrarToast(pedido[2]);
         } catch (e) {
-            erro('c-erro', e);
+            erro('c-erro-conta', e);
             ocupado(botao, false);
         }
     }
@@ -672,10 +702,11 @@
         'disparo-iniciar': (el) => acaoDoDisparo('iniciar', el),
         'disparo-pausar': (el) => acaoDoDisparo('pausar', el),
         'disparo-cancelar': (el) => acaoDoDisparo('cancelar', el),
-        'conferir-token': conferirToken,
+        'conferir-token': (el) => conferirToken(el),
+        'conferir-salvo': (el) => conferirToken(el, true),
+        'ver-situacao': (el) => { erro('c-erro-conta'); return carregarSituacao(el.closest('[data-conta]').dataset.conta); },
         'salvar-conexao': salvarConexao,
         'ligar-webhook': (el) => acaoDaConta('ligar-webhook', el),
-        'registrar-numero': (el) => acaoDaConta('registrar-numero', el),
         'alternar-conta': (el) => acaoDaConta('alternar-conta', el),
     };
 
@@ -685,6 +716,13 @@
         const el = ev.target.closest('[data-acao]');
         if (!el || el.disabled) return;
         Promise.resolve(ACOES[el.dataset.acao](el)).catch((e) => erro('wa-erro-geral', e));
+    });
+
+    document.getElementById('wa').addEventListener('submit', (ev) => {
+        const form = ev.target.closest('[data-pin]');
+        if (!form) return;
+        ev.preventDefault();
+        acaoDaConta('registrar-numero', $('button', form), $('input', form).value.trim());
     });
 
     $('#wa-texto').addEventListener('keydown', (ev) => {

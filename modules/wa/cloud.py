@@ -309,14 +309,26 @@ def waba(token, waba_id):
         return _chamar('GET', str(waba_id), token)
 
 
+CAMPOS_NUMERO = ('id,display_phone_number,verified_name,quality_rating,platform_type,'
+                 'status,code_verification_status,name_status')
+
+
 def numeros(token, waba_id):
-    campos = 'id,display_phone_number,verified_name,quality_rating,platform_type'
     try:
-        return _paginado(f'{waba_id}/phone_numbers', token, {'fields': campos})
+        return _paginado(f'{waba_id}/phone_numbers', token, {'fields': CAMPOS_NUMERO})
     except ErroWhatsApp as e:
         if e.codigo != 100:                 # 100 = campo desconhecido nesta versão
             raise
         return _paginado(f'{waba_id}/phone_numbers', token, None)
+
+
+def numero(token, phone_number_id):
+    try:
+        return _chamar('GET', str(phone_number_id), token, params={'fields': CAMPOS_NUMERO})
+    except ErroWhatsApp as e:
+        if e.codigo != 100:
+            raise
+        return _chamar('GET', str(phone_number_id), token)
 
 
 def registrar_numero(token, phone_number_id, pin):
@@ -328,6 +340,12 @@ def registrar_numero(token, phone_number_id, pin):
 def assinar_app(token, waba_id):
     """Faz a conta WhatsApp mandar os eventos dela para o nosso app."""
     return _chamar('POST', f'{waba_id}/subscribed_apps', token)
+
+
+def apps_assinados(token, waba_id):
+    """IDs dos apps que recebem os eventos desta conta WhatsApp."""
+    return [str((a.get('whatsapp_business_api_data') or {}).get('id') or '')
+            for a in _paginado(f'{waba_id}/subscribed_apps', token, None)]
 
 
 CAMPOS_WEBHOOK = 'messages,message_template_status_update,template_category_update'

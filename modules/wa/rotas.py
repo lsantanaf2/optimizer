@@ -92,6 +92,7 @@ def estado():
         'webhook_url': _url_do_webhook(),
         'app_configurado': bool(portas.app_id() and portas.app_secret()),
         'versao_api': cloud.VERSAO,
+        'links': core.links_da_meta(),
         'precos': {k: float(v) for k, v in tabela.items()},
         'precos_vigencia': precos.VIGENCIA,
         'servico_gratis_mes': precos.SERVICO_GRATIS_POR_MES,
@@ -100,26 +101,40 @@ def estado():
 
 # ── Conexão ──────────────────────────────────────────────────────────────────
 
+def _token_do_pedido():
+    """O token colado ou, se a tela pedir, o de um número já conectado."""
+    if _corpo().get('usar_salvo'):
+        return core.token_salvo(_conta_pedida())
+    return _corpo().get('token')
+
+
 @wa_bp.route('/api/wa/conexao/conferir', methods=['POST'])
 @_api
 def conexao_conferir():
     """Mostra o que o token alcança. O token NÃO é guardado aqui: a tela o
     manda de novo junto com a escolha do número."""
-    return jsonify(core.conferir_token(_corpo().get('token')))
+    return jsonify(core.conferir_token(_token_do_pedido()))
 
 
 @wa_bp.route('/api/wa/conexao/salvar', methods=['POST'])
 @_api
 def conexao_salvar():
     d = _corpo()
-    conta = core.conectar(d.get('token'), d.get('waba_id'), d.get('phone_number_id'),
+    conta = core.conectar(_token_do_pedido(), d.get('waba_id'), d.get('phone_number_id'),
                           owner_id=session.get('user_id'))
+    logger.warning(f"[wa] número {conta['phone_number_id']} conectado por {session['user_id']}.")
     aviso = None
     try:
         core.sincronizar_templates(conta['id'])
     except core.ErroDeUso as e:
         aviso = str(e)
     return jsonify({'conta': conta, 'aviso': aviso})
+
+
+@wa_bp.route('/api/wa/conexao/<conta_id>/situacao')
+@_api
+def conexao_situacao(conta_id):
+    return jsonify({'passos': core.situacao(conta_id)})
 
 
 @wa_bp.route('/api/wa/conexao/<conta_id>/webhook', methods=['POST'])

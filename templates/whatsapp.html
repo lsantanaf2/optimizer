@@ -99,8 +99,27 @@
     .wa-etapas { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--text-primary); }
     .wa-etapas label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
     .wa-etapas input { accent-color: var(--accent); }
-    .wa-passos { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.7; color: var(--text-secondary); }
-    .wa-passos b { color: var(--text-primary); font-weight: 600; }
+    .wa-passo { border-top: 1px solid var(--border-subtle); padding: 12px 0; font-size: 13px; }
+    .wa-passo summary, .wa-passo-titulo { font-weight: 600; color: var(--text-primary); display: flex; gap: 10px; align-items: center; }
+    .wa-passo summary { cursor: pointer; list-style: none; }
+    .wa-passo summary::-webkit-details-marker { display: none; }
+    .wa-passo summary::after { content: '+'; margin-left: auto; color: var(--text-muted); font-size: 16px; }
+    .wa-passo[open] summary::after { content: '–'; }
+    .wa-passo summary span, .wa-passo-titulo span { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--border); display: grid; place-items: center; font-size: 12px; color: var(--text-secondary); }
+    .wa-passo-titulo { margin-bottom: 10px; }
+    .wa-passo ol { margin: 10px 0; padding-left: 52px; line-height: 1.6; color: var(--text-secondary); }
+    .wa-passo ol b { color: var(--text-primary); font-weight: 600; }
+    .wa-passo details > p, .wa-passo > p { margin: 0 0 10px; }
+    .wa-passo a.wa-btn { display: inline-block; text-decoration: none; }
+    details.wa-passo > p, details.wa-passo > a { margin-left: 32px; }
+    .wa-aviso { background: var(--warning-bg); color: var(--warning); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px; line-height: 1.5; }
+    .wa-check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+    .wa-check > i { flex: none; width: 18px; font-style: normal; font-weight: 700; text-align: center; color: var(--text-muted); }
+    .wa-check.ok > i { color: var(--success); }
+    .wa-check.alerta > i { color: var(--warning); }
+    .wa-check.ruim > i { color: var(--danger); }
+    .wa-check > div { flex: 1; min-width: 0; }
+    .wa-check .wa-btn { padding: 5px 10px; font-size: 12px; text-decoration: none; }
     .wa-opcao { display: flex; gap: 10px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); margin-bottom: 6px; cursor: pointer; font-size: 13px; color: var(--text-primary); }
 </style>
 
@@ -239,32 +258,70 @@
     <!-- ── Conexão ── -->
     <section id="aba-conexao" hidden>
         <div class="wa-duas">
-            <div>
-                <div class="card">
-                    <div class="card-title">Números conectados</div>
-                    <div id="c-contas"></div>
-                </div>
-                <div class="card">
-                    <div class="card-title">Conectar um número</div>
-                    <label class="wa-campo">Token do usuário do sistema (com as permissões whatsapp_business_messaging e whatsapp_business_management)
-                        <textarea class="wa-ta" id="c-token" rows="3" autocomplete="off" spellcheck="false" placeholder="Cole aqui. Fica cifrado no banco e não volta para a tela."></textarea>
-                    </label>
-                    <button class="wa-btn" data-acao="conferir-token">Conferir token</button>
+            <div class="card">
+                <div class="card-title">Conectar um número</div>
+                <p class="wa-dica" style="margin:0 0 14px">A API oficial não usa QR Code. O número é cadastrado na Meta e o Optimizer entra com um token. Os botões abrem a tela certa, em outra aba.</p>
+
+                <details class="wa-passo" open>
+                    <summary><span>1</span>Cadastrar o número</summary>
+                    <ol>
+                        <li>Clique em <b>Adicionar → Criar conta do WhatsApp</b>.</li>
+                        <li>Informe o número e o nome que as pessoas vão ver.</li>
+                        <li>Digite o código que chega por SMS ou ligação.</li>
+                    </ol>
+                    <p class="wa-aviso">O número não pode estar em uso em nenhum WhatsApp. Se estiver, a conta precisa ser apagada no aplicativo antes. Um chip novo evita isso.</p>
+                    <a class="wa-btn" data-link="numero" target="_blank" rel="noopener noreferrer">Abrir Contas do WhatsApp ↗</a>
+                </details>
+
+                <details class="wa-passo">
+                    <summary><span>2</span>Criar a conta de mensagens e pôr o cartão</summary>
+                    <ol>
+                        <li>Clique em <b>Adicionar</b>, escolha a conta do passo 1 e conclua.</li>
+                        <li>Na conta criada, abra <b>Configurações de pagamento</b> e cadastre o cartão.</li>
+                    </ol>
+                    <a class="wa-btn" data-link="mensagens" target="_blank" rel="noopener noreferrer">Abrir Contas de mensagens ↗</a>
+                </details>
+
+                <details class="wa-passo">
+                    <summary><span>3</span>Liberar o WhatsApp no app do Optimizer</summary>
+                    <ol>
+                        <li>Entre com o perfil que administra o app. Outro perfil não abre esta página.</li>
+                        <li>Adicione o caso de uso <b>Conectar-se com clientes pelo WhatsApp</b>.</li>
+                    </ol>
+                    <p class="wa-dica">Só precisa ser feito uma vez.</p>
+                    <a class="wa-btn" data-link="app" target="_blank" rel="noopener noreferrer">Abrir o app na Meta ↗</a>
+                </details>
+
+                <details class="wa-passo">
+                    <summary><span>4</span>Gerar o token</summary>
+                    <ol>
+                        <li>Crie um usuário do sistema só para isso, por exemplo <b>Optimizer WhatsApp</b>, com a função <b>Funcionário</b>.</li>
+                        <li>Em <b>Atribuir ativos</b>, dê a ele o app do Optimizer, a conta do WhatsApp e a conta de mensagens, com controle total.</li>
+                        <li>Clique em <b>Gerar token</b>, escolha o app do Optimizer e a validade.</li>
+                        <li>Marque <b>só</b> estas duas permissões:<br><code>whatsapp_business_messaging</code><br><code>whatsapp_business_management</code></li>
+                        <li>Copie o token. A Meta mostra uma vez só.</li>
+                    </ol>
+                    <p class="wa-aviso">O token vale como senha do número. Cole direto aqui embaixo e não mande por WhatsApp, e-mail ou chat.</p>
+                    <a class="wa-btn" data-link="sistema" target="_blank" rel="noopener noreferrer">Abrir Usuários do sistema ↗</a>
+                </details>
+
+                <div class="wa-passo">
+                    <div class="wa-passo-titulo"><span>5</span>Colar o token e escolher o número</div>
+                    <input class="wa-in" type="password" id="c-token" autocomplete="off" spellcheck="false" aria-label="Token do usuário do sistema" placeholder="Cole o token aqui">
+                    <p class="wa-dica" style="margin:8px 0 10px">Fica cifrado no banco e não volta para a tela.</p>
+                    <div class="wa-linha">
+                        <button class="wa-btn forte" data-acao="conferir-token">Conferir token</button>
+                        <button class="wa-btn" data-acao="conferir-salvo" id="c-salvo" hidden>Usar o token já salvo</button>
+                    </div>
                     <div id="c-opcoes" style="margin-top:12px"></div>
                     <p class="wa-erro" id="c-erro" role="alert"></p>
                 </div>
             </div>
             <div>
                 <div class="card">
-                    <div class="card-title">O que precisa existir na Meta</div>
-                    <ol class="wa-passos">
-                        <li><b>Um número na API oficial.</b> Número que está no aplicativo WhatsApp Business não serve como está: ou entra um número novo, ou o atual é migrado.</li>
-                        <li><b>O produto WhatsApp no app do Optimizer</b> (painel de desenvolvedor, com o perfil que administra o app).</li>
-                        <li><b>A conta WhatsApp atribuída ao usuário do sistema "Optimizer"</b>, com controle total, nas configurações do portfólio.</li>
-                        <li><b>Um token desse usuário</b> com as duas permissões do WhatsApp. Colar ao lado.</li>
-                        <li><b>Forma de pagamento</b> na conta WhatsApp. Sem ela a Meta não entrega modelo nem, desde 01/10/2026, mensagem de atendimento.</li>
-                    </ol>
-                    <p class="wa-dica" style="margin:12px 0 0">O webhook (por onde chegam as mensagens e a confirmação de entrega) é configurado daqui, no botão "Ligar recebimento" do número.</p>
+                    <div class="card-title">Números conectados</div>
+                    <div id="c-contas"></div>
+                    <p class="wa-erro" id="c-erro-conta" role="alert"></p>
                 </div>
                 <div class="card">
                     <div class="card-title">Quanto a Meta cobra por mensagem entregue (Brasil)</div>

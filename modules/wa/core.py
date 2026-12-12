@@ -123,6 +123,41 @@ def _conta_com_token(conta_id):
     return conta
 
 
+def links_da_meta():
+    """Páginas da Meta usadas no passo a passo, já no portfólio certo."""
+    base, negocio = 'https://business.facebook.com/latest', f'business_id={portas.portfolio_id()}'
+    return {
+        'numero': f'{base}/settings/whatsapp_accounts?{negocio}',
+        'mensagens': f'{base}/settings/messaging_accounts?{negocio}',
+        'sistema': f'{base}/settings/system_users?{negocio}',
+        'gerenciador': f'{base}/whatsapp_manager/phone_numbers?{negocio}',
+        'app': f'https://developers.facebook.com/apps/{portas.app_id()}/dashboard/',
+    }
+
+
+# O que um token de WhatsApp pode ter sem virar risco: as duas permissões dele
+# e o que a Meta inclui sozinha.
+_ESCOPOS_ESPERADOS = frozenset(cloud.ESCOPOS) | {'public_profile'}
+
+
+def _avisos_do_token(info):
+    """Riscos de um token que funciona. Não impedem de conectar."""
+    avisos = []
+    if info.get('type') != 'SYSTEM_USER':
+        avisos.append('É o token de uma pessoa, não do usuário do sistema: vence e para de '
+                      'funcionar se ela sair ou trocar a senha. Serve só para testar.')
+    sobra = sorted(set(info.get('scopes') or []) - _ESCOPOS_ESPERADOS)
+    if sobra:
+        avisos.append('Tem permissão além do WhatsApp (' + ', '.join(sobra) + '). Se vazar, o '
+                      'estrago é maior: gere outro marcando só as duas do WhatsApp.')
+    return avisos
+
+
+def token_salvo(conta_id):
+    """Token de um número já conectado, para ligar outro sem colar de novo."""
+    return _conta_com_token(conta_id)['token']
+
+
 def conferir_token(token):
     """O que o token alcança: contas WhatsApp e os números de cada uma."""
     token = (token or '').strip()
@@ -151,12 +186,14 @@ def conferir_token(token):
         opcoes.append({'waba_id': waba_id, 'nome': dados.get('name') or waba_id, 'numeros': [
             {'phone_number_id': n.get('id'), 'numero': n.get('display_phone_number'),
              'nome_verificado': n.get('verified_name'), 'qualidade': n.get('quality_rating'),
-             'plataforma': n.get('platform_type')} for n in nums]})
+             'plataforma': n.get('platform_type'),
+             'confirmado': n.get('code_verification_status') != 'NOT_VERIFIED'
+             or n.get('platform_type') == 'CLOUD_API'} for n in nums]})
     if not opcoes:
         raise ErroDeUso('O token é válido mas não alcança nenhuma conta do WhatsApp. '
                         'Atribua a conta WhatsApp ao usuário do sistema e gere de novo.')
     return {'opcoes': opcoes, 'escopos': sorted(escopos), 'expira': info.get('expires_at') or None,
-            'de_pessoa': info.get('type') != 'SYSTEM_USER'}
+            'avisos': _avisos_do_token(info)}
 
 
 def conectar(token, waba_id, phone_number_id, owner_id=None):
@@ -183,6 +220,102 @@ def conectar(token, waba_id, phone_number_id, owner_id=None):
     return obter_conta(row['id'])
 
 
+_NOME_NA_META = {
+    'APPROVED': ('ok', 'Aprovado.'),
+    'AVAILABLE_WITHOUT_REVIEW': ('ok', 'Em uso, sem precisar de análise.'),
+    'PENDING_REVIEW': ('alerta', 'Em análise na Meta.'),
+    'DECLINED': ('ruim', 'Reprovado. Troque o nome no Gerenciador do WhatsApp.'),
+    'EXPIRED': ('ruim', 'A aprovação venceu. Peça de novo no Gerenciador do WhatsApp.'),
+}
+_FORA_DA_API = frozenset({'DISCONNECTED', 'PENDING', 'UNVERIFIED', 'MIGRATED', 'DELETED'})
+
+
+def situacao(conta_id):
+    """Pergunta à Meta, agora, o que falta para o número funcionar.
+
+    Cada passo: {chave, titulo, estado: ok|alerta|ruim|manual, detalhe, acao, link}.
+    Falha de leitura vira 'alerta' no passo, nunca erro da tela inteira.
+    """
+    conta = _conta_com_token(conta_id)
+    passos = []
+
+    def passo(chave, titulo, estado, detalhe, acao=None, link=None):
+        passos.append({'chave': chave, 'titulo': titulo, 'estado': estado,
+                       'detalhe': detalhe, 'acao': acao, 'link': link})
+
+    try:
+        info = cloud.info_token(conta['token'], portas.app_id(), portas.app_secret())
+    except cloud.ErroWhatsApp as e:
+        passo('token', 'Token', 'alerta', f'Não deu para conferir agora: {e}')
+    else:
+        faltam = [e for e in cloud.ESCOPOS if e not in (info.get('scopes') or [])]
+        if not info.get('is_valid') or faltam:
+            passo('token', 'Token', 'ruim',
+                  'Perdeu a permissão ' + ' e '.join(faltam) + '. Gere outro e conecte de novo.'
+                  if info.get('is_valid') else
+                  'A Meta não aceita mais este token. Gere outro e conecte de novo.',
+                  link='sistema')
+            return passos
+        avisos = _avisos_do_token(info)
+        passo('token', 'Token', 'alerta' if avisos else 'ok',
+              ' '.join(avisos) or 'Válido, do usuário do sistema e só com as permissões do WhatsApp.',
+              link='sistema' if avisos else None)
+
+    try:
+        n = cloud.numero(conta['token'], conta['phone_number_id'])
+    except cloud.ErroWhatsApp as e:
+        passo('numero', 'Número', 'alerta', f'Não deu para conferir agora: {e}')
+    else:
+        portas.execute(
+            """UPDATE wa_contas SET qualidade = COALESCE(%s, qualidade),
+                      nome_verificado = COALESCE(%s, nome_verificado) WHERE id = %s""",
+            (n.get('quality_rating'), n.get('verified_name'), conta_id))
+        na_api = n.get('platform_type') == 'CLOUD_API' and n.get('status') not in _FORA_DA_API
+        confirmado = na_api or n.get('code_verification_status') == 'VERIFIED'
+        passo('confirmado', 'Número confirmado por código', 'ok' if confirmado else 'ruim',
+              'A Meta já confirmou que o número é seu.' if confirmado else
+              'Falta confirmar o código de SMS ou ligação, na tela da Meta.',
+              link=None if confirmado else 'gerenciador')
+        if not na_api:
+            passo('api', 'Ligado na API oficial', 'ruim',
+                  'Crie o PIN de 6 dígitos para ligar.' if confirmado else
+                  'Só dá para ligar depois de confirmar o código.',
+                  acao='registrar-numero' if confirmado else None)
+        elif n.get('status') in (None, 'CONNECTED'):
+            passo('api', 'Ligado na API oficial', 'ok', 'Pronto para enviar e receber.')
+        else:
+            passo('api', 'Ligado na API oficial', 'alerta',
+                  f'Ligado, mas a Meta marcou o número como {n["status"]}.', link='gerenciador')
+        estado, detalhe = _NOME_NA_META.get(
+            n.get('name_status'), ('alerta', 'A Meta não informou a situação do nome.'))
+        passo('nome', f'Nome de exibição: {n.get("verified_name") or "sem nome"}', estado, detalhe,
+              link='gerenciador' if estado == 'ruim' else None)
+
+    try:
+        assinado = portas.app_id() in cloud.apps_assinados(conta['token'], conta['waba_id'])
+    except cloud.ErroWhatsApp as e:
+        passo('recebimento', 'Recebimento de mensagens', 'alerta',
+              f'Não deu para conferir agora: {e}', acao='ligar-webhook')
+    else:
+        if not assinado or not conta['webhook_assinado_em']:
+            passo('recebimento', 'Recebimento de mensagens', 'ruim',
+                  'Desligado: o que as pessoas mandarem não chega aqui.', acao='ligar-webhook')
+        elif not conta['webhook_visto_em']:
+            passo('recebimento', 'Recebimento de mensagens', 'alerta',
+                  'Ligado, mas nada chegou ainda. Mande uma mensagem para o número para testar.',
+                  acao='ligar-webhook')
+        else:
+            passo('recebimento', 'Recebimento de mensagens', 'ok', 'Ligado e recebendo.')
+
+    passo('pagamento', 'Forma de pagamento', 'manual',
+          'A Meta não informa isso por aqui. Sem cartão, os modelos não são entregues.',
+          link='mensagens')
+    return passos
+
+
+_PINS_FRACOS = frozenset({'123456', '654321', '012345', '123123', '121212', '112233'})
+
+
 def ligar_webhook(conta_id, url):
     """Aponta o webhook do app para nós e liga a conta WhatsApp ao app."""
     conta = _conta_com_token(conta_id)
@@ -200,6 +333,8 @@ def ligar_webhook(conta_id, url):
 def registrar_numero(conta_id, pin):
     if not re.fullmatch(r'\d{6}', str(pin or '')):
         raise ErroDeUso('O PIN tem 6 dígitos.')
+    if len(set(str(pin))) == 1 or str(pin) in _PINS_FRACOS:
+        raise ErroDeUso('Esse PIN é fácil de adivinhar. Escolha outro.')
     conta = _conta_com_token(conta_id)
     try:
         cloud.registrar_numero(conta['token'], conta['phone_number_id'], pin)
