@@ -1528,94 +1528,26 @@ class MetaUploader:
 
     def upload_video(self, file_path):
         """
-        Upload de vídeo para a conta de forma resiliente, usando Resumable Chunked Uploads
-        (Start -> Transfer -> Finish). Evita timeouts da VPS em vídeos grandes.
-        Retorna video_id.
+        Upload de vídeo em partes (Start -> Transfer -> Finish). Retorna video_id.
+
+        O motor fica em modules/video_upload.py: repete só a parte que falhou e
+        para na hora quando a Meta pede pausa. Aqui não há retry por fora —
+        recomeçar o vídeo inteiro gastava limite e podia duplicar o arquivo.
         """
+        from modules.video_upload import EnvioVideo
         filename = os.path.basename(file_path)
         file_size = os.path.getsize(file_path)
         self._log(f"📤 Iniciando upload de vídeo (Chunked): {filename} ({file_size / 1024 / 1024:.1f} MB)...")
 
-        def _do():
-            # 1. START PHASE
-            self._log(f"   → Fase 1/3: START")
-            start_url = f"{GRAPH_BASE}/{self.account_id}/advideos"
-            start_data = {
-                'upload_phase': 'start',
-                'file_size': file_size,
-                'access_token': self.access_token
-            }
-            start_resp = self._post(start_url, data=start_data, timeout=30).json()
-            if 'error' in start_resp:
-                raise Exception(f"Erro no START: {start_resp['error'].get('message')}")
-            
-            upload_session_id = start_resp.get('upload_session_id')
-            video_id = start_resp.get('video_id')
-            start_offset = int(start_resp.get('start_offset', 0))
-            end_offset = int(start_resp.get('end_offset', 0))
+        video = EnvioVideo(self.account_id, self.access_token, filename, file_size)
+        video.iniciar()
+        with open(file_path, 'rb') as f:
+            while not video.transferido:
+                pct = video.enviado / file_size * 100
+                self._log(f"\x00INLINE\x00      - Enviando chunks... {pct:.1f}% ({video.enviado}–{video.fim_da_parte} bytes)")
+                video.enviar_parte(f)
 
-            if not upload_session_id:
-                raise Exception("API não retornou upload_session_id no START.")
-
-            # 2. TRANSFER PHASE
-            self._log(f"   → Fase 2/3: TRANSFER (Sessão: {upload_session_id})")
-            
-            with open(file_path, 'rb') as f:
-                while start_offset < file_size:
-                    chunk_size = end_offset - start_offset
-                    f.seek(start_offset)
-                    chunk_data = f.read(chunk_size)
-
-                    pct = (start_offset / file_size) * 100
-                    self._log(f"\x00INLINE\x00      - Enviando chunks... {pct:.1f}% ({start_offset}–{end_offset} bytes)")
-
-                    transfer_data = {
-                        'upload_phase': 'transfer',
-                        'upload_session_id': upload_session_id,
-                        'start_offset': start_offset,
-                        'access_token': self.access_token
-                    }
-                    files = {'video_file_chunk': chunk_data}
-
-                    # Retry local para o chunk
-                    chunk_attempts = 3
-                    for attempt in range(1, chunk_attempts + 1):
-                        try:
-                            # Timeout maior (60s) só para esse pedaço
-                            t_resp = self._post(start_url, data=transfer_data, files=files, timeout=60).json()
-                            if 'error' in t_resp:
-                                raise Exception(t_resp['error'].get('message', 'Erro no chunk'))
-                            
-                            start_offset = int(t_resp.get('start_offset'))
-                            end_offset = int(t_resp.get('end_offset'))
-                            break # Chunk enviado com sucesso
-                        except Exception as e_chunk:
-                            if attempt == chunk_attempts:
-                                raise Exception(f"Falha ao enviar chunk após {chunk_attempts} tentativas: {e_chunk}")
-                            self._log(f"      ⚠️ Falha no chunk. Retentando ({attempt}/{chunk_attempts})...")
-                            time.sleep(2)
-
-            # 3. FINISH PHASE
-            self._log(f"   → Fase 3/3: FINISH")
-            finish_data = {
-                'upload_phase': 'finish',
-                'upload_session_id': upload_session_id,
-                'access_token': self.access_token
-            }
-            # Se a Meta preferir o título do arquivo
-            finish_data['title'] = filename
-
-            f_resp = self._post(start_url, data=finish_data, timeout=60).json()
-            if 'error' in f_resp:
-                raise Exception(f"Erro no FINISH: {f_resp['error'].get('message')}")
-
-            if f_resp.get('success'):
-                # O video_id já foi obtido no start
-                return video_id
-            else:
-                raise Exception("API não confirmou sucesso no FINISH.")
-
-        video_id = self._with_retry(f"Upload vídeo Chunked '{filename}'", _do)
+        video_id = video.concluir()
         self._log(f"✅ Vídeo '{filename}' enviado com sucesso (ID: {video_id})")
         return video_id
 

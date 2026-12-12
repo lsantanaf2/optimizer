@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Subir criativos — OPTIMIZER{% endblock %}
+
+{% block breadcrumb %}
+<span style="color:var(--text-primary)">Subir criativos</span>
+{% endblock %}
+
+{% block content %}
+<style>
+    .container { width: 92% !important; max-width: 1300px !important; }
+    .sc-campo, .sc-check, .sc-drop { text-transform: none; letter-spacing: normal; margin: 0; }
+    .sc-topo { display: flex; gap: 24px; flex-wrap: wrap; align-items: flex-end; }
+    .sc-campo { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-secondary); }
+    .sc-sel {
+        background: var(--bg-deep); color: var(--text-primary); border: 1px solid var(--border);
+        border-radius: var(--radius-sm); padding: 8px 10px; font-family: inherit; font-size: 13px; max-width: 320px;
+    }
+    .sc-sel.vazio { border-color: var(--danger); }
+    .sc-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
+    .sc-check input { accent-color: var(--accent); width: 16px; height: 16px; }
+    .sc-regras { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 18px; }
+    .sc-regras[hidden] { display: none; }
+    .sc-regras .sc-sel { width: 100%; }
+    .sc-drop {
+        display: block; border: 2px dashed var(--border-hover); border-radius: var(--radius-lg); padding: 34px 20px;
+        text-align: center; color: var(--text-secondary); cursor: pointer; margin-bottom: 24px; font-size: 14px;
+    }
+    .sc-drop:hover, .sc-drop.sobre, .sc-drop:focus-within { border-color: var(--accent); color: var(--text-primary); }
+    .sc-drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .sc-drop.travado { opacity: .4; pointer-events: none; }
+    .sc-rolagem { overflow-x: auto; }
+    .sc-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .sc-tab th {
+        text-align: left; padding: 8px 10px; font-size: 11px; color: var(--text-secondary);
+        text-transform: uppercase; letter-spacing: .4px; border-bottom: 1px solid var(--border);
+    }
+    .sc-tab td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+    .sc-nome { word-break: break-all; min-width: 220px; }
+    .sc-barra { position: relative; height: 8px; min-width: 170px; background: var(--bg-deep); border-radius: 4px; overflow: hidden; }
+    .sc-barra i { position: absolute; inset: 0 auto 0 0; width: 0; transition: width .3s; }
+    .sc-barra .vps { background: var(--border-hover); }
+    .sc-barra .meta { background: var(--accent); }
+    .sc-st { font-size: 12px; color: var(--text-secondary); margin-top: 5px; }
+    .sc-st.enviado { color: var(--success); }
+    .sc-st.pulado, .sc-st.pausa { color: var(--warning); }
+    .sc-st.falhou { color: var(--danger); }
+    .sc-x { background: none; border: none; color: var(--text-secondary); font-size: 18px; cursor: pointer; }
+    .sc-x:hover { color: var(--danger); }
+    .sc-btn {
+        padding: 9px 16px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+        color: var(--text-primary); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .sc-btn:hover { border-color: var(--accent); }
+    .sc-btn[hidden], .card[hidden] { display: none; }
+    .sc-linha { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .sc-acoes { display: flex; gap: 10px; }
+    .sc-aviso { color: var(--danger); font-size: 13px; margin: 12px 0 0; }
+    .sc-aviso:empty { display: none; }
+</style>
+
+<div class="card">
+    <div class="sc-topo">
+        <label class="sc-campo">Conta de anúncio
+            <select class="sc-sel" id="conta"><option value="">Carregando contas…</option></select>
+        </label>
+        <label class="sc-check">
+            <input type="checkbox" id="separar"> Separar pelo final do nome do arquivo
+        </label>
+    </div>
+    <div class="sc-regras" id="regras" hidden></div>
+    <p class="sc-aviso" id="aviso-contas" role="alert"></p>
+</div>
+
+<label class="sc-drop" id="drop">
+    <input type="file" id="arquivos" multiple accept="video/*,.mp4,.mov,.m4v,.avi,.mkv,.webm">
+    <strong>Arraste os vídeos aqui</strong> ou clique para escolher
+</label>
+
+<div class="card" id="card-lista" hidden>
+    <div class="sc-linha">
+        <div class="card-title" id="resumo" style="margin:0"></div>
+        <div class="sc-acoes">
+            <button class="sc-btn" id="limpar" type="button">Limpar lista</button>
+            <button class="sc-btn" id="parar" type="button" hidden>Parar</button>
+        </div>
+    </div>
+    <div class="sc-rolagem">
+        <table class="sc-tab">
+            <thead><tr><th>Arquivo</th><th>Tamanho</th><th>Vai para a conta</th><th>Andamento</th><th></th></tr></thead>
+            <tbody id="lista"></tbody>
+        </table>
+    </div>
+    <p class="sc-aviso" id="aviso-envio" role="alert"></p>
+    <button class="btn-submit-all" id="enviar" type="button"></button>
+</div>
+
+<div class="card" id="card-fim" hidden>
+    <div class="sc-linha">
+        <div class="card-title" id="fim-titulo" style="margin:0"></div>
+        <div class="sc-acoes">
+            <button class="sc-btn" id="repetir" type="button" hidden>Tentar de novo os que falharam</button>
+            <button class="sc-btn" id="copiar" type="button">Copiar tabela</button>
+        </div>
+    </div>
+    <div class="sc-rolagem">
+        <table class="sc-tab">
+            <thead><tr><th>Conta</th><th>Arquivo</th><th>ID do vídeo</th><th>Status</th></tr></thead>
+            <tbody id="fim"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='biblioteca.js', v=version) }}"></script>
+{% endblock %}

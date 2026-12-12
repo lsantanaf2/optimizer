@@ -32,6 +32,14 @@
                     <span class="nav-label">Criativos</span>
                 </a>
 
+                <!-- Vídeos para a biblioteca de mídia, sem criar anúncio -->
+                <a href="{{ url_for('biblioteca.pagina') }}"
+                    class="nav-item {% if request.endpoint == 'biblioteca.pagina' %}active{% endif %}"
+                    title="Subir criativos para a biblioteca de mídia">
+                    <span class="nav-icon">🎞️</span>
+                    <span class="nav-label">Subir criativos</span>
+                </a>
+
                 <!-- Optimize Flow -->
                 <a href="{{ url_for('optimization.otimizar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
                     class="nav-item {% if request.endpoint in ['optimization.otimizar_campanhas', 'optimization.api_insights'] or (request.endpoint == 'listar_contas' and request.args.get('next') == 'optimize') %}active{% endif %}"
