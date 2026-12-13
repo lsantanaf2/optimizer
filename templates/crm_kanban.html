@@ -6,96 +6,140 @@
 {% block content %}
 <link rel="stylesheet" href="{{ url_for('static', filename='crm.css', v=version) }}">
 
-<div class="crm-toolbar">
-    <h1 style="font-size:19px;font-weight:600;">🎯 CRM — Leads</h1>
-
-    <select class="crm-select" id="filtro-periodo" title="Período de criação do lead">
-        <option value="7d">Últimos 7 dias</option>
-        <option value="30d" selected>Últimos 30 dias</option>
-        <option value="90d">Últimos 90 dias</option>
-        <option value="tudo">Tudo</option>
-    </select>
-
-    <select class="crm-select" id="filtro-status" title="Status">
-        <option value="">Todos os status</option>
-        <option value="ativo">Só ativos</option>
-        <option value="perdido">Perdidos</option>
-        <option value="timing_errado">Timing errado</option>
-    </select>
-
-    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);">
-        <input type="checkbox" id="filtro-arquivados"> arquivados
-    </label>
-
-    <!-- Abandono tem coluna própria agora; esta caixa mostra ou esconde a
-         coluna. Fora por padrão: quem não enviou o formulário não é fila de
-         trabalho, é material para decidir se vale abordar. -->
-    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);"
-           title="Mostra a coluna de quem digitou o WhatsApp e saiu sem enviar">
-        <input type="checkbox" id="filtro-parciais"> coluna de abandonos
-    </label>
-
+<!-- ============ Cabeçalho: o que é a tela e as três ações que importam ============ -->
+<div class="crm-top">
+    <div>
+        <h1 class="crm-titulo">Leads</h1>
+        <div class="crm-resumo" id="crm-resumo">&nbsp;</div>
+    </div>
     <span class="crm-spacer"></span>
 
-    <span id="crm-status-poll" style="font-size:11px;color:var(--text-muted);"></span>
+    <span id="crm-status-poll" class="crm-poll" title="Última checagem de lead novo"></span>
 
     <!-- Um clique só: pede permissão de notificação E destrava o áudio.
          Browser bloqueia AudioContext sem gesto do usuário. -->
     <button class="crm-btn" id="btn-alertas" onclick="CRM.ativarAlertas()">
         🔔 Ativar alertas
     </button>
-
     <a class="crm-btn" href="{{ url_for('crm.crm_metricas_page') }}">📈 Métricas</a>
-    <button class="crm-btn" onclick="CRM.carregar()">↻</button>
+    <button class="crm-btn primary" onclick="CRM.abrirNovo()">+ Novo lead</button>
 </div>
 
-<!-- O que fazer agora. Sem isto o CRM abre numa parede de cards e não
-     responde a pergunta que importa de manhã: por onde eu começo? -->
-<div class="crm-hoje" id="crm-hoje" hidden>
-    <button class="hoje-item" data-hoje="abordar" onclick="CRM.focar('abordar')">
+<!-- ============ Fila do dia ============ -->
+<!-- Responde "por onde eu começo?". Sempre visível: zero também é informação
+     (antes o painel sumia quando estava tudo em dia, e ninguém sabia se era
+     calma ou tela quebrada). -->
+<div class="crm-hoje" id="crm-hoje">
+    <span class="hoje-rotulo">Fila de hoje</span>
+    <button class="hoje-item" data-hoje="abordar" onclick="CRM.focar('abordar')"
+            title="Leads que chegaram e ninguém abordou ainda">
         <span class="hoje-num" id="hoje-abordar">0</span>
-        <span class="hoje-rot">para abordar</span>
+        <span class="hoje-rot">novos para abordar</span>
     </button>
-    <button class="hoje-item" data-hoje="vencidos" onclick="CRM.focar('vencidos')">
-        <span class="hoje-num" id="hoje-vencidos">0</span>
-        <span class="hoje-rot">retornos vencidos</span>
+    <button class="hoje-item" data-hoje="atrasados" onclick="CRM.focar('atrasados')"
+            title="Retornos e calls com data que já passou">
+        <span class="hoje-num" id="hoje-atrasados">0</span>
+        <span class="hoje-rot">atrasados</span>
     </button>
-    <button class="hoje-item" data-hoje="hoje" onclick="CRM.focar('hoje')">
+    <button class="hoje-item" data-hoje="hoje" onclick="CRM.focar('hoje')"
+            title="Retornos e calls marcados para hoje">
         <span class="hoje-num" id="hoje-hoje">0</span>
-        <span class="hoje-rot">retornos de hoje</span>
+        <span class="hoje-rot">para hoje</span>
     </button>
-    <button class="hoje-item" data-hoje="proposta" onclick="CRM.focar('proposta')">
-        <span class="hoje-num" id="hoje-proposta">0</span>
-        <span class="hoje-rot">proposta sem resposta</span>
+    <button class="hoje-item" data-hoje="soltos" onclick="CRM.focar('soltos')"
+            title="Leads em andamento sem retorno nem call marcados — os que esfriam sem ninguém ver">
+        <span class="hoje-num" id="hoje-soltos">0</span>
+        <span class="hoje-rot">sem próximo passo</span>
     </button>
-    <span class="crm-spacer"></span>
     <button class="crm-btn" id="hoje-limpar" style="display:none"
             onclick="CRM.focar(null)">✕ ver todos</button>
 </div>
 
+<!-- ============ Filtros ============ -->
+<div class="crm-filtros">
+    <input class="crm-input crm-busca" id="filtro-busca" type="search" autocomplete="off"
+           placeholder="Buscar por nome, WhatsApp, e-mail ou empresa…">
+
+    <select class="crm-select" id="filtro-visao" title="Quais leads mostrar">
+        <option value="andamento" selected>Em andamento</option>
+        <option value="espera">Em espera</option>
+        <option value="perdidos">Perdidos</option>
+        <option value="todos">Todos</option>
+    </select>
+
+    <select class="crm-select" id="filtro-origem" title="De qual formulário ou origem o lead veio">
+        <option value="">Todas as origens</option>
+    </select>
+
+    <!-- O período limita o HISTÓRICO. Lead em andamento aparece sempre:
+         filtrar a fila de trabalho por data de entrada fazia lead ativo
+         sumir do quadro depois de 30 dias. -->
+    <select class="crm-select" id="filtro-periodo"
+            title="Limita fechados, perdidos e abandonos pela data de entrada. Leads em andamento aparecem sempre.">
+        <option value="7d">Histórico: 7 dias</option>
+        <option value="30d" selected>Histórico: 30 dias</option>
+        <option value="90d">Histórico: 90 dias</option>
+        <option value="tudo">Histórico: tudo</option>
+    </select>
+
+    <label class="crm-chk" title="Mostra a coluna de quem digitou o WhatsApp e saiu sem enviar o formulário">
+        <input type="checkbox" id="filtro-parciais"> abandonos
+    </label>
+    <label class="crm-chk" title="Inclui os leads arquivados">
+        <input type="checkbox" id="filtro-arquivados"> arquivados
+    </label>
+
+    <span class="crm-spacer"></span>
+
+    <div class="crm-seg" id="modo-visao">
+        <button type="button" class="ativo" data-modo="quadro" onclick="CRM.modo('quadro')">Quadro</button>
+        <button type="button" data-modo="lista" onclick="CRM.modo('lista')">Lista</button>
+    </div>
+    <button class="crm-btn" onclick="CRM.exportar()" title="Baixa em CSV os leads que estão na tela">⬇ CSV</button>
+</div>
+
+<div class="crm-vazio" id="crm-vazio" hidden></div>
+
+<!-- ============ Quadro ============ -->
 <div class="kanban" id="kanban">
     <!-- Abandono tem coluna própria: eram 14 cards de formulário não enviado
          misturados com lead de verdade na coluna Novo. -->
-    <div class="kanban-col abandono" data-etapa="abandono">
+    <div class="kanban-col abandono" data-etapa="abandono" hidden>
         <div class="kanban-col-head">
             <span class="kanban-col-title">Abandono</span>
             <span class="kanban-col-count" data-count="abandono">0</span>
         </div>
-        <div class="kanban-col-body" data-body="abandono">
-            <div class="kanban-empty">—</div>
-        </div>
+        <div class="kanban-col-body" data-body="abandono"></div>
     </div>
     {% for etapa in etapas %}
     <div class="kanban-col" data-etapa="{{ etapa }}">
         <div class="kanban-col-head">
             <span class="kanban-col-title">{{ etapa_labels[etapa] }}</span>
+            <span class="kanban-col-valor" data-valor="{{ etapa }}"></span>
             <span class="kanban-col-count" data-count="{{ etapa }}">0</span>
         </div>
-        <div class="kanban-col-body" data-body="{{ etapa }}">
-            <div class="kanban-empty">—</div>
-        </div>
+        <div class="kanban-col-body" data-body="{{ etapa }}"></div>
     </div>
     {% endfor %}
+</div>
+
+<!-- ============ Lista ============ -->
+<div class="crm-lista" id="crm-lista" hidden>
+    <table class="crm-table ordenavel">
+        <thead>
+            <tr>
+                <th data-col="nome">Lead</th>
+                <th data-col="etapa">Etapa</th>
+                <th data-col="situacao">Situação</th>
+                <th data-col="proximo">Próximo passo</th>
+                <th data-col="origem">Origem</th>
+                <th data-col="entrada">Entrou</th>
+                <th data-col="parado" class="num">Parado</th>
+                <th data-col="valor" class="num">Valor</th>
+            </tr>
+        </thead>
+        <tbody id="crm-lista-corpo"></tbody>
+    </table>
 </div>
 
 <!-- Banner de alerta de lead novo -->
@@ -117,200 +161,241 @@
     </div>
 </div>
 
-<!-- ============ Modal: ficha do lead ============ -->
+<!-- ============ Ficha do lead ============ -->
+<!-- Uma tela só, sem abas: à esquerda o que fazer e o que já aconteceu; à
+     direita quem ele é. Antes eram 4 abas, e notas, tarefas e histórico
+     moravam nas três que ninguém abria. -->
 <div class="crm-modal-overlay" id="modal-lead" onclick="if(event.target===this)CRM.fecharLead()">
-    <div class="crm-modal">
+    <div class="crm-modal ficha">
         <div class="crm-modal-head">
-            <div>
+            <div class="ficha-id">
                 <h2 id="ml-nome">—</h2>
                 <div class="sub" id="ml-sub">—</div>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;">
-                <a class="crm-btn primary" id="ml-whats" target="_blank" rel="noopener">💬 WhatsApp</a>
-                <!-- Um clique, sem formulário: só marca que a 1ª mensagem saiu,
-                     que é o que fecha o SLA. Some depois de marcado. -->
-                <button class="crm-btn" id="ml-marcar-msg" style="display:none"
-                        onclick="CRM.marcarMensagemEnviadaFicha(this)"
-                        title="Marca que você mandou a primeira mensagem">
-                    📨 Marquei a 1ª mensagem
-                </button>
-                <button class="crm-modal-close" onclick="CRM.fecharLead()">&times;</button>
+            <div class="ficha-head-acoes">
+                <a class="crm-btn primary" id="ml-whats" target="_blank" rel="noopener"
+                   onclick="CRM.cliqueWhats()">💬 WhatsApp</a>
+                <button class="crm-btn" onclick="CRM.abrirMensagens()"
+                        title="Editar as mensagens que já vão escritas quando o WhatsApp abre">✏️ Mensagens</button>
+                <button class="crm-modal-close" onclick="CRM.fecharLead()" title="Fechar (Esc)">&times;</button>
             </div>
         </div>
 
-        <div class="crm-tabs">
-            <button class="crm-tab active" data-tab="ficha">Ficha</button>
-            <button class="crm-tab" data-tab="origem">Origem e cadastros <span id="ml-subs-count"></span></button>
-            <button class="crm-tab" data-tab="historico">Histórico</button>
-            <button class="crm-tab" data-tab="notas">Notas e tarefas</button>
-        </div>
+        <!-- Onde ele está no funil. Clicar numa etapa move para ela. -->
+        <div class="crm-trilha" id="ml-trilha"></div>
 
-        <div class="crm-modal-body">
-            <!-- ---- Ficha: chegada → etapa → dados ---- -->
-            <div class="crm-tabpanel active" data-panel="ficha">
-
-                <!-- 1. O que ELE respondeu. Só leitura, sempre no topo: estava
-                     na aba "Origem e cadastros", que ninguém abre. -->
-                <div class="crm-chegada" id="ml-chegada"></div>
-
-                <!-- 2. Onde está e há quanto tempo -->
-                <div class="crm-trilha" id="ml-trilha"></div>
-
-                <!-- 3. O que fazer AGORA — muda conforme a etapa. É o miolo da
-                     tela: antes eram 11 campos iguais em qualquer etapa, e 8
-                     deles ficavam vazios em 98% dos leads. -->
+        <div class="ficha-corpo">
+            <div class="ficha-main">
+                <!-- O que fazer AGORA — muda conforme a etapa e o que já
+                     aconteceu. Os formulários (contato, call, proposta, perda)
+                     abrem aqui dentro, não em outra janela. -->
                 <div class="crm-acao" id="ml-acao"></div>
 
-                <!-- Controles usados pelo bloco de ação (ficam fora dele para
-                     o JS poder redesenhar o bloco sem perder referência). -->
-                <div class="crm-acao-extra" id="ml-contato-wrap" hidden>
-                    <select class="crm-select" id="c-canal">
-                        <option value="whatsapp">WhatsApp</option>
-                        <option value="ligacao">Ligação</option>
-                        <option value="email">E-mail</option>
-                        <option value="outro">Outro</option>
-                    </select>
-                    <select class="crm-select" id="c-resultado">
-                        <option value="respondeu">Respondeu</option>
-                        <option value="atendeu">Atendeu</option>
-                        <option value="nao_atendeu">Não atendeu</option>
-                        <option value="sem_resposta">Sem resposta</option>
-                        <option value="numero_errado">Número errado</option>
-                    </select>
-                    <button class="crm-btn" onclick="CRM.registrarContato()">Registrar contato</button>
+                <div class="ficha-bloco">
+                    <div class="bloco-titulo">Atividade</div>
+                    <div class="nota-compor">
+                        <textarea class="crm-textarea" id="n-texto" rows="2"
+                                  placeholder="Anotar o que aconteceu no atendimento…"></textarea>
+                        <button class="crm-btn" onclick="CRM.salvarNota()">Salvar nota</button>
+                    </div>
+                    <ul class="crm-timeline" id="ml-atividade"></ul>
                 </div>
+            </div>
 
-                <!-- 4. Dados da pessoa -->
-                <div class="crm-section-title">Dados</div>
-                <div class="crm-fields">
+            <aside class="ficha-lado">
+                <section class="lado-bloco">
+                    <div class="lado-titulo">Contato <span class="salvo" id="ml-salvo"></span></div>
                     <div class="crm-field">
-                        <label>Nome</label>
-                        <input class="crm-input" id="f-nome">
+                        <label for="f-nome">Nome</label>
+                        <input class="crm-input" id="f-nome" data-campo="nome">
                     </div>
                     <div class="crm-field">
-                        <label>E-mail</label>
-                        <input class="crm-input" id="f-email" type="email">
+                        <label>WhatsApp</label>
+                        <div class="campo-fixo">
+                            <span id="ml-fone">—</span>
+                            <button type="button" class="crm-link" onclick="CRM.copiarFone()">copiar</button>
+                        </div>
                     </div>
                     <div class="crm-field">
-                        <label>Empresa / Segmento</label>
-                        <input class="crm-input" id="f-empresa_segmento">
+                        <label for="f-email">E-mail</label>
+                        <input class="crm-input" id="f-email" type="email" data-campo="email">
                     </div>
-                </div>
-
-                <!-- 5. O que você apura na conversa. Aparece a partir da call
-                     realizada: antes disso você não tem como saber. -->
-                <div id="grupo-apuracao" hidden>
-                    <div class="crm-section-title">Apurado na conversa</div>
-                    <div class="crm-fields">
-                        <div class="crm-field">
-                            <label>Faturamento apurado (R$)</label>
-                            <input class="crm-input" id="f-faturamento_anual" inputmode="decimal" placeholder="ex.: 18000">
-                            <div class="hint" id="f-faturamento-declarado-hint"></div>
-                        </div>
-                        <div class="crm-field">
-                            <label>Investimento mensal em mídia (R$)</label>
-                            <input class="crm-input" id="f-investimento_midia" inputmode="decimal" placeholder="ex.: 4500">
-                        </div>
-                        <div class="crm-field">
-                            <label>Já fez tráfego antes?</label>
-                            <select class="crm-select" id="f-ja_fez_trafego" style="width:100%">
-                                <option value="">Não sei ainda</option>
-                                <option value="true">Sim</option>
-                                <option value="false">Não</option>
-                            </select>
-                        </div>
-                        <div class="crm-field">
-                            <label>Urgência para iniciar</label>
-                            <select class="crm-select" id="f-urgencia" style="width:100%">
-                                <option value="">—</option>
-                                <option value="imediata">Imediata</option>
-                                <option value="30_dias">30 dias</option>
-                                <option value="sem_pressa">Sem pressa</option>
-                            </select>
-                        </div>
-                        <div class="crm-field">
-                            <label>Qualificação</label>
-                            <select class="crm-select" id="f-qualificado" style="width:100%">
-                                <option value="">Não avaliado</option>
-                                <option value="true">Qualificado</option>
-                                <option value="false">Não qualificado</option>
-                            </select>
-                        </div>
+                    <div class="crm-field">
+                        <label for="f-empresa_segmento">Empresa / segmento</label>
+                        <input class="crm-input" id="f-empresa_segmento" data-campo="empresa_segmento">
                     </div>
-                </div>
+                </section>
 
-                <!-- 6. Dinheiro. Só a partir da proposta. -->
-                <div id="grupo-negocio" hidden>
-                    <div class="crm-section-title">Negócio</div>
-                    <div class="crm-fields">
-                        <div class="crm-field">
-                            <label>Valor da proposta (R$)</label>
-                            <input class="crm-input" id="f-valor_proposta" inputmode="decimal">
-                        </div>
-                        <div class="crm-field">
-                            <label>Valor fechado (R$)</label>
-                            <input class="crm-input" id="f-valor_fechado" inputmode="decimal">
-                            <div class="hint">Preencher aqui é o que gera receita e CAC nas métricas.</div>
-                        </div>
+                <!-- O que ELE disse no formulário. Só leitura. -->
+                <section class="lado-bloco" id="ml-respostas-wrap">
+                    <div class="lado-titulo">O que ele respondeu</div>
+                    <dl class="lado-pares" id="ml-respostas"></dl>
+                </section>
+
+                <section class="lado-bloco">
+                    <div class="lado-titulo">Origem</div>
+                    <dl class="lado-pares" id="ml-origem"></dl>
+                    <details class="lado-detalhe">
+                        <summary>Cadastros e rastreio <span id="ml-subs-count"></span></summary>
+                        <div class="crm-sub-list" id="ml-subs"></div>
+                    </details>
+                </section>
+
+                <!-- Dinheiro. Aparece a partir da proposta (ou se já tem valor). -->
+                <section class="lado-bloco" id="grupo-negocio" hidden>
+                    <div class="lado-titulo">Negócio</div>
+                    <div class="crm-field">
+                        <label for="f-valor_proposta">Valor da proposta (R$)</label>
+                        <input class="crm-input" id="f-valor_proposta" inputmode="decimal" data-campo="valor_proposta">
                     </div>
-                </div>
+                    <div class="crm-field">
+                        <label for="f-valor_fechado">Valor fechado (R$)</label>
+                        <input class="crm-input" id="f-valor_fechado" inputmode="decimal" data-campo="valor_fechado">
+                        <div class="hint">É este valor que vira receita nas métricas.</div>
+                    </div>
+                </section>
 
-                <!-- 7. Correções de rota, longe dos botões do dia a dia -->
-                <details class="crm-avancado">
-                    <summary>Mover à mão e arquivar</summary>
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
-                        <select class="crm-select" id="m-etapa">
-                            {% for etapa in etapas %}
-                            <option value="{{ etapa }}">{{ etapa_labels[etapa] }}</option>
-                            {% endfor %}
+                <!-- O que você apura na conversa. Fechado por padrão: é opcional,
+                     e aberto ocupava a ficha inteira com campo vazio. Abre
+                     sozinho quando já tem algo preenchido. -->
+                <details class="lado-bloco" id="grupo-apuracao">
+                    <summary class="lado-titulo">Qualificação <span class="lado-opc">opcional</span></summary>
+                    <div class="crm-field">
+                        <label for="f-qualificado">Tem perfil?</label>
+                        <select class="crm-select" id="f-qualificado" data-campo="qualificado" data-tri="1">
+                            <option value="">Não avaliado</option>
+                            <option value="true">Qualificado</option>
+                            <option value="false">Fora do perfil</option>
                         </select>
-                        <button class="crm-btn" onclick="CRM.moverPeloModal()">Mover etapa</button>
-                        <span class="crm-spacer"></span>
-                        <button class="crm-btn" onclick="CRM.reativar()">↩ Reativar</button>
+                    </div>
+                    <div class="crm-field">
+                        <label for="f-urgencia">Urgência para começar</label>
+                        <select class="crm-select" id="f-urgencia" data-campo="urgencia">
+                            <option value="">—</option>
+                            <option value="imediata">Imediata</option>
+                            <option value="30_dias">30 dias</option>
+                            <option value="sem_pressa">Sem pressa</option>
+                        </select>
+                    </div>
+                    <div class="crm-field">
+                        <label for="f-faturamento_anual">Faturamento apurado (R$)</label>
+                        <input class="crm-input" id="f-faturamento_anual" inputmode="decimal"
+                               data-campo="faturamento_anual" placeholder="ex.: 18000">
+                        <div class="hint" id="f-faturamento-declarado-hint"></div>
+                    </div>
+                    <div class="crm-field">
+                        <label for="f-investimento_midia">Investimento mensal em mídia (R$)</label>
+                        <input class="crm-input" id="f-investimento_midia" inputmode="decimal"
+                               data-campo="investimento_midia" placeholder="ex.: 4500">
+                    </div>
+                    <div class="crm-field">
+                        <label for="f-ja_fez_trafego">Já fez tráfego antes?</label>
+                        <select class="crm-select" id="f-ja_fez_trafego" data-campo="ja_fez_trafego" data-tri="1">
+                            <option value="">Não sei ainda</option>
+                            <option value="true">Sim</option>
+                            <option value="false">Não</option>
+                        </select>
+                    </div>
+                </details>
+
+                <!-- Correções de rota, longe dos botões do dia a dia -->
+                <details class="lado-bloco lado-mais">
+                    <summary class="lado-titulo">Mais opções</summary>
+                    <div class="lado-botoes">
                         <button class="crm-btn" id="btn-arquivar" onclick="CRM.arquivar()">📦 Arquivar</button>
                         <button class="crm-btn danger" onclick="CRM.abrirExclusao()">🗑 Excluir</button>
                     </div>
+                    <div class="hint">Arquivar tira do quadro e mantém nas métricas. Excluir apaga tudo, sem volta.</div>
                 </details>
-            </div>
-
-<div class="crm-tabpanel" data-panel="origem">
-                <div style="font-size:12px;color:var(--text-secondary);margin-bottom:12px;" id="ml-origem-resumo"></div>
-                <div class="crm-sub-list" id="ml-subs"></div>
-            </div>
-
-            <!-- ---- Histórico de eventos ---- -->
-            <div class="crm-tabpanel" data-panel="historico">
-                <ul class="crm-timeline" id="ml-eventos"></ul>
-            </div>
-
-            <!-- ---- Notas e tarefas ---- -->
-            <div class="crm-tabpanel" data-panel="notas">
-                <textarea class="crm-textarea" id="n-texto" placeholder="O que aconteceu no atendimento..."></textarea>
-                <div style="margin-top:8px;display:flex;justify-content:flex-end;">
-                    <button class="crm-btn primary" onclick="CRM.salvarNota()">Adicionar nota</button>
-                </div>
-                <ul class="crm-timeline" id="ml-notas" style="margin-top:18px;"></ul>
-
-                <div class="crm-section-title">Tarefas</div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-                    <select class="crm-select" id="t-tipo">
-                        <option value="recontato">Recontato</option>
-                        <option value="follow_up">Follow-up</option>
-                        <option value="call">Call</option>
-                        <option value="outro">Outro</option>
-                    </select>
-                    <input class="crm-input" id="t-due" type="datetime-local" style="width:auto">
-                    <input class="crm-input" id="t-motivo" placeholder="Motivo" style="flex:1;min-width:160px">
-                    <button class="crm-btn" onclick="CRM.criarTarefa()">Criar</button>
-                </div>
-                <ul class="crm-timeline" id="ml-tarefas" style="margin-top:14px;"></ul>
-            </div>
+            </aside>
         </div>
+    </div>
+</div>
 
+<!-- ============ Modal: novo lead (cadastro à mão) ============ -->
+<div class="crm-modal-overlay" id="modal-novo" onclick="if(event.target===this)CRM.fecharNovo()">
+    <div class="crm-modal narrow">
+        <div class="crm-modal-head">
+            <div>
+                <h2>Novo lead</h2>
+                <div class="sub">Para quem não veio de formulário: indicação, direct, ligação.</div>
+            </div>
+            <button class="crm-modal-close" onclick="CRM.fecharNovo()">&times;</button>
+        </div>
+        <form class="crm-modal-body crm-form" id="form-novo" onsubmit="event.preventDefault();CRM.salvarNovo()">
+            <div class="crm-field">
+                <label for="nv-nome">Nome *</label>
+                <input class="crm-input" id="nv-nome" required autocomplete="off">
+            </div>
+            <div class="crm-field">
+                <label for="nv-whats">WhatsApp com DDD *</label>
+                <input class="crm-input" id="nv-whats" required inputmode="tel" autocomplete="off"
+                       placeholder="(11) 98765-4321">
+            </div>
+            <div class="crm-field">
+                <label for="nv-email">E-mail</label>
+                <input class="crm-input" id="nv-email" type="email" autocomplete="off">
+            </div>
+            <div class="crm-field">
+                <label for="nv-empresa">Empresa / segmento</label>
+                <input class="crm-input" id="nv-empresa" autocomplete="off">
+            </div>
+            <div class="crm-field">
+                <label for="nv-origem">De onde veio</label>
+                <select class="crm-select" id="nv-origem">
+                    <option>Indicação</option>
+                    <option>Instagram</option>
+                    <option>WhatsApp direto</option>
+                    <option>Ligação</option>
+                    <option>Evento</option>
+                    <option>Outro</option>
+                </select>
+            </div>
+            <div class="crm-field">
+                <label for="nv-obs">Observação</label>
+                <textarea class="crm-textarea" id="nv-obs" rows="2"
+                          placeholder="Quem indicou, o que ele quer…"></textarea>
+            </div>
+            <label class="crm-chk">
+                <input type="checkbox" id="nv-contato"> já estou falando com ele
+            </label>
+            <div class="hint">Marcado, o lead já entra em “{{ etapa_labels['contatado'] }}”.</div>
+        </form>
         <div class="crm-modal-foot">
-            <span id="ml-save-status" style="font-size:12px;color:var(--text-muted);margin-right:auto;"></span>
-            <button class="crm-btn" onclick="CRM.fecharLead()">Fechar</button>
-            <button class="crm-btn primary" onclick="CRM.salvarFicha()">Salvar ficha</button>
+            <button class="crm-btn" onclick="CRM.fecharNovo()">Cancelar</button>
+            <button class="crm-btn primary" id="nv-salvar" onclick="CRM.salvarNovo()">Criar lead</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ Modal: mensagens prontas do WhatsApp ============ -->
+<div class="crm-modal-overlay" id="modal-msgs" onclick="if(event.target===this)CRM.fecharMensagens()">
+    <div class="crm-modal narrow">
+        <div class="crm-modal-head">
+            <div>
+                <h2>Mensagens prontas</h2>
+                <div class="sub">O botão do WhatsApp já abre a conversa com o texto escrito.
+                    <b>{nome}</b> vira o primeiro nome do lead.</div>
+            </div>
+            <button class="crm-modal-close" onclick="CRM.fecharMensagens()">&times;</button>
+        </div>
+        <div class="crm-modal-body crm-form">
+            <div class="crm-field">
+                <label for="mm-abertura">Primeira mensagem</label>
+                <textarea class="crm-textarea" id="mm-abertura" rows="3"></textarea>
+                <div class="hint">Usada enquanto o lead ainda não foi abordado.</div>
+            </div>
+            <div class="crm-field">
+                <label for="mm-retorno">Retomada</label>
+                <textarea class="crm-textarea" id="mm-retorno" rows="3"></textarea>
+                <div class="hint">Usada quando ele ainda não respondeu. Deixe vazio para abrir a conversa sem texto.</div>
+            </div>
+            <div class="hint">Fica guardado neste navegador.</div>
+        </div>
+        <div class="crm-modal-foot">
+            <button class="crm-btn" onclick="CRM.restaurarMensagens()" style="margin-right:auto">Restaurar padrão</button>
+            <button class="crm-btn" onclick="CRM.fecharMensagens()">Cancelar</button>
+            <button class="crm-btn primary" onclick="CRM.salvarMensagens()">Salvar</button>
         </div>
     </div>
 </div>
@@ -349,43 +434,6 @@
             <button class="crm-btn" onclick="CRM.fecharExclusao()">Cancelar</button>
             <button class="crm-btn danger" id="me-confirmar" disabled
                     onclick="CRM.confirmarExclusao()">Excluir para sempre</button>
-        </div>
-    </div>
-</div>
-
-<!-- ============ Modal: saída do fluxo (perdido / timing errado) ============ -->
-<!-- Motivo é obrigatório: sem ele a métrica de perda não diz nada. -->
-<div class="crm-modal-overlay" id="modal-saida" onclick="if(event.target===this)CRM.fecharSaida()">
-    <div class="crm-modal narrow">
-        <div class="crm-modal-head">
-            <div><h2 id="ms-titulo">—</h2><div class="sub" id="ms-sub">—</div></div>
-            <button class="crm-modal-close" onclick="CRM.fecharSaida()">&times;</button>
-        </div>
-        <div class="crm-modal-body">
-            <div class="crm-field" id="ms-data-wrap" style="margin-bottom:14px;">
-                <label>Data de recontato *</label>
-                <input class="crm-input" id="ms-data" type="datetime-local">
-            </div>
-            <!-- Categoria fechada: é o que vira "por que a gente perde".
-                 O texto livre abaixo continua, para o detalhe. -->
-            <div class="crm-field" id="ms-perda-wrap" style="margin-bottom:14px;">
-                <label>Motivo da perda *</label>
-                <select class="crm-select" id="ms-perda" style="width:100%">
-                    <option value="">Escolha…</option>
-                    {% for chave, rotulo in motivos_perda.items() %}
-                    <option value="{{ chave }}">{{ rotulo }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="crm-field">
-                <label>Motivo / anotação *</label>
-                <textarea class="crm-textarea" id="ms-motivo"
-                          placeholder="Por que saiu do fluxo? Isso vira métrica."></textarea>
-            </div>
-        </div>
-        <div class="crm-modal-foot">
-            <button class="crm-btn" onclick="CRM.fecharSaida()">Cancelar</button>
-            <button class="crm-btn primary" onclick="CRM.confirmarSaida()">Confirmar</button>
         </div>
     </div>
 </div>

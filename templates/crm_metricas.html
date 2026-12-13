@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='crm.css', v=version) }}">
 
 <div class="crm-toolbar">
-    <h1 style="font-size:19px;font-weight:600;">📈 CRM — Métricas e SLA</h1>
+    <h1 class="crm-titulo">Métricas</h1>
 
     <select class="crm-select" id="periodo">
         <option value="7d">Últimos 7 dias</option>
@@ -16,13 +16,13 @@
         <option value="tudo">Tudo</option>
     </select>
 
-    <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);"
+    <label class="crm-chk"
            title="Inclui quem digitou o WhatsApp e saiu sem enviar. Infla o volume e derruba todas as taxas.">
         <input type="checkbox" id="incluir-parciais"> incluir abandonos
     </label>
 
     <span class="crm-spacer"></span>
-    <a class="crm-btn" href="{{ url_for('crm.crm_page') }}">← Kanban</a>
+    <a class="crm-btn" href="{{ url_for('crm.crm_page') }}">← Leads</a>
 </div>
 
 <div id="conteudo">
@@ -97,6 +97,30 @@
                 'da entrada ao fechamento'),
         ].join('');
 
+        // Retrato de AGORA: não depende do período escolhido. É o que diz se
+        // a carteira está sendo trabalhada ou só acumulando.
+        const c = m.carteira || {};
+        const carteira = [
+            kpi('Em andamento', c.em_andamento, c.em_espera ? `+ ${c.em_espera} em espera` : 'leads sendo trabalhados'),
+            kpi('Atrasados', c.atrasados, 'retorno ou call com data vencida', c.atrasados > 0 ? 'ruim' : 'ok'),
+            kpi('Sem próximo passo', c.sem_proximo_passo, 'em andamento, sem data marcada',
+                c.sem_proximo_passo > 0 ? 'alerta' : 'ok'),
+            kpi('Em propostas', moeda(c.valor_em_proposta),
+                `${c.propostas_abertas} proposta(s) aberta(s)`),
+        ].join('');
+
+        const formularios = (m.por_formulario || []).map(x => `
+            <tr>
+                <td>${_escHtml(x.formulario)}</td>
+                <td class="num">${x.leads}</td>
+                <td class="num">${x.responderam}</td>
+                <td class="num">${x.calls}</td>
+                <td class="num">${x.propostas}</td>
+                <td class="num">${x.fechados}</td>
+                <td class="num">${x.leads ? ((x.fechados / x.leads) * 100).toFixed(1).replace('.', ',') + '%' : '—'}</td>
+                <td class="num">${moeda(x.receita)}</td>
+            </tr>`).join('') || '<tr><td colspan="8" style="color:var(--text-muted)">Sem dados.</td></tr>';
+
         const max = f.leads || 1;
         const funil = [
             funilRow('Leads', f.leads, max, ''),
@@ -134,6 +158,11 @@
             </div>`).join('') || '<div class="kanban-empty">Sem dados.</div>';
 
         $('#conteudo').innerHTML = `
+            <div class="crm-section-title" style="margin-top:0">Carteira agora
+                <small>retrato de hoje, não muda com o período</small></div>
+            <div class="crm-kpis">${carteira}</div>
+
+            <div class="crm-section-title">No período <small>leads que entraram nele</small></div>
             <div class="crm-kpis">${kpis}</div>
 
             <div class="crm-section-title">Funil</div>
@@ -144,10 +173,21 @@
                 ${kpi('Qualificados', v.qualificados, '')}
                 ${kpi('Não qualificados', v.desqualificados, 'fora do ICP')}
                 ${kpi('Perdidos', v.perdidos, '')}
-                ${kpi('Timing errado', v.timing_errado, 'aguardando recontato')}
+                ${kpi('Em espera', v.timing_errado, 'com data para retomar')}
             </div>
 
-            <div class="crm-section-title">Por origem / campanha</div>
+            <div class="crm-section-title">Por formulário <small>qual oferta traz lead que anda</small></div>
+            <table class="crm-table">
+                <thead><tr>
+                    <th>Formulário</th>
+                    <th class="num">Leads</th><th class="num">Responderam</th>
+                    <th class="num">Calls</th><th class="num">Propostas</th>
+                    <th class="num">Fechados</th><th class="num">Conv.</th><th class="num">Receita</th>
+                </tr></thead>
+                <tbody>${formularios}</tbody>
+            </table>
+
+            <div class="crm-section-title">Por campanha</div>
             <table class="crm-table">
                 <thead><tr>
                     <th>Source</th><th>Campanha</th>
@@ -167,8 +207,8 @@
             </table>
 
             <p style="margin-top:22px;font-size:11px;color:var(--text-muted)">
-                CAC e CPL exigem cruzar com o investimento da Meta — próxima etapa.
-                Aqui a receita vem do campo "valor fechado" da ficha do lead.
+                A receita vem do valor informado ao fechar o lead. O SLA conta só
+                lead de formulário: cadastro feito à mão não tem espera para medir.
             </p>`;
     }
 

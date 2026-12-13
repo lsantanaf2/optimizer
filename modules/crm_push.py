@@ -108,7 +108,8 @@ def avisar_lead(*, nome, whatsapp, origem, lead_id, recadastro=False):
         'titulo': '🔁 Lead voltou!' if recadastro else '🎯 LEAD NOVO!',
         'corpo': f"{nome or 'Sem nome'}\n{whatsapp or ''}\n{origem or 'direto'}",
         'lead_id': str(lead_id),
-        'url': '/crm',
+        # Abre direto a ficha: quem clica no aviso quer falar com ESTE lead.
+        'url': f'/crm?lead={lead_id}',
     }
 
     def _worker():

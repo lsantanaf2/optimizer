@@ -17,12 +17,15 @@ Rotas:
   GET    /crm                               — kanban
   GET    /crm/metricas                      — painel de métricas e SLA
   GET    /api/crm/leads                     — lista (JSON) para o kanban
+  POST   /api/crm/leads                     — cadastra lead à mão (indicação, direct)
   GET    /api/crm/leads/<id>                — ficha completa + histórico
   PATCH  /api/crm/leads/<id>                — qualificação/ficha
-  POST   /api/crm/leads/<id>/mover          — etapa/status
-  POST   /api/crm/leads/<id>/contato        — tentativa de contato
+  POST   /api/crm/leads/<id>/mover          — etapa/status (+ valor e retorno)
+  POST   /api/crm/leads/<id>/contato        — tentativa de contato (+ quando tentar de novo)
+  POST   /api/crm/leads/<id>/call           — agenda ou remarca a call, com data e hora
+  POST   /api/crm/leads/<id>/proximo-passo  — marca, remarca ou limpa o retorno
   POST   /api/crm/leads/<id>/notas          — nota
-  POST   /api/crm/leads/<id>/tarefas        — tarefa (recontato)
+  POST   /api/crm/leads/<id>/tarefas        — tarefa avulsa
   POST   /api/crm/leads/<id>/no-show        — marca no-show
   POST   /api/crm/leads/<id>/call-realizada — marca call realizada
   POST   /api/crm/leads/<id>/arquivar       — arquiva/desarquiva
@@ -108,6 +111,33 @@ def _data_do_formulario(valor):
     """
     d = datetime.fromisoformat(str(valor).strip().replace('Z', '+00:00'))
     return d if d.tzinfo is not None else d.replace(tzinfo=BR_TZ)
+
+
+def _quando(dados, *chaves_data, chave_dias):
+    """Lê "quando" do corpo: uma data digitada OU um prazo em dias.
+
+    Devolve (datetime | None, dias | None). A data passa por
+    _data_do_formulario (é horário de Brasília); o prazo em dias vai cru para
+    o banco, que conta a partir do próprio relógio — a aplicação nunca calcula
+    "daqui a 3 dias" com o relógio dela.
+    """
+    for chave in chaves_data:
+        bruto = dados.get(chave)
+        if bruto:
+            try:
+                return _data_do_formulario(bruto), None
+            except ValueError:
+                raise ValueError('Data inválida.') from None
+    dias = dados.get(chave_dias)
+    if dias in (None, ''):
+        return None, None
+    try:
+        dias = int(dias)
+    except (TypeError, ValueError):
+        raise ValueError('Prazo inválido.') from None
+    if not 0 <= dias <= 730:
+        raise ValueError('Prazo inválido.')
+    return None, dias
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -607,6 +637,33 @@ def api_listar_leads():
     })
 
 
+@crm_bp.route('/api/crm/leads', methods=['POST'])
+@_login_required
+def api_criar_lead():
+    """Lead cadastrado à mão. Mesma validação de telefone da captura pública."""
+    dados = request.get_json(silent=True) or {}
+    try:
+        e164, pais = core.normalizar_telefone(dados.get('whatsapp'))
+        email = core.validar_email(dados.get('email'))
+    except TelefoneInvalido as e:
+        return jsonify({'error': str(e).replace('seu WhatsApp', 'o WhatsApp')}), 422
+
+    nome = core.limpar_texto(dados.get('nome'), 200)
+    if not nome or len(nome) < 2:
+        return jsonify({'error': 'Informe o nome.'}), 422
+
+    res = core.criar_lead_manual(
+        whatsapp_e164=e164, pais=pais, nome=nome, email=email,
+        empresa_segmento=core.limpar_texto(dados.get('empresa_segmento'), 200),
+        origem=dados.get('origem'), observacao=dados.get('observacao'),
+        ja_em_contato=bool(dados.get('ja_em_contato')), autor_id=_autor(),
+    )
+    if not res['ja_existia']:
+        logger.info("CRM: lead MANUAL %s criado por user=%s", res['lead_id'], _autor())
+    return jsonify({'lead': _lead_json(core.obter_lead(res['lead_id'])),
+                    'ja_existia': res['ja_existia']})
+
+
 @crm_bp.route('/api/crm/leads/<lead_id>')
 @_login_required
 def api_lead_detalhe(lead_id):
@@ -645,34 +702,31 @@ def api_mover_lead(lead_id):
     motivo = dados.get('motivo')
     motivo_perda = dados.get('motivo_perda') or None
 
-    # Sair do fluxo ativo exige motivo — senão a métrica de perda fica inútil.
-    if status in ('perdido', 'timing_errado') and not (motivo or '').strip():
-        return jsonify({'error': 'Informe o motivo.'}), 422
-    # Perdido exige a categoria: é dela que sai "por que a gente perde".
+    # Perdido exige a CATEGORIA: é dela que sai "por que a gente perde". O
+    # relato escrito virou opcional — exigir texto junto com "Sumiu" só fazia
+    # o operador digitar "sumiu" de novo, ou desistir de marcar a perda.
     if status == 'perdido' and not motivo_perda:
         return jsonify({'error': 'Escolha o motivo da perda.'}), 422
 
     try:
-        lead = core.mover_lead(lead_id, etapa=etapa, status=status,
-                              motivo=motivo, motivo_perda=motivo_perda,
-                              autor_id=_autor())
+        # 'data_recontato' é o nome antigo do campo; continua aceito.
+        retorno_em, retorno_dias = _quando(dados, 'retorno_em', 'data_recontato',
+                                           chave_dias='retorno_dias')
+        # Em espera sem data para voltar é lead esquecido.
+        if status == 'timing_errado' and retorno_em is None and retorno_dias is None:
+            return jsonify({'error': 'Informe quando retomar.'}), 422
+        lead = core.mover_lead(
+            lead_id, etapa=etapa, status=status, motivo=motivo,
+            motivo_perda=motivo_perda, autor_id=_autor(),
+            valor_proposta=core._para_numero(dados.get('valor_proposta')),
+            valor_fechado=core._para_numero(dados.get('valor_fechado')),
+            retorno_em=retorno_em, retorno_dias=retorno_dias,
+        )
     except ValueError as e:
         return jsonify({'error': str(e)}), 422
     if not lead:
         return jsonify({'error': 'lead não encontrado'}), 404
-
-    # Timing errado sem tarefa de recontato é lead esquecido. Cria junto.
-    tarefa = None
-    if status == 'timing_errado' and dados.get('data_recontato'):
-        try:
-            due = _data_do_formulario(dados['data_recontato'])
-            tarefa = core.criar_tarefa(lead_id, due_at=due, tipo='recontato',
-                                       motivo=motivo, owner_id=_autor(), autor_id=_autor())
-        except ValueError:
-            return jsonify({'error': 'Data de recontato inválida.'}), 422
-
-    return jsonify({'lead': _lead_json(lead),
-                    'tarefa': core._row(tarefa) if tarefa else None})
+    return jsonify({'lead': _lead_json(lead)})
 
 
 @crm_bp.route('/api/crm/leads/<lead_id>/contato', methods=['POST'])
@@ -685,8 +739,48 @@ def api_registrar_contato(lead_id):
         return jsonify({'error': 'Canal inválido.'}), 422
     if resultado not in ('atendeu', 'respondeu', 'nao_atendeu', 'sem_resposta', 'numero_errado'):
         return jsonify({'error': 'Resultado inválido.'}), 422
+    try:
+        proximo_em, proximo_dias = _quando(dados, 'proximo_em', chave_dias='proximo_dias')
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 422
     lead = core.registrar_contato(lead_id, canal=canal, resultado=resultado,
-                                  autor_id=_autor(), observacao=dados.get('observacao'))
+                                  autor_id=_autor(), observacao=dados.get('observacao'),
+                                  proximo_em=proximo_em, proximo_dias=proximo_dias)
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
+    return jsonify({'lead': _lead_json(lead)})
+
+
+@crm_bp.route('/api/crm/leads/<lead_id>/call', methods=['POST'])
+@_login_required
+def api_agendar_call(lead_id):
+    """Agenda ou remarca a call. A data é obrigatória: é ela que põe a call na
+    fila do dia e no card."""
+    dados = request.get_json(silent=True) or {}
+    if not dados.get('quando'):
+        return jsonify({'error': 'Informe o dia e a hora da call.'}), 422
+    try:
+        quando = _data_do_formulario(dados['quando'])
+    except ValueError:
+        return jsonify({'error': 'Data inválida.'}), 422
+    lead = core.agendar_call(lead_id, quando=quando, autor_id=_autor(),
+                             observacao=dados.get('observacao'))
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
+    return jsonify({'lead': _lead_json(lead)})
+
+
+@crm_bp.route('/api/crm/leads/<lead_id>/proximo-passo', methods=['POST'])
+@_login_required
+def api_proximo_passo(lead_id):
+    """Marca, remarca ou (sem data nem prazo) limpa o retorno do lead."""
+    dados = request.get_json(silent=True) or {}
+    try:
+        quando, dias = _quando(dados, 'quando', chave_dias='dias')
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 422
+    lead = core.definir_proximo_passo(lead_id, quando=quando, dias=dias,
+                                      titulo=dados.get('titulo'), autor_id=_autor())
     if not lead:
         return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
@@ -725,6 +819,8 @@ def api_no_show(lead_id):
     dados = request.get_json(silent=True) or {}
     lead = core.registrar_no_show(lead_id, autor_id=_autor(),
                                   observacao=dados.get('observacao'))
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
 
 
@@ -734,6 +830,8 @@ def api_call_realizada(lead_id):
     dados = request.get_json(silent=True) or {}
     lead = core.registrar_call_realizada(lead_id, autor_id=_autor(),
                                          observacao=dados.get('observacao'))
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
 
 
@@ -743,6 +841,8 @@ def api_arquivar(lead_id):
     dados = request.get_json(silent=True) or {}
     lead = core.arquivar_lead(lead_id, arquivar=dados.get('arquivar', True),
                               autor_id=_autor())
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
 
 
@@ -911,6 +1011,18 @@ def _lead_json(lead):
     d['etapa_label'] = ETAPA_LABELS.get(lead.get('etapa'), lead.get('etapa'))
     d['status_label'] = STATUS_LABELS.get(lead.get('status'), lead.get('status'))
     d['motivo_perda_label'] = core.MOTIVOS_PERDA.get(lead.get('motivo_perda'))
+
+    # De onde ele veio, em uma linha que qualquer pessoa lê. O card mostrava
+    # utm_source · utm_campaign crus ("placeme · VID 01"); a oferta — a LP em
+    # que ele se cadastrou — diz mais, e é o que o filtro do quadro usa.
+    d['manual'] = bool(lead.get('origem_manual'))
+    d['origem_label'] = (
+        lead.get('form_name') or lead.get('origem_manual')
+        or ' · '.join(x for x in (lead.get('utm_source'), lead.get('utm_campaign')) if x)
+        or 'Direto'
+    )
+    parado = lead.get('parado_dias_db')
+    d['parado_dias'] = int(float(parado)) if parado is not None else None
 
     # O card tem TRÊS estados, não dois. O erro anterior era ter só
     # "contatado" e "aguardando": quem mandava mensagem e não era respondido

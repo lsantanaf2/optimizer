@@ -1,22 +1,18 @@
 /* ============================================================
-   CRM — estilos do kanban, ficha do lead e métricas.
+   CRM — quadro, lista, ficha do lead e métricas.
    Usa as variáveis de style.css (mesmo design system, sem Tailwind).
    ============================================================ */
 
-/* ---------- Barra de ferramentas ---------- */
-.crm-toolbar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    margin-bottom: 18px;
-}
+/* `hidden` tem que vencer os display:flex/grid abaixo. */
+[hidden] { display: none !important; }
 
-.crm-toolbar .crm-spacer { flex: 1; }
+/* ---------- Botões e campos ---------- */
+.crm-spacer { flex: 1; }
 
 .crm-btn {
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 6px;
     padding: 7px 14px;
     border: 1px solid var(--border);
@@ -25,6 +21,9 @@
     color: var(--text-primary);
     font-size: 13px;
     font-weight: 500;
+    line-height: 1.3;
+    text-decoration: none;
+    white-space: nowrap;
     cursor: pointer;
     transition: border-color .15s, background .15s;
 }
@@ -32,9 +31,21 @@
 .crm-btn:hover { border-color: var(--border-hover); background: var(--card-bg-hover); }
 .crm-btn.primary { background: var(--accent); border-color: var(--accent); color: #05161a; font-weight: 600; }
 .crm-btn.primary:hover { filter: brightness(1.1); }
-.crm-btn.danger { border-color: var(--danger); color: var(--danger); }
+.crm-btn.danger { border-color: transparent; color: var(--danger); background: transparent; }
+.crm-btn.danger:hover { border-color: var(--danger); background: var(--danger-bg); }
 .crm-btn.on { border-color: var(--success); color: var(--success); background: var(--success-bg); }
 .crm-btn:disabled { opacity: .5; cursor: not-allowed; }
+.crm-btn.pulsar { animation: crm-pulsar 1.1s ease-in-out 3; }
+@keyframes crm-pulsar {
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50%      { box-shadow: 0 0 0 5px var(--accent-glow); }
+}
+
+.crm-link {
+    background: none; border: none; padding: 0;
+    color: var(--accent); font-size: 12px; cursor: pointer;
+}
+.crm-link:hover { text-decoration: underline; }
 
 .crm-select, .crm-input, .crm-textarea {
     padding: 7px 10px;
@@ -47,13 +58,100 @@
 .crm-select:focus, .crm-input:focus, .crm-textarea:focus {
     outline: none; border-color: var(--accent);
 }
-.crm-textarea { resize: vertical; min-height: 70px; width: 100%; }
+.crm-textarea { resize: vertical; min-height: 54px; width: 100%; line-height: 1.45; }
 .crm-input { width: 100%; }
 
-/* ---------- Kanban ---------- */
+/* O `label` global do sistema é maiúsculo, em bloco e com margem — bom para
+   formulário, ruim para um checkbox no meio de uma barra. */
+.crm-chk {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin: 0; font-size: 12.5px; font-weight: 400;
+    text-transform: none; letter-spacing: 0;
+    color: var(--text-secondary); cursor: pointer; white-space: nowrap;
+}
+
+/* Escolha única em botões lado a lado (canal, resultado, prazo, visão). */
+.crm-seg {
+    display: inline-flex; flex-wrap: wrap;
+    border: 1px solid var(--border); border-radius: var(--radius-sm);
+    overflow: hidden; background: var(--bg-deep);
+}
+.crm-seg button {
+    padding: 6px 12px; background: none; border: none;
+    border-right: 1px solid var(--border-subtle);
+    color: var(--text-secondary); font-size: 12.5px; cursor: pointer;
+    transition: background .12s, color .12s;
+}
+.crm-seg button:last-child { border-right: none; }
+.crm-seg button:hover { color: var(--text-primary); background: var(--card-bg-hover); }
+.crm-seg button.ativo { background: var(--accent); color: #05161a; font-weight: 600; }
+
+.crm-chip {
+    padding: 3px 10px; border-radius: 999px; cursor: pointer;
+    background: var(--bg-deep); border: 1px solid var(--border);
+    color: var(--text-primary); font-size: 12px;
+}
+.crm-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---------- Cabeçalho da página ---------- */
+.crm-top, .crm-toolbar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+.crm-titulo { font-size: 20px; font-weight: 600; line-height: 1.2; }
+.crm-resumo { font-size: 12.5px; color: var(--text-muted); margin-top: 3px; }
+.crm-poll { font-size: 11px; color: var(--success); white-space: nowrap; }
+.crm-poll.fora { color: var(--danger); }
+
+/* ---------- Fila do dia ---------- */
+.crm-hoje {
+    display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap;
+    margin: 0 0 14px;
+}
+.hoje-rotulo {
+    align-self: center; margin-right: 4px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--text-muted);
+}
+.hoje-item {
+    display: flex; align-items: baseline; gap: 8px;
+    padding: 9px 14px; cursor: pointer;
+    background: var(--card-bg); color: inherit; font: inherit;
+    border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
+    transition: border-color .15s, background .15s;
+}
+.hoje-item:hover { border-color: var(--border-hover); background: var(--card-bg-hover); }
+.hoje-item.ativo { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow); }
+.hoje-num { font-size: 20px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.hoje-rot { font-size: 12px; color: var(--text-secondary); }
+/* Cada balde com a cor do que ele pede — e sem cor quando está zerado. */
+.hoje-item[data-hoje="abordar"] .hoje-num,
+.hoje-item[data-hoje="atrasados"] .hoje-num { color: var(--danger); }
+.hoje-item[data-hoje="hoje"] .hoje-num { color: var(--warning); }
+.hoje-item[data-hoje="soltos"] .hoje-num { color: var(--accent-alt); }
+.hoje-item.vazio .hoje-num { color: var(--text-muted); }
+.hoje-item.vazio .hoje-rot { color: var(--text-muted); }
+#hoje-limpar { align-self: center; }
+
+/* ---------- Filtros ---------- */
+.crm-filtros {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.crm-busca { width: 300px; max-width: 100%; }
+
+.crm-vazio {
+    margin-bottom: 12px; padding: 10px 14px; font-size: 13px;
+    color: var(--text-secondary); background: var(--card-bg);
+    border: 1px dashed var(--border); border-radius: var(--radius-sm);
+}
+.crm-vazio .crm-link { font-size: 13px; margin-left: 6px; }
+
+/* ---------- Quadro ---------- */
 .kanban {
     display: grid;
-    grid-template-columns: repeat(5, minmax(240px, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(236px, 1fr);
     gap: 12px;
     align-items: start;
     overflow-x: auto;
@@ -64,7 +162,7 @@
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-md);
-    min-height: 220px;
+    min-height: 180px;
     display: flex;
     flex-direction: column;
 }
@@ -73,20 +171,21 @@
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent-glow);
 }
+/* Abandono não é etapa do funil: fica visualmente de lado. */
+.kanban-col.abandono { border-style: dashed; opacity: .9; }
 
 .kanban-col-head {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 12px 14px;
+    gap: 8px;
+    padding: 11px 14px;
     border-bottom: 1px solid var(--border-subtle);
-    position: sticky;
-    top: 0;
     background: var(--bg-surface);
     border-radius: var(--radius-md) var(--radius-md) 0 0;
 }
 
-.kanban-col-title { font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.kanban-col-title { font-size: 13px; font-weight: 600; letter-spacing: .02em; flex: 1; }
+.kanban-col-valor { font-size: 11px; color: var(--success); font-variant-numeric: tabular-nums; }
 .kanban-col-count {
     font-size: 11px;
     font-weight: 600;
@@ -101,7 +200,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    max-height: calc(100vh - 290px);
+    max-height: calc(100vh - 330px);
+    min-height: 120px;
     overflow-y: auto;
 }
 
@@ -114,13 +214,14 @@
 
 /* ---------- Card do lead ---------- */
 .lead-card {
+    position: relative;
     background: var(--card-bg);
     border: 1px solid var(--border-subtle);
     border-left: 3px solid var(--border);
     border-radius: var(--radius-sm);
     padding: 10px 11px;
-    cursor: grab;
-    transition: border-color .15s, transform .1s;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
 }
 
 .lead-card:hover { border-color: var(--border-hover); background: var(--card-bg-hover); }
@@ -128,31 +229,75 @@
 .lead-card.novo-flash { animation: crm-flash 2.2s ease-out 2; }
 
 @keyframes crm-flash {
-    0%, 100% { border-left-color: var(--border); background: var(--card-bg); }
-    50%      { border-left-color: var(--accent); background: #0c2b30; }
+    0%, 100% { background: var(--card-bg); }
+    50%      { background: #0c2b30; }
 }
 
-/* Cor da borda esquerda = urgência do SLA. Lê-se a coluna de longe. */
-.lead-card[data-sla="ok"]      { border-left-color: var(--success); }
-.lead-card[data-sla="atrasado"]{ border-left-color: var(--danger); }
-.lead-card[data-sla="correndo"]{ border-left-color: var(--warning); }
-.lead-card[data-status="perdido"]       { opacity: .55; border-left-color: var(--danger); }
-.lead-card[data-status="timing_errado"] { opacity: .75; border-left-color: var(--accent-alt); }
-/* Abandono: tracejado, para nao ser confundido com lead que se cadastrou. */
+/* A borda esquerda diz o que há PARA FAZER, não o que já passou:
+   vermelho = atrasado, amarelo = é hoje, roxo = sem próximo passo,
+   verde = tem data marcada. Lê-se a coluna de longe. */
+.lead-card[data-urg="atrasado"] { border-left-color: var(--danger); }
+.lead-card[data-urg="hoje"]     { border-left-color: var(--warning); }
+.lead-card[data-urg="solto"]    { border-left-color: var(--accent-alt); }
+.lead-card[data-urg="ok"]       { border-left-color: var(--success); }
+.lead-card[data-status="perdido"] { opacity: .6; }
+/* Abandono: tracejado, para não ser confundido com lead que se cadastrou. */
 .lead-card[data-parcial="1"] { border-left-style: dashed; border-left-color: var(--warning); }
 
-.lead-card-nome { font-size: 13px; font-weight: 600; margin-bottom: 3px; }
-.lead-card-meta { font-size: 11px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px; }
-.lead-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; }
+.lc-topo { display: flex; align-items: baseline; gap: 8px; }
+.lc-nome {
+    flex: 1; min-width: 0; font-size: 13px; font-weight: 600;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.lc-idade { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; }
+.lc-sub {
+    font-size: 11px; color: var(--text-muted); margin-top: 2px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Em que pé está a conversa */
+.lc-sit {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-secondary); margin-top: 7px;
+}
+.lc-sit i {
+    width: 6px; height: 6px; border-radius: 50%; flex: none;
+    background: var(--text-muted);
+}
+.lc-sit.tom-bom i   { background: var(--success); }
+.lc-sit.tom-aviso i { background: var(--warning); }
+.lc-sit.tom-ruim i  { background: var(--danger); }
+.lc-sit.tom-ruim    { color: var(--danger); }
+
+/* O próximo passo */
+.lc-prox { font-size: 11.5px; margin-top: 4px; color: var(--text-muted); padding-right: 22px; }
+.lc-prox.px-atrasado { color: var(--danger); font-weight: 600; }
+.lc-prox.px-hoje     { color: var(--warning); font-weight: 600; }
+.lc-prox.px-nenhum   { color: var(--accent-alt); }
+.lc-prox.px-futuro   { color: var(--text-secondary); }
+
+.lead-card-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 7px; padding-right: 22px; }
+
+/* WhatsApp direto do card */
+.lc-wa {
+    position: absolute; right: 7px; bottom: 7px;
+    width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; text-decoration: none;
+    background: var(--bg-deep); border: 1px solid var(--border-subtle);
+    opacity: .55; transition: opacity .15s, border-color .15s;
+}
+.lead-card:hover .lc-wa { opacity: 1; }
+.lc-wa:hover { border-color: var(--success); }
 
 /* Ação de 1 clique no card. Discreta até o mouse passar: não compete com
    o conteúdo, mas está sempre ao alcance. */
 .card-acao {
-    width: 100%; margin-top: 8px; padding: 6px 8px;
+    width: calc(100% - 30px); margin-top: 8px; padding: 6px 8px;
     background: transparent; color: var(--text-muted);
     border: 1px dashed var(--border); border-radius: var(--radius-sm);
     font-family: inherit; font-size: 11px; font-weight: 500;
-    cursor: pointer; transition: all .15s;
+    cursor: pointer; transition: all .15s; white-space: nowrap;
 }
 .lead-card:hover .card-acao { color: var(--accent); border-color: var(--accent); }
 .card-acao:hover { background: var(--accent); color: #05161a; border-style: solid; }
@@ -166,16 +311,32 @@
     background: var(--bg-deep);
     color: var(--text-secondary);
     border: 1px solid var(--border-subtle);
+    white-space: nowrap;
 }
-.crm-tag.sla-ok       { color: var(--success); border-color: var(--success); background: var(--success-bg); }
-.crm-tag.sla-atrasado { color: var(--danger);  border-color: var(--danger);  background: var(--danger-bg); }
-.crm-tag.sla-correndo { color: var(--warning); border-color: var(--warning); background: var(--warning-bg); }
 .crm-tag.recorrente   { color: var(--accent-alt); border-color: var(--accent-alt); }
 .crm-tag.qualificado  { color: var(--success); border-color: var(--success); }
-.crm-tag.tarefa       { color: var(--warning); border-color: var(--warning); }
-.crm-tag.faturamento  { color: var(--accent); border-color: var(--accent); }
-.crm-tag.abandono     { color: var(--warning); border-color: var(--warning); background: var(--warning-bg); }
-.crm-tag.sem-resposta { color: var(--accent-alt); border-color: var(--accent-alt); }
+.crm-tag.faturamento  { color: var(--accent); border-color: var(--border); }
+.crm-tag.espera       { color: var(--accent-alt); border-color: var(--accent-alt); }
+
+/* ---------- Lista ---------- */
+.crm-lista {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+}
+.crm-table.ordenavel th { cursor: pointer; user-select: none; white-space: nowrap; }
+.crm-table.ordenavel th:hover { color: var(--text-primary); }
+.crm-table.ordenavel th[data-ord="asc"]::after  { content: ' ▲'; color: var(--accent); }
+.crm-table.ordenavel th[data-ord="desc"]::after { content: ' ▼'; color: var(--accent); }
+.crm-lista tbody tr { cursor: pointer; }
+.crm-lista tbody td:first-child { border-left: 3px solid transparent; }
+.crm-lista tr[data-urg="atrasado"] td:first-child { border-left-color: var(--danger); }
+.crm-lista tr[data-urg="hoje"] td:first-child     { border-left-color: var(--warning); }
+.crm-lista tr[data-urg="solto"] td:first-child    { border-left-color: var(--accent-alt); }
+.crm-lista tr[data-urg="ok"] td:first-child       { border-left-color: var(--success); }
+.crm-lista .lc-sit, .crm-lista .lc-prox { margin-top: 0; padding-right: 0; }
+.td-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
 
 /* ---------- Modal ---------- */
 .crm-modal-overlay {
@@ -187,10 +348,12 @@
     align-items: flex-start;
     justify-content: center;
     z-index: 900;
-    padding: 36px 16px;
+    padding: 28px 16px;
     overflow-y: auto;
 }
 .crm-modal-overlay.open { display: flex; }
+/* Confirmações abrem por cima da ficha. */
+#modal-excluir, #modal-msgs { z-index: 910; }
 
 .crm-modal {
     background: var(--bg-surface);
@@ -201,6 +364,7 @@
     box-shadow: var(--shadow-md);
 }
 .crm-modal.narrow { max-width: 460px; }
+.crm-modal.ficha { max-width: 1080px; }
 
 .crm-modal-head {
     display: flex;
@@ -210,11 +374,12 @@
     padding: 18px 22px;
     border-bottom: 1px solid var(--border-subtle);
 }
-.crm-modal-head h2 { font-size: 17px; font-weight: 600; }
-.crm-modal-head .sub { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+.crm-modal-head h2 { font-size: 18px; font-weight: 600; line-height: 1.25; }
+.crm-modal-head .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; line-height: 1.5; }
+.crm-modal-head .sub b { color: var(--text-secondary); font-weight: 600; }
 .crm-modal-close {
     background: none; border: none; color: var(--text-muted);
-    font-size: 24px; line-height: 1; cursor: pointer;
+    font-size: 24px; line-height: 1; cursor: pointer; padding: 0 2px;
 }
 .crm-modal-close:hover { color: var(--text-primary); }
 .crm-modal-body { padding: 20px 22px; }
@@ -224,64 +389,171 @@
     display: flex; gap: 10px; justify-content: flex-end;
 }
 
-/* ---------- Abas do modal ---------- */
-.crm-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border-subtle); padding: 0 22px; }
-.crm-tab {
-    padding: 10px 14px; background: none; border: none; border-bottom: 2px solid transparent;
-    color: var(--text-muted); font-size: 13px; font-weight: 500; cursor: pointer;
-}
-.crm-tab:hover { color: var(--text-secondary); }
-.crm-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.crm-tabpanel { display: none; }
-.crm-tabpanel.active { display: block; }
+.crm-form { display: flex; flex-direction: column; gap: 13px; }
+.crm-form .hint, .painel .hint { font-size: 11.5px; color: var(--text-muted); }
+.crm-form .crm-chk + .hint { margin-top: -8px; }
 
-/* ---------- Grid de campos ---------- */
-.crm-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
 .crm-field label {
-    display: block; font-size: 11px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: .04em; color: var(--text-muted); margin-bottom: 5px;
+    display: block; margin: 0 0 5px;
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--text-muted);
 }
 .crm-field .hint { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
-.valor-declarado {
-    padding: 9px 11px;
-    background: var(--bg-deep);
-    border: 1px dashed var(--border);
+.crm-field .crm-select { width: 100%; }
+
+/* ---------- Ficha do lead ---------- */
+.ficha-id { min-width: 0; }
+.ficha-head-acoes { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* Trilha: onde ele está no funil. Clicar numa etapa move para ela. */
+.crm-trilha {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+    padding: 12px 22px; border-bottom: 1px solid var(--border-subtle);
+}
+.trilha-passo {
+    font-size: 11.5px; padding: 4px 12px; border-radius: 999px;
+    background: var(--card-bg); border: 1px solid var(--border-subtle);
+    color: var(--text-muted); cursor: pointer; transition: border-color .15s, color .15s;
+}
+.trilha-passo:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.trilha-passo.feito { color: var(--text-secondary); border-color: var(--border); }
+.trilha-passo.atual {
+    background: var(--accent); border-color: var(--accent);
+    color: #05161a; font-weight: 600; cursor: default;
+}
+.trilha-fora {
+    margin-left: 6px; font-size: 11.5px; font-weight: 600; padding: 4px 12px;
+    border-radius: 999px; color: var(--warning);
+    border: 1px solid var(--warning); background: var(--warning-bg);
+}
+
+.ficha-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 330px; }
+.ficha-main { padding: 18px 22px 22px; min-width: 0; }
+.ficha-lado {
+    padding: 4px 20px 18px;
+    border-left: 1px solid var(--border-subtle);
+    background: rgba(0, 0, 0, .14);
+    border-radius: 0 0 var(--radius-lg) 0;
+}
+
+/* ---- O que fazer agora ---- */
+.crm-acao {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+}
+.acao-titulo { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+.acao-texto { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+.acao-botoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+.acao-saida { display: inline-flex; gap: 2px; margin-left: auto; }
+/* Saídas do funil são secundárias: sem caixa, para não disputar com a ação. */
+.acao-saida .crm-btn { padding: 7px 9px; background: transparent; border-color: transparent; color: var(--text-secondary); }
+.acao-saida .crm-btn.danger { color: var(--danger); opacity: .85; }
+.acao-saida .crm-btn:hover { color: var(--text-primary); border-color: var(--border); background: transparent; }
+.acao-saida .crm-btn.danger:hover { color: var(--danger); border-color: var(--danger); }
+
+/* Linha do próximo passo */
+.acao-prox {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+    margin-top: 12px; padding: 9px 12px;
+    font-size: 12.5px; border-radius: var(--radius-sm);
+    background: var(--bg-deep); border-left: 3px solid var(--success);
+}
+.acao-prox > span:first-child { flex: 1; min-width: 180px; }
+.acao-prox.px-atrasado { border-left-color: var(--danger); color: var(--danger); }
+.acao-prox.px-hoje     { border-left-color: var(--warning); }
+.acao-prox.px-nenhum   { border-left-color: var(--accent-alt); }
+.acao-prox.px-nenhum > span:first-child { flex: none; min-width: 0; }
+
+/* Formulário que abre dentro do bloco de ação */
+.painel {
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px dashed var(--border);
+    display: flex; flex-direction: column; gap: 10px;
+    animation: crm-painel-in .16s ease-out;
+}
+@keyframes crm-painel-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.painel-titulo { font-size: 13.5px; font-weight: 600; }
+.painel-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.painel-rot { width: 108px; flex: none; font-size: 12px; color: var(--text-muted); }
+.painel-linha .crm-input { width: 200px; }
+.painel-botoes { display: flex; gap: 8px; margin-top: 4px; }
+
+/* ---- Atividade ---- */
+.ficha-bloco { margin-top: 22px; }
+.bloco-titulo, .lado-titulo {
+    font-size: 11px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .06em; color: var(--text-muted);
+}
+.bloco-titulo { margin-bottom: 10px; }
+.nota-compor { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 16px; }
+.nota-compor .crm-btn { flex: none; }
+
+.crm-timeline { list-style: none; margin: 0; padding: 0; }
+.crm-timeline li { display: flex; gap: 10px; padding: 0 0 13px; }
+.crm-timeline li:last-child { padding-bottom: 0; }
+.tl-icone { width: 22px; flex: none; text-align: center; font-size: 13px; line-height: 1.5; }
+.tl-corpo { flex: 1; min-width: 0; }
+.crm-timeline .oque { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.crm-timeline .detalhe { font-size: 12px; color: var(--text-secondary); margin-top: 2px; overflow-wrap: anywhere; }
+.crm-timeline .quando { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.crm-timeline li.destaque .oque { font-weight: 600; }
+.crm-timeline li.nota .tl-corpo {
+    background: var(--card-bg); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm); padding: 8px 11px;
+}
+
+/* ---- Coluna da direita ---- */
+.lado-bloco { padding: 14px 0; border-bottom: 1px solid var(--border-subtle); }
+.lado-bloco:last-child { border-bottom: none; }
+.lado-bloco > .lado-titulo { margin-bottom: 10px; }
+.lado-bloco .crm-field + .crm-field { margin-top: 10px; }
+.lado-titulo .salvo {
+    float: right; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--success);
+}
+.lado-titulo .salvo.erro { color: var(--danger); }
+.lado-opc {
+    text-transform: none; letter-spacing: 0; font-weight: 400; opacity: .7; margin-left: 4px;
+}
+details.lado-bloco > summary { cursor: pointer; list-style: none; margin-bottom: 0; }
+details.lado-bloco > summary::-webkit-details-marker { display: none; }
+details.lado-bloco > summary::before { content: '▸ '; }
+details.lado-bloco[open] > summary::before { content: '▾ '; }
+details.lado-bloco[open] > summary { margin-bottom: 10px; }
+
+.campo-fixo {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 7px 10px; font-size: 13px;
+    background: var(--bg-deep); border: 1px dashed var(--border);
     border-radius: var(--radius-sm);
-    font-size: 14px; font-weight: 600; color: var(--accent);
 }
-.valor-declarado.vazio { color: var(--text-muted); font-weight: 400; font-style: italic; }
 
-/* ---------- Timeline / histórico ---------- */
-.crm-timeline { list-style: none; }
-.crm-timeline li {
-    position: relative;
-    padding: 0 0 14px 18px;
-    border-left: 1px solid var(--border);
-    margin-left: 4px;
-}
-.crm-timeline li:last-child { border-left-color: transparent; padding-bottom: 0; }
-.crm-timeline li::before {
-    content: ''; position: absolute; left: -4px; top: 5px;
-    width: 7px; height: 7px; border-radius: 50%; background: var(--border-hover);
-}
-.crm-timeline li.destaque::before { background: var(--accent); }
-.crm-timeline .quando { font-size: 11px; color: var(--text-muted); }
-.crm-timeline .oque { font-size: 13px; margin-top: 1px; }
-.crm-timeline .detalhe { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+.lado-pares { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; }
+.lado-pares dt { font-size: 11.5px; color: var(--text-muted); }
+.lado-pares dd { font-size: 12.5px; margin: 0; overflow-wrap: anywhere; }
 
-/* ---------- Submissões (histórico de cadastros) ---------- */
+.lado-detalhe { margin-top: 10px; }
+.lado-detalhe > summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+.lado-detalhe > summary:hover { color: var(--text-secondary); }
+.lado-detalhe .crm-sub-list { margin-top: 10px; }
+
+.lado-botoes { display: flex; gap: 8px; flex-wrap: wrap; }
+.lado-mais .hint { font-size: 11px; color: var(--text-muted); margin-top: 8px; line-height: 1.45; }
+
+/* ---------- Cadastros (rastreio cru) ---------- */
 .crm-sub-list { display: flex; flex-direction: column; gap: 10px; }
 .crm-sub {
     background: var(--card-bg);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-sm);
-    padding: 11px 13px;
+    padding: 10px 12px;
 }
 .crm-sub-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
 .crm-sub-vez { font-size: 12px; font-weight: 600; color: var(--accent); }
 .crm-sub-when { font-size: 11px; color: var(--text-muted); }
 .crm-sub-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
     gap: 6px 14px; margin-top: 9px;
 }
 .crm-sub-grid div { font-size: 11px; color: var(--text-secondary); word-break: break-word; }
@@ -393,10 +665,13 @@ body.crm-lead-chegou { animation: crm-page-flash 1s ease-out 3; }
     letter-spacing: .05em; color: var(--text-muted);
     margin: 26px 0 12px;
 }
+.crm-section-title small {
+    text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; margin-left: 8px;
+}
 
 /* Funil horizontal */
 .crm-funil { display: flex; flex-direction: column; gap: 8px; }
-.crm-funil-row { display: grid; grid-template-columns: 150px 1fr 120px; gap: 12px; align-items: center; }
+.crm-funil-row { display: grid; grid-template-columns: 150px 1fr 170px; gap: 12px; align-items: center; }
 .crm-funil-label { font-size: 12px; color: var(--text-secondary); }
 .crm-funil-bar-wrap { background: var(--bg-deep); border-radius: 4px; height: 24px; overflow: hidden; }
 .crm-funil-bar {
@@ -409,107 +684,23 @@ body.crm-lead-chegou { animation: crm-page-flash 1s ease-out 3; }
 .crm-funil-taxa { font-size: 11px; color: var(--text-muted); text-align: right; }
 
 /* Tabela */
-.crm-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.crm-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .crm-table th {
     text-align: left; padding: 9px 10px; color: var(--text-muted);
     font-size: 10px; text-transform: uppercase; letter-spacing: .05em;
     border-bottom: 1px solid var(--border);
 }
-.crm-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); }
+.crm-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
 .crm-table tr:hover td { background: var(--card-bg-hover); }
 .crm-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 
-@media (max-width: 1100px) {
-    .kanban { grid-template-columns: repeat(5, 250px); }
+/* ---------- Telas menores ---------- */
+@media (max-width: 900px) {
+    .ficha-corpo { grid-template-columns: 1fr; }
+    .ficha-lado { border-left: none; border-top: 1px solid var(--border-subtle); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+    .crm-modal-head { flex-wrap: wrap; }
+    .painel-rot { width: 100%; }
+    .crm-busca { width: 100%; }
+    .kanban { grid-auto-columns: 250px; }
+    .crm-funil-row { grid-template-columns: 110px 1fr 110px; }
 }
-
-/* ============================================================
-   Painel do dia, chegada do lead e ação por etapa (v2.69.0)
-
-   Antes a ficha era um grid de 11 campos iguais em qualquer etapa — 8 deles
-   ficavam vazios em quase todo lead — e o kanban abria sem dizer por onde
-   começar. Estas peças resolvem as duas coisas.
-   ============================================================ */
-
-/* ---- Painel "para hoje" ---- */
-.crm-hoje {
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    margin: 0 0 16px;
-}
-.hoje-item {
-    display: flex; align-items: baseline; gap: 8px;
-    padding: 9px 14px; cursor: pointer;
-    background: var(--card-bg); color: inherit; font: inherit;
-    border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
-    transition: border-color .15s, background .15s;
-}
-.hoje-item:hover { border-color: var(--border-hover); background: var(--card-bg-hover); }
-.hoje-item.ativo { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-glow); }
-.hoje-item.vazio { opacity: .45; }
-.hoje-num { font-size: 20px; font-weight: 700; line-height: 1; }
-.hoje-rot { font-size: 12px; color: var(--text-secondary); }
-
-/* Abandono não é etapa do funil: fica visualmente de lado. */
-.kanban-col.abandono { border-style: dashed; opacity: .9; }
-
-/* ---- Como ele chegou ---- */
-.crm-chegada {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-sm);
-    padding: 12px 14px; margin-bottom: 14px;
-}
-.chegada-topo {
-    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-    font-size: 11.5px; font-weight: 600; text-transform: uppercase;
-    letter-spacing: .05em; color: var(--text-muted); margin-bottom: 10px;
-}
-.chegada-origem { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.chegada-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chegada-chips .chip {
-    display: inline-flex; gap: 6px; align-items: baseline;
-    font-size: 12.5px; padding: 5px 10px;
-    background: var(--card-bg); border: 1px solid var(--border-subtle);
-    border-radius: 999px;
-}
-.chegada-chips .chip b { font-weight: 600; color: var(--text-muted); font-size: 11px; }
-.chegada-chips .chip.vazio { color: var(--text-muted); font-style: italic; }
-
-/* ---- Trilha de etapas ---- */
-.crm-trilha { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
-.trilha-passo {
-    font-size: 11.5px; padding: 4px 11px; border-radius: 999px;
-    background: var(--card-bg); border: 1px solid var(--border-subtle);
-    color: var(--text-muted);
-}
-.trilha-passo.feito { color: var(--text-secondary); border-color: var(--border); }
-.trilha-passo.atual {
-    background: var(--accent); border-color: var(--accent);
-    color: #05161a; font-weight: 600;
-}
-
-/* ---- O que fazer agora ---- */
-.crm-acao {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    padding: 16px 18px;
-}
-.acao-titulo { font-size: 15.5px; font-weight: 600; margin-bottom: 5px; }
-.acao-texto { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
-.acao-botoes {
-    display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px;
-}
-.crm-acao-extra {
-    display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px;
-}
-
-/* ---- Correções de rota, recolhidas ---- */
-.crm-avancado { margin-top: 26px; border-top: 1px solid var(--border-subtle); padding-top: 14px; }
-.crm-avancado > summary {
-    cursor: pointer; font-size: 12.5px; color: var(--text-muted);
-    list-style: none;
-}
-.crm-avancado > summary::-webkit-details-marker { display: none; }
-.crm-avancado > summary::before { content: '▸ '; }
-.crm-avancado[open] > summary::before { content: '▾ '; }

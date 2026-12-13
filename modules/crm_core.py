@@ -27,8 +27,8 @@ BR_TZ = ZoneInfo('America/Sao_Paulo')
 ETAPAS = ['novo', 'contatado', 'call_agendada', 'proposta', 'fechado']
 ETAPA_LABELS = {
     'novo': 'Novo',
-    'contatado': 'Contatado',
-    'call_agendada': 'Call Agendada',
+    'contatado': 'Em contato',
+    'call_agendada': 'Call agendada',
     'proposta': 'Proposta',
     'fechado': 'Fechado',
 }
@@ -43,9 +43,11 @@ MOTIVOS_PERDA = {
 }
 
 STATUS_LABELS = {
-    'ativo': 'Ativo',
+    'ativo': 'Em andamento',
     'perdido': 'Perdido',
-    'timing_errado': 'Timing Errado',
+    # O id segue 'timing_errado' (constraint do banco); o rótulo diz o que é
+    # para quem opera: não é perda, é negócio parado com data para voltar.
+    'timing_errado': 'Em espera',
 }
 
 # Meta de SLA do 1º contato, em minutos. Lead de tráfego pago esfria rápido:
@@ -442,12 +444,78 @@ def registrar_captura(*, whatsapp_e164, pais, nome, email, empresa_segmento,
 # Leitura — kanban e detalhe
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Uma consulta só para o kanban E para a ficha. Antes a ficha lia o lead "cru"
+# e o card lia o lead enriquecido: depois de cada ação a tela precisava
+# recarregar a lista inteira para saber o próximo passo. Agora toda rota que
+# devolve um lead devolve o mesmo retrato.
+_SQL_LEAD = """
+    SELECT
+        l.*,
+        s.utm_source, s.utm_medium, s.utm_campaign, s.utm_content,
+        s.faturamento_faixa, s.form_key, s.origem_manual,
+        f.name AS form_name,
+        -- Tempos calculados com o NOW() do BANCO, nunca no Python: o
+        -- relógio da aplicação estava atrasado e o card chegou a mostrar
+        -- "não abordado há -1,7min" num lead recém-criado.
+        GREATEST(0, EXTRACT(EPOCH FROM (NOW() - l.created_at)) / 60)           AS aguardando_min_db,
+        EXTRACT(EPOCH FROM (l.primeira_tentativa_em - l.created_at)) / 60      AS sla_min_db,
+        GREATEST(0, EXTRACT(EPOCH FROM (NOW() - l.primeira_tentativa_em)) / 60) AS sem_resposta_min_db,
+        u.email AS owner_email,
+        (SELECT COUNT(*) FROM crm_tasks t
+          WHERE t.lead_id = l.id AND t.status = 'pendente') AS tarefas_pendentes,
+        -- O PRÓXIMO PASSO do lead: a tarefa pendente que vence primeiro.
+        -- Lead ativo sem isto é lead que ninguém vai lembrar de retomar.
+        p.due_at AS proxima_tarefa_em,
+        p.id     AS proximo_id,
+        p.tipo   AS proximo_tipo,
+        COALESCE(p.titulo, p.motivo) AS proximo_texto,
+        (SELECT COUNT(*) FROM crm_lead_events e
+          WHERE e.lead_id = l.id AND e.tipo = 'contato_tentado') AS tentativas,
+        -- Em que pé está a call: o último entre agendada / realizada / no-show.
+        c.tipo AS call_estado,
+        -- Há quantos dias nada acontece com ele (qualquer evento conta).
+        GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(a.ultima, l.created_at))) / 86400)
+            AS parado_dias_db
+    FROM crm_leads l
+    LEFT JOIN app_users u ON u.id = l.owner_id
+    LEFT JOIN LATERAL (
+        SELECT utm_source, utm_medium, utm_campaign, utm_content, form_key,
+               -- rótulo que a pessoa marcou ("Até 20 mil"), não o número
+               -- estimado: é o que serve para qualificar de bate-pronto
+               payload->>'faturamento_faixa' AS faturamento_faixa,
+               payload->>'origem_manual'     AS origem_manual
+        FROM crm_lead_submissions
+        WHERE lead_id = l.id
+        ORDER BY created_at DESC LIMIT 1
+    ) s ON TRUE
+    LEFT JOIN crm_forms f ON f.form_key = s.form_key
+    LEFT JOIN LATERAL (
+        SELECT id, tipo, due_at, titulo, motivo FROM crm_tasks
+        WHERE lead_id = l.id AND status = 'pendente'
+        ORDER BY due_at ASC LIMIT 1
+    ) p ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT tipo FROM crm_lead_events
+        WHERE lead_id = l.id AND tipo IN ('call_agendada', 'call_realizada', 'no_show')
+        ORDER BY created_at DESC, id DESC LIMIT 1
+    ) c ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT MAX(created_at) AS ultima FROM crm_lead_events WHERE lead_id = l.id
+    ) a ON TRUE
+"""
+
+
 def listar_leads(*, dias=None, incluir_arquivados=False, status=None, owner_id=None,
                  incluir_parciais=False):
-    """Leads para o kanban, já com a origem do último cadastro.
+    """Leads para o kanban, já com origem, próximo passo e situação da call.
 
     `dias` = janela 'últimos N dias' medida pelo relógio do banco (mesmo motivo
     de periodo_relativo: o relógio da aplicação pode estar deslocado).
+
+    O período limita o HISTÓRICO (fechados, perdidos, abandonos), nunca a fila
+    de trabalho: lead em andamento ou em espera aparece sempre. Antes o filtro
+    de 30 dias valia para todos, e um lead ativo simplesmente sumia do quadro
+    no 31º dia — em dez/2026 eram 32 leads em "Contatado" fora da tela.
     """
     where = []
     params = []
@@ -458,7 +526,10 @@ def listar_leads(*, dias=None, incluir_arquivados=False, status=None, owner_id=N
     if not incluir_parciais:
         where.append('l.captura_parcial IS FALSE')
     if dias:
-        where.append('l.created_at >= NOW() - make_interval(days => %s)')
+        where.append(
+            "(l.created_at >= NOW() - make_interval(days => %s)"
+            " OR (l.status = 'ativo' AND l.etapa <> 'fechado' AND l.captura_parcial IS FALSE)"
+            " OR l.status = 'timing_errado')")
         params.append(int(dias))
     if status:
         where.append('l.status = %s')
@@ -469,54 +540,13 @@ def listar_leads(*, dias=None, incluir_arquivados=False, status=None, owner_id=N
     clause = ('WHERE ' + ' AND '.join(where)) if where else ''
 
     return fetch_all(
-        f"""
-        SELECT
-            l.*,
-            s.utm_source, s.utm_medium, s.utm_campaign, s.utm_content,
-            s.faturamento_faixa,
-            -- Tempos calculados com o NOW() do BANCO, nunca no Python: o
-            -- relógio da aplicação estava atrasado e o card chegou a mostrar
-            -- "não abordado há -1,7min" num lead recém-criado.
-            GREATEST(0, EXTRACT(EPOCH FROM (NOW() - l.created_at)) / 60)           AS aguardando_min_db,
-            EXTRACT(EPOCH FROM (l.primeira_tentativa_em - l.created_at)) / 60      AS sla_min_db,
-            GREATEST(0, EXTRACT(EPOCH FROM (NOW() - l.primeira_tentativa_em)) / 60) AS sem_resposta_min_db,
-            u.email AS owner_email,
-            (SELECT COUNT(*) FROM crm_tasks t
-              WHERE t.lead_id = l.id AND t.status = 'pendente') AS tarefas_pendentes,
-            (SELECT MIN(t.due_at) FROM crm_tasks t
-              WHERE t.lead_id = l.id AND t.status = 'pendente') AS proxima_tarefa_em
-        FROM crm_leads l
-        LEFT JOIN app_users u ON u.id = l.owner_id
-        LEFT JOIN LATERAL (
-            SELECT utm_source, utm_medium, utm_campaign, utm_content,
-                   -- rótulo que a pessoa marcou ("Até 20 mil"), não o número
-                   -- estimado: é o que serve para qualificar de bate-pronto
-                   payload->>'faturamento_faixa' AS faturamento_faixa,
-                   -- Todas as respostas do formulário. A ficha mostra isto no
-                   -- topo: é o que o lead disse, e era o que ficava escondido
-                   -- numa aba que ninguém abria.
-                   payload AS respostas
-            FROM crm_lead_submissions
-            WHERE lead_id = l.id
-            ORDER BY created_at DESC LIMIT 1
-        ) s ON TRUE
-        {clause}
-        ORDER BY l.created_at DESC
-        """,
+        _SQL_LEAD + clause + ' ORDER BY l.created_at DESC',
         tuple(params) or None,
     )
 
 
 def obter_lead(lead_id):
-    return fetch_one(
-        """
-        SELECT l.*, u.email AS owner_email
-        FROM crm_leads l
-        LEFT JOIN app_users u ON u.id = l.owner_id
-        WHERE l.id = %s
-        """,
-        (lead_id,),
-    )
+    return fetch_one(_SQL_LEAD + 'WHERE l.id = %s', (lead_id,))
 
 
 def listar_submissions(lead_id):
@@ -595,17 +625,215 @@ def registrar_evento(cur, lead_id, tipo, *, autor_id=None, de_etapa=None,
     )
 
 
-# Mudar para estas etapas implica que houve contato efetivo — usado para fechar
+# Mudar para estas etapas implica que o lead foi abordado — usado para fechar
 # o SLA de 1º contato mesmo quando o operador pula o botão "marcar contato".
 _ETAPAS_QUE_IMPLICAM_CONTATO = {'contatado', 'call_agendada', 'proposta', 'fechado'}
+# Estas implicam que ele RESPONDEU: não se marca call nem se manda proposta
+# para quem nunca falou de volta. 'contatado' fica de fora — é onde mora
+# também quem recebeu mensagem e não respondeu.
+_ETAPAS_QUE_IMPLICAM_RESPOSTA = {'call_agendada', 'proposta', 'fechado'}
+
+# Tarefas que são "retorno": o próximo passo combinado com o lead. 'call' fica
+# de fora porque tem ciclo próprio (agendar → aconteceu / não apareceu).
+_TIPOS_RETORNO = ['recontato', 'follow_up', 'outro']
+
+
+def _encerrar_tarefas(cur, lead_id, *, tipos=None, cancelar=False, autor_id=None,
+                      porque=None):
+    """Conclui (ou cancela) as tarefas pendentes do lead. Um evento por tarefa.
+
+    Tarefa que ninguém fecha vira ruído: em dez/2026 as 13 tarefas do CRM
+    estavam todas pendentes e vencidas, várias de calls que já tinham
+    acontecido. Por isso quem fecha a tarefa é a própria ação (registrar o
+    contato, marcar a call como feita, perder o lead) — e não um botão
+    "concluir" que depende de alguém lembrar.
+    """
+    sql = ("UPDATE crm_tasks SET status = %s, concluido_em = NOW() "
+           "WHERE lead_id = %s AND status = 'pendente'")
+    params = ['cancelado' if cancelar else 'concluido', lead_id]
+    if tipos:
+        sql += ' AND tipo = ANY(%s)'
+        params.append(list(tipos))
+    cur.execute(sql + ' RETURNING id, tipo', tuple(params))
+    encerradas = cur.fetchall()
+    for t in encerradas:
+        registrar_evento(cur, lead_id, 'tarefa_concluida', autor_id=autor_id,
+                         payload={'tarefa_id': str(t['id']), 'tipo': t['tipo'],
+                                  'cancelada': bool(cancelar), 'automatico': porque})
+    return len(encerradas)
+
+
+def _agendar_tarefa(cur, lead_id, *, tipo, quando=None, dias=None, titulo=None,
+                    motivo=None, autor_id=None, evento=True):
+    """Cria a tarefa. `quando` é um datetime COM fuso; `dias` conta a partir de
+    hoje e cai às 9h de Brasília.
+
+    "Hoje" aqui é o dia do BANCO (regra da casa: o relógio da aplicação anda
+    atrás). 9h e não "agora + N dias" para o retorno já aparecer na fila do
+    dia logo cedo, em vez de só na hora em que foi marcado.
+    """
+    if quando is None and dias is None:
+        raise ValueError('Informe a data.')
+    cur.execute(
+        """
+        INSERT INTO crm_tasks (lead_id, owner_id, tipo, titulo, motivo, due_at)
+        VALUES (%s, %s, %s, %s, %s,
+                COALESCE(%s::timestamptz,
+                         ((NOW() AT TIME ZONE 'America/Sao_Paulo')::date + %s::int + TIME '09:00')
+                             AT TIME ZONE 'America/Sao_Paulo'))
+        RETURNING *
+        """,
+        (lead_id, autor_id, tipo, limpar_texto(titulo, 200), limpar_texto(motivo, 2000),
+         quando, int(dias) if dias is not None else 0),
+    )
+    tarefa = cur.fetchone()
+    if evento:
+        registrar_evento(cur, lead_id, 'tarefa_criada', autor_id=autor_id,
+                         payload={'tipo': tipo, 'due_at': tarefa['due_at'].isoformat(),
+                                  'titulo': tarefa['titulo'], 'motivo': tarefa['motivo'],
+                                  'tarefa_id': str(tarefa['id'])})
+    return tarefa
+
+
+def _mover(cur, lead_id, *, etapa=None, status=None, motivo=None, motivo_perda=None,
+           autor_id=None, valor_proposta=None, valor_fechado=None,
+           retorno_em=None, retorno_dias=None, evento_call=True):
+    """Miolo de mover_lead, dentro de uma transação já aberta.
+
+    Além de trocar etapa/status, cuida do que antes ficava para depois e por
+    isso não era feito: guarda o valor no momento em que ele existe (proposta
+    enviada, negócio fechado) e mantém as tarefas coerentes com o novo estado.
+    """
+    cur.execute(
+        "SELECT etapa, status, primeiro_contato_em, captura_parcial "
+        "FROM crm_leads WHERE id = %s FOR UPDATE",
+        (lead_id,),
+    )
+    atual = cur.fetchone()
+    if not atual:
+        return None
+
+    nova_etapa = etapa or atual['etapa']
+    novo_status = status if status is not None else atual['status']
+    mudou_etapa = nova_etapa != atual['etapa']
+    mudou_status = novo_status != atual['status']
+    # Só a ENTRADA numa etapa adiante conta como resposta. Antes bastava o
+    # lead estar em 'contatado' para qualquer mudança (perder, pôr em espera,
+    # reabrir) carimbar "respondeu" em quem nunca respondeu, e a taxa de
+    # resposta subia sozinha.
+    marca_contato = (
+        atual['primeiro_contato_em'] is None
+        and mudou_etapa
+        and nova_etapa in _ETAPAS_QUE_IMPLICAM_RESPOSTA
+    )
+
+    cur.execute(
+        """
+        UPDATE crm_leads SET
+            etapa               = %s,
+            status              = %s,
+            motivo_saida        = CASE WHEN %s <> 'ativo' THEN COALESCE(%s, motivo_saida) ELSE motivo_saida END,
+            -- Reativar limpa a categoria: lead de volta no fluxo não tem
+            -- motivo de perda, senão a métrica conta duas vezes.
+            motivo_perda        = CASE WHEN %s = 'ativo' THEN NULL
+                                       ELSE COALESCE(%s, motivo_perda) END,
+            primeiro_contato_em   = CASE WHEN %s THEN NOW() ELSE primeiro_contato_em END,
+            ultimo_contato_em     = CASE WHEN %s THEN NOW() ELSE ultimo_contato_em END,
+            -- Arrastar o card para Contatado ou adiante é, na prática,
+            -- dizer que abordou: fecha o SLA do mesmo jeito.
+            primeira_tentativa_em = CASE WHEN %s THEN COALESCE(primeira_tentativa_em, NOW())
+                                         ELSE primeira_tentativa_em END,
+            data_fechamento     = CASE WHEN %s = 'fechado' AND data_fechamento IS NULL
+                                       THEN NOW() ELSE data_fechamento END,
+            valor_proposta      = COALESCE(%s, valor_proposta),
+            valor_fechado       = COALESCE(%s, valor_fechado),
+            -- Abandono que o operador decidiu trabalhar entra no funil: sem
+            -- isto ele mudava de etapa e continuava preso na coluna Abandono.
+            captura_parcial     = CASE WHEN %s THEN FALSE ELSE captura_parcial END
+        WHERE id = %s
+        """,
+        (nova_etapa, novo_status, novo_status, motivo,
+         novo_status, motivo_perda, marca_contato,
+         marca_contato, nova_etapa in _ETAPAS_QUE_IMPLICAM_CONTATO,
+         nova_etapa, valor_proposta, valor_fechado, mudou_etapa, lead_id),
+    )
+
+    if mudou_etapa:
+        registrar_evento(cur, lead_id, 'etapa_mudou', autor_id=autor_id,
+                         de_etapa=atual['etapa'], para_etapa=nova_etapa,
+                         payload={'motivo': motivo} if motivo else None)
+        if nova_etapa == 'fechado':
+            registrar_evento(cur, lead_id, 'ganho', autor_id=autor_id,
+                             payload={'valor': valor_fechado}
+                             if valor_fechado is not None else None)
+        if nova_etapa == 'call_agendada' and evento_call:
+            registrar_evento(cur, lead_id, 'call_agendada', autor_id=autor_id)
+        if nova_etapa == 'proposta':
+            registrar_evento(cur, lead_id, 'proposta_enviada', autor_id=autor_id,
+                             payload={'valor': valor_proposta}
+                             if valor_proposta is not None else None)
+    else:
+        # Valor informado sem troca de etapa ainda é uma escrita: tem evento.
+        valores = {k: str(v) for k, v in (('valor_proposta', valor_proposta),
+                                          ('valor_fechado', valor_fechado))
+                   if v is not None}
+        if valores:
+            registrar_evento(cur, lead_id, 'qualificacao_atualizada',
+                             autor_id=autor_id, payload=valores)
+
+    if mudou_status:
+        registrar_evento(cur, lead_id, 'status_mudou', autor_id=autor_id,
+                         de_status=atual['status'], para_status=novo_status,
+                         payload={'motivo': motivo} if motivo else None)
+        if novo_status == 'perdido':
+            registrar_evento(cur, lead_id, 'perdido', autor_id=autor_id,
+                             payload={'motivo': motivo,
+                                      'motivo_perda': motivo_perda}
+                             if (motivo or motivo_perda) else None)
+
+    if marca_contato:
+        registrar_evento(cur, lead_id, 'contato_efetivo', autor_id=autor_id,
+                         payload={'origem': 'mudanca_de_etapa'})
+
+    # ── Tarefas acompanham o estado ──
+    saiu_do_fluxo = mudou_status and novo_status in ('perdido', 'timing_errado')
+    if saiu_do_fluxo or (mudou_etapa and nova_etapa == 'fechado'):
+        # Negócio encerrado (ganho, perdido ou adiado) não tem pendência.
+        _encerrar_tarefas(cur, lead_id, cancelar=True, autor_id=autor_id,
+                          porque=novo_status if saiu_do_fluxo else 'fechado')
+    elif mudou_etapa and nova_etapa == 'proposta':
+        # Mandar a proposta cumpre o retorno que estava marcado.
+        _encerrar_tarefas(cur, lead_id, tipos=_TIPOS_RETORNO, autor_id=autor_id,
+                          porque='proposta')
+
+    if retorno_em is not None or retorno_dias is not None:
+        if novo_status == 'timing_errado':
+            tipo, titulo = 'recontato', 'Retomar contato'
+        elif nova_etapa == 'proposta':
+            tipo, titulo = 'follow_up', 'Cobrar retorno da proposta'
+        else:
+            tipo, titulo = 'follow_up', 'Retorno'
+        _agendar_tarefa(cur, lead_id, tipo=tipo, quando=retorno_em, dias=retorno_dias,
+                        titulo=titulo, motivo=motivo, autor_id=autor_id)
+
+    return {'de_etapa': atual['etapa'], 'para_etapa': nova_etapa,
+            'de_status': atual['status'], 'para_status': novo_status}
 
 
 def mover_lead(lead_id, *, etapa=None, status=None, motivo=None, motivo_perda=None,
-               autor_id=None):
+               autor_id=None, valor_proposta=None, valor_fechado=None,
+               retorno_em=None, retorno_dias=None):
     """Move de etapa e/ou status, gravando os eventos correspondentes.
 
     `motivo` é o relato escrito; `motivo_perda` é a categoria da lista fechada,
     que é o que vira métrica de por que se perde negócio.
+
+    `valor_proposta` / `valor_fechado` entram junto com a mudança: perguntar o
+    valor na hora em que a proposta sai ou o negócio fecha é o que faz o campo
+    ser preenchido (deixado para "depois, na ficha", o valor fechado ficou
+    vazio até no único negócio ganho).
+
+    `retorno_em` (datetime com fuso) ou `retorno_dias` marca o próximo passo.
     """
     if etapa and etapa not in ETAPAS:
         raise ValueError(f'Etapa inválida: {etapa}')
@@ -615,72 +843,13 @@ def mover_lead(lead_id, *, etapa=None, status=None, motivo=None, motivo_perda=No
         raise ValueError(f'Motivo de perda inválido: {motivo_perda}')
 
     with get_cursor() as cur:
-        cur.execute(
-            "SELECT etapa, status, primeiro_contato_em FROM crm_leads WHERE id = %s FOR UPDATE",
-            (lead_id,),
-        )
-        atual = cur.fetchone()
-        if not atual:
-            return None
-
-        nova_etapa = etapa or atual['etapa']
-        novo_status = status if status is not None else atual['status']
-        marca_contato = (
-            atual['primeiro_contato_em'] is None
-            and nova_etapa in _ETAPAS_QUE_IMPLICAM_CONTATO
-        )
-
-        cur.execute(
-            """
-            UPDATE crm_leads SET
-                etapa               = %s,
-                status              = %s,
-                motivo_saida        = CASE WHEN %s <> 'ativo' THEN COALESCE(%s, motivo_saida) ELSE motivo_saida END,
-                -- Reativar limpa a categoria: lead de volta no fluxo não tem
-                -- motivo de perda, senão a métrica conta duas vezes.
-                motivo_perda        = CASE WHEN %s = 'ativo' THEN NULL
-                                           ELSE COALESCE(%s, motivo_perda) END,
-                primeiro_contato_em   = CASE WHEN %s THEN NOW() ELSE primeiro_contato_em END,
-                ultimo_contato_em     = CASE WHEN %s THEN NOW() ELSE ultimo_contato_em END,
-                -- Arrastar o card para Contatado ou adiante é, na prática,
-                -- dizer que abordou: fecha o SLA do mesmo jeito.
-                primeira_tentativa_em = CASE WHEN %s THEN COALESCE(primeira_tentativa_em, NOW())
-                                             ELSE primeira_tentativa_em END,
-                data_fechamento     = CASE WHEN %s = 'fechado' AND data_fechamento IS NULL
-                                           THEN NOW() ELSE data_fechamento END
-            WHERE id = %s
-            """,
-            (nova_etapa, novo_status, novo_status, motivo,
-             novo_status, motivo_perda, marca_contato,
-             marca_contato, nova_etapa in _ETAPAS_QUE_IMPLICAM_CONTATO,
-             nova_etapa, lead_id),
-        )
-
-        if nova_etapa != atual['etapa']:
-            registrar_evento(cur, lead_id, 'etapa_mudou', autor_id=autor_id,
-                             de_etapa=atual['etapa'], para_etapa=nova_etapa,
-                             payload={'motivo': motivo} if motivo else None)
-            if nova_etapa == 'fechado':
-                registrar_evento(cur, lead_id, 'ganho', autor_id=autor_id)
-            if nova_etapa == 'call_agendada':
-                registrar_evento(cur, lead_id, 'call_agendada', autor_id=autor_id)
-            if nova_etapa == 'proposta':
-                registrar_evento(cur, lead_id, 'proposta_enviada', autor_id=autor_id)
-
-        if novo_status != atual['status']:
-            registrar_evento(cur, lead_id, 'status_mudou', autor_id=autor_id,
-                             de_status=atual['status'], para_status=novo_status,
-                             payload={'motivo': motivo} if motivo else None)
-            if novo_status == 'perdido':
-                registrar_evento(cur, lead_id, 'perdido', autor_id=autor_id,
-                                 payload={'motivo': motivo,
-                                          'motivo_perda': motivo_perda}
-                                 if (motivo or motivo_perda) else None)
-
-        if marca_contato:
-            registrar_evento(cur, lead_id, 'contato_efetivo', autor_id=autor_id,
-                             payload={'origem': 'mudanca_de_etapa'})
-
+        feito = _mover(cur, lead_id, etapa=etapa, status=status,
+                       motivo=limpar_texto(motivo, 2000), motivo_perda=motivo_perda,
+                       autor_id=autor_id, valor_proposta=valor_proposta,
+                       valor_fechado=valor_fechado, retorno_em=retorno_em,
+                       retorno_dias=retorno_dias)
+    if feito is None:
+        return None
     return obter_lead(lead_id)
 
 
@@ -699,9 +868,28 @@ _CAMPOS_QUALIFICACAO = {
 }
 
 
+def _igual(atual, novo):
+    """O valor que veio do formulário é o que já está no banco?"""
+    if atual is None or novo is None:
+        return atual is None and novo is None
+    if isinstance(novo, bool) or isinstance(atual, bool):
+        return atual is novo
+    if isinstance(novo, (int, float)):
+        try:
+            return abs(float(atual) - float(novo)) < 0.005
+        except (TypeError, ValueError):
+            return False
+    return str(atual) == str(novo)
+
+
 def atualizar_lead(lead_id, dados, autor_id=None):
-    """Atualiza ficha/qualificação. Só campos conhecidos; grava evento com o diff."""
-    sets, params, diff = [], [], {}
+    """Atualiza ficha/qualificação. Só campos conhecidos; grava evento com o diff.
+
+    Só o que MUDOU entra no UPDATE e no evento: a ficha salva sozinha a cada
+    campo, e sem esta comparação cada saída de campo virava uma linha de
+    "ficha atualizada" no histórico mesmo sem ninguém ter digitado nada.
+    """
+    novos = {}
 
     for campo, (tipo, max_len) in _CAMPOS_QUALIFICACAO.items():
         if campo not in dados:
@@ -723,25 +911,32 @@ def atualizar_lead(lead_id, dados, autor_id=None):
             valor = limpar_texto(bruto, 64)
         else:
             continue
-        sets.append(f'{campo} = %s')
-        params.append(valor)
-        diff[campo] = valor
+        novos[campo] = valor
 
-    if not sets:
+    if not novos:
         return obter_lead(lead_id)
 
-    params.append(lead_id)
     with get_cursor() as cur:
-        cur.execute(f"UPDATE crm_leads SET {', '.join(sets)} WHERE id = %s", tuple(params))
-        # valor_fechado preenchido = data_fechamento se ainda vazia
-        if diff.get('valor_fechado') is not None:
+        # Os nomes de coluna saem de _CAMPOS_QUALIFICACAO, nunca do request.
+        cur.execute(f"SELECT {', '.join(novos)} FROM crm_leads WHERE id = %s FOR UPDATE",
+                    (lead_id,))
+        atual = cur.fetchone()
+        if not atual:
+            return None
+        diff = {k: v for k, v in novos.items() if not _igual(atual[k], v)}
+        if diff:
             cur.execute(
-                "UPDATE crm_leads SET data_fechamento = COALESCE(data_fechamento, NOW()) WHERE id = %s",
-                (lead_id,),
-            )
-        registrar_evento(cur, lead_id, 'qualificacao_atualizada',
-                         autor_id=autor_id,
-                         payload={k: (str(v) if v is not None else None) for k, v in diff.items()})
+                f"UPDATE crm_leads SET {', '.join(f'{c} = %s' for c in diff)} WHERE id = %s",
+                tuple(diff.values()) + (lead_id,))
+            # valor_fechado preenchido = data_fechamento se ainda vazia
+            if diff.get('valor_fechado') is not None:
+                cur.execute(
+                    "UPDATE crm_leads SET data_fechamento = COALESCE(data_fechamento, NOW()) WHERE id = %s",
+                    (lead_id,),
+                )
+            registrar_evento(cur, lead_id, 'qualificacao_atualizada',
+                             autor_id=autor_id,
+                             payload={k: (str(v) if v is not None else None) for k, v in diff.items()})
     return obter_lead(lead_id)
 
 
@@ -769,7 +964,7 @@ def _para_tri(bruto):
 
 
 def _para_numero(bruto):
-    """Aceita "12.500,50", "12500.50", 12500 ou vazio."""
+    """Aceita "12.500,50", "12500.50", "3.000", 12500 ou vazio."""
     if bruto in (None, '', 'null'):
         return None
     if isinstance(bruto, (int, float)):
@@ -781,13 +976,18 @@ def _para_numero(bruto):
         s = s.replace('.', '').replace(',', '.')   # 12.500,50
     elif ',' in s:
         s = s.replace(',', '.')                     # 12500,50
+    elif re.fullmatch(r'-?\d{1,3}(\.\d{3})+', s):
+        # "3.000" digitado por brasileiro é três mil, não três. Virava R$ 3,00
+        # na proposta. Só ponto, em grupos de três = separador de milhar.
+        s = s.replace('.', '')
     try:
         return float(s)
     except ValueError:
         raise ValueError(f'Valor numérico inválido: {bruto}')
 
 
-def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=None):
+def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=None,
+                      proximo_em=None, proximo_dias=None):
     """Registra uma tentativa de contato.
 
     QUALQUER tentativa fecha o SLA, inclusive "não atendeu": o SLA mede o
@@ -797,10 +997,15 @@ def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=No
     A tentativa também tira o lead de "Novo": aquela coluna é a fila de quem
     ainda não foi tocado, e deixar lá quem já recebeu mensagem fazia o painel
     mentir sobre o trabalho feito.
+
+    `proximo_em` / `proximo_dias` marcam quando tentar de novo. É o que impede
+    o lead de morrer depois da primeira mensagem: em dez/2026, 31 de 43 leads
+    tinham uma única tentativa e nenhum retorno marcado.
     """
     efetivo = resultado in ('atendeu', 'respondeu')
     with get_cursor() as cur:
-        cur.execute("SELECT etapa FROM crm_leads WHERE id = %s", (lead_id,))
+        cur.execute("SELECT etapa, captura_parcial FROM crm_leads WHERE id = %s FOR UPDATE",
+                    (lead_id,))
         atual = cur.fetchone()
         if not atual:
             return None
@@ -813,7 +1018,9 @@ def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=No
                 primeira_tentativa_em = COALESCE(primeira_tentativa_em, NOW()),
                 primeiro_contato_em   = CASE WHEN %s AND primeiro_contato_em IS NULL
                                              THEN NOW() ELSE primeiro_contato_em END,
-                etapa                 = CASE WHEN %s THEN 'contatado' ELSE etapa END
+                etapa                 = CASE WHEN %s THEN 'contatado' ELSE etapa END,
+                -- Abordar um abandono é decidir trabalhá-lo: ele entra no funil.
+                captura_parcial       = FALSE
             WHERE id = %s
             """,
             (efetivo, sai_de_novo, lead_id),
@@ -822,12 +1029,23 @@ def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=No
             registrar_evento(cur, lead_id, 'etapa_mudou', autor_id=autor_id,
                              de_etapa='novo', para_etapa='contatado',
                              payload={'origem': 'tentativa_de_contato'})
-        registrar_evento(cur, lead_id, 'contato_tentado', autor_id=autor_id,
-                         payload={'canal': canal, 'resultado': resultado,
-                                  'observacao': observacao})
+        payload = {'canal': canal, 'resultado': resultado,
+                   'observacao': limpar_texto(observacao, 2000)}
+        if atual['captura_parcial']:
+            payload['veio_de_abandono'] = True
+        registrar_evento(cur, lead_id, 'contato_tentado', autor_id=autor_id, payload=payload)
         if efetivo:
             registrar_evento(cur, lead_id, 'contato_efetivo', autor_id=autor_id,
                              payload={'canal': canal})
+
+        # Falar com ele cumpre o retorno que estava marcado.
+        _encerrar_tarefas(cur, lead_id, tipos=_TIPOS_RETORNO, autor_id=autor_id,
+                          porque='contato')
+        if proximo_em is not None or proximo_dias is not None:
+            _agendar_tarefa(cur, lead_id, tipo='follow_up', quando=proximo_em,
+                            dias=proximo_dias,
+                            titulo='Retomar a conversa' if efetivo else 'Tentar de novo',
+                            autor_id=autor_id)
     return obter_lead(lead_id)
 
 
@@ -884,10 +1102,21 @@ def arquivar_lead(lead_id, arquivar=True, autor_id=None):
     # relógio, senão comparações entre eles ficam incoerentes.
     with get_cursor() as cur:
         cur.execute(
-            "UPDATE crm_leads SET arquivado_em = CASE WHEN %s THEN NOW() ELSE NULL END "
-            "WHERE id = %s",
+            "UPDATE crm_leads SET arquivado_em = CASE WHEN %s THEN COALESCE(arquivado_em, NOW()) "
+            "ELSE NULL END WHERE id = %s RETURNING id",
             (bool(arquivar), lead_id),
         )
+        if not cur.fetchone():
+            return None
+        if arquivar:
+            _encerrar_tarefas(cur, lead_id, cancelar=True, autor_id=autor_id,
+                              porque='arquivado')
+        # Arquivar era a única escrita do CRM sem evento: o lead sumia do
+        # quadro e o histórico não dizia quem tirou nem quando. Não há tipo
+        # próprio na lista fechada de eventos, então vai como mudança de
+        # status com a marca no payload.
+        registrar_evento(cur, lead_id, 'status_mudou', autor_id=autor_id,
+                         payload={'arquivado': bool(arquivar)})
     return obter_lead(lead_id)
 
 
@@ -930,16 +1159,161 @@ def excluir_lead(lead_id):
 
 def registrar_no_show(lead_id, autor_id=None, observacao=None):
     with get_cursor() as cur:
+        cur.execute("SELECT 1 FROM crm_leads WHERE id = %s FOR UPDATE", (lead_id,))
+        if not cur.fetchone():
+            return None
+        # A call não aconteceu: a tarefa dela sai da fila (remarcar cria outra).
+        _encerrar_tarefas(cur, lead_id, tipos=['call'], cancelar=True, autor_id=autor_id,
+                          porque='no_show')
         registrar_evento(cur, lead_id, 'no_show', autor_id=autor_id,
-                         payload={'observacao': observacao})
+                         payload={'observacao': limpar_texto(observacao, 2000)})
     return obter_lead(lead_id)
 
 
 def registrar_call_realizada(lead_id, autor_id=None, observacao=None):
     with get_cursor() as cur:
+        cur.execute("SELECT 1 FROM crm_leads WHERE id = %s FOR UPDATE", (lead_id,))
+        if not cur.fetchone():
+            return None
+        _encerrar_tarefas(cur, lead_id, tipos=['call'], autor_id=autor_id,
+                          porque='call_realizada')
+        cur.execute("UPDATE crm_leads SET ultimo_contato_em = NOW() WHERE id = %s", (lead_id,))
         registrar_evento(cur, lead_id, 'call_realizada', autor_id=autor_id,
-                         payload={'observacao': observacao})
+                         payload={'observacao': limpar_texto(observacao, 2000)})
     return obter_lead(lead_id)
+
+
+def agendar_call(lead_id, *, quando, autor_id=None, observacao=None):
+    """Marca (ou remarca) a call, com data e hora.
+
+    Antes "Call agendada" era só uma coluna: mover o card para lá não pedia
+    horário, e a ficha mandava anotar a data numa aba de tarefas. Agora a call
+    É a tarefa — uma só pendente por lead; remarcar cancela a anterior.
+
+    Lead em Novo/Em contato avança para Call agendada. Lead que já passou
+    dessa etapa (proposta enviada e pediu outra conversa) fica onde está.
+    Lead perdido ou em espera volta a ficar ativo: marcou call, está no jogo.
+    """
+    with get_cursor() as cur:
+        cur.execute("SELECT etapa, status FROM crm_leads WHERE id = %s FOR UPDATE", (lead_id,))
+        atual = cur.fetchone()
+        if not atual:
+            return None
+
+        cur.execute(
+            "SELECT 1 FROM crm_lead_events WHERE lead_id = %s AND tipo = 'call_agendada' LIMIT 1",
+            (lead_id,))
+        ja_teve = cur.fetchone() is not None
+        _encerrar_tarefas(cur, lead_id, tipos=['call'], cancelar=True, autor_id=autor_id,
+                          porque='remarcada')
+        # Marcar a call cumpre o retorno que estava combinado.
+        _encerrar_tarefas(cur, lead_id, tipos=_TIPOS_RETORNO, autor_id=autor_id,
+                          porque='call_agendada')
+
+        avanca = atual['etapa'] in ('novo', 'contatado')
+        if avanca or atual['status'] != 'ativo':
+            _mover(cur, lead_id, etapa='call_agendada' if avanca else None,
+                   status='ativo', autor_id=autor_id, evento_call=False)
+
+        tarefa = _agendar_tarefa(cur, lead_id, tipo='call', quando=quando, titulo='Call',
+                                 autor_id=autor_id, evento=False)
+        registrar_evento(cur, lead_id, 'call_agendada', autor_id=autor_id,
+                         payload={'quando': tarefa['due_at'].isoformat(),
+                                  'reagendada': ja_teve,
+                                  'tarefa_id': str(tarefa['id']),
+                                  'observacao': limpar_texto(observacao, 2000)})
+    return obter_lead(lead_id)
+
+
+def definir_proximo_passo(lead_id, *, quando=None, dias=None, titulo=None, autor_id=None):
+    """Marca, remarca ou limpa o retorno do lead.
+
+    Um lead tem UM retorno pendente por vez (mais a call, se houver): marcar
+    outro substitui o anterior. Sem `quando` nem `dias`, só limpa.
+    """
+    with get_cursor() as cur:
+        cur.execute("SELECT 1 FROM crm_leads WHERE id = %s FOR UPDATE", (lead_id,))
+        if not cur.fetchone():
+            return None
+        _encerrar_tarefas(cur, lead_id, tipos=_TIPOS_RETORNO, cancelar=True,
+                          autor_id=autor_id, porque='remarcado')
+        if quando is not None or dias is not None:
+            _agendar_tarefa(cur, lead_id, tipo='follow_up', quando=quando, dias=dias,
+                            titulo=titulo or 'Retorno', autor_id=autor_id)
+    return obter_lead(lead_id)
+
+
+def criar_lead_manual(*, whatsapp_e164, pais, nome, email=None, empresa_segmento=None,
+                      origem=None, observacao=None, ja_em_contato=False, autor_id=None):
+    """Lead que não veio de formulário: indicação, direct, quem ligou.
+
+    Sem isto o CRM só enxergava quem passava pela landing page, e todo o
+    resto do comercial ia para fora dele.
+
+    Telefone que já existe NÃO cria card novo (mesma regra da captura):
+    devolve o lead existente com `ja_existia`.
+
+    O evento é 'lead_criado' com `manual` no payload — o alerta de lead novo
+    ignora essa marca, senão o telefone tocaria para quem acabou de digitar.
+    """
+    import json
+
+    origem = limpar_texto(origem, 60) or 'Cadastro manual'
+    observacao = limpar_texto(observacao, 5000)
+
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO crm_leads (
+                whatsapp_e164, whatsapp_pais, nome, email, empresa_segmento,
+                submissions_count, last_submission_at
+            ) VALUES (%s, %s, %s, %s, %s, 1, NOW())
+            ON CONFLICT (whatsapp_e164) DO NOTHING
+            RETURNING id
+            """,
+            (whatsapp_e164, pais or None, nome, email, empresa_segmento),
+        )
+        row = cur.fetchone()
+        if not row:
+            cur.execute("SELECT id FROM crm_leads WHERE whatsapp_e164 = %s", (whatsapp_e164,))
+            return {'lead_id': str(cur.fetchone()['id']), 'ja_existia': True}
+        lead_id = row['id']
+
+        # A origem fica numa submissão, como a de qualquer lead: é de lá que o
+        # card, a ficha e a tabela "por origem" leem de onde ele veio.
+        cur.execute(
+            """
+            INSERT INTO crm_lead_submissions (lead_id, form_key, utm_source, utm_campaign, payload)
+            VALUES (%s, NULL, 'manual', %s, %s)
+            """,
+            (lead_id, origem,
+             json.dumps({'manual': True, 'origem_manual': origem}, ensure_ascii=False)),
+        )
+        registrar_evento(cur, lead_id, 'lead_criado', autor_id=autor_id,
+                         payload={'manual': True, 'origem': origem})
+
+        if observacao:
+            cur.execute("INSERT INTO crm_notes (lead_id, autor_id, texto) VALUES (%s, %s, %s)",
+                        (lead_id, autor_id, observacao))
+            registrar_evento(cur, lead_id, 'nota_adicionada', autor_id=autor_id,
+                             payload={'preview': observacao[:120]})
+
+        if ja_em_contato:
+            cur.execute(
+                """
+                UPDATE crm_leads SET etapa = 'contatado',
+                       primeira_tentativa_em = NOW(), primeiro_contato_em = NOW(),
+                       ultimo_contato_em = NOW()
+                 WHERE id = %s
+                """,
+                (lead_id,))
+            registrar_evento(cur, lead_id, 'etapa_mudou', autor_id=autor_id,
+                             de_etapa='novo', para_etapa='contatado',
+                             payload={'origem': 'cadastro_manual'})
+            registrar_evento(cur, lead_id, 'contato_efetivo', autor_id=autor_id,
+                             payload={'origem': 'cadastro_manual'})
+
+    return {'lead_id': str(lead_id), 'ja_existia': False}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -957,6 +1331,9 @@ def leads_desde(since_iso):
 
     'lead_parcial' continua fora de propósito: é quem abandonou o formulário,
     não um lead para abordar na hora.
+
+    'lead_criado' com `manual` no payload também fica fora: é o lead que o
+    próprio operador cadastrou (criar_lead_manual).
     """
     return fetch_all(
         """
@@ -976,6 +1353,8 @@ def leads_desde(since_iso):
             WHERE lead_id = l.id ORDER BY created_at DESC LIMIT 1
         ) s ON TRUE
         WHERE e.tipo IN ('lead_criado', 'recadastro', 'lead_completado')
+          -- lead cadastrado à mão não é novidade para quem digitou
+          AND COALESCE(e.payload->>'manual', '') <> 'true'
           AND e.created_at > %s
         ORDER BY e.created_at ASC
         LIMIT 50
@@ -1070,7 +1449,8 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
     sla = fetch_one(
         f"""
         SELECT
-            COUNT(*) AS com_contato,
+            COUNT(*) AS elegiveis,
+            COUNT(l.primeira_tentativa_em) AS com_contato,
             PERCENTILE_CONT(0.5) WITHIN GROUP (
                 ORDER BY EXTRACT(EPOCH FROM (l.primeira_tentativa_em - l.created_at)) / 60
             ) AS mediana_min,
@@ -1082,8 +1462,13 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
                 WHERE l.primeira_tentativa_em - l.created_at <= make_interval(mins => %s)
             ) AS dentro_sla
         FROM crm_leads l
-        WHERE {sql_periodo}
-          AND l.primeira_tentativa_em IS NOT NULL {filtro_owner}
+        WHERE {sql_periodo} {filtro_owner}
+          -- Lead cadastrado à mão fica fora do SLA: quem digitou já estava
+          -- falando com ele, e "abordado em 0 min" só enfeitaria a taxa.
+          AND NOT EXISTS (
+              SELECT 1 FROM crm_lead_events m
+              WHERE m.lead_id = l.id AND m.tipo = 'lead_criado'
+                AND m.payload->>'manual' = 'true')
         """,
         (SLA_PRIMEIRO_CONTATO_MIN,) + p_periodo + p_owner,
     ) or {}
@@ -1122,6 +1507,71 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
         GROUP BY 1, 2
         ORDER BY leads DESC
         LIMIT 50
+        """,
+        p_periodo + p_owner,
+    )
+
+    # ── Carteira agora ──
+    # Retrato do momento, não coorte: não depende do período escolhido. É o
+    # que responde "tem negócio parado?" — a conta que faltava enquanto 32
+    # leads envelheciam em "Contatado" sem ninguém ver.
+    carteira = fetch_one(
+        f"""
+        SELECT
+            COUNT(*) FILTER (WHERE l.status = 'ativo' AND l.etapa <> 'fechado')  AS em_andamento,
+            COUNT(*) FILTER (WHERE l.status = 'timing_errado')                   AS em_espera,
+            COUNT(*) FILTER (
+                WHERE l.status = 'ativo'
+                  AND l.etapa IN ('contatado', 'call_agendada', 'proposta')
+                  AND NOT EXISTS (SELECT 1 FROM crm_tasks t
+                                   WHERE t.lead_id = l.id AND t.status = 'pendente')
+            )                                                                    AS sem_proximo_passo,
+            COUNT(*) FILTER (
+                WHERE (l.status = 'timing_errado' OR (l.status = 'ativo' AND l.etapa <> 'fechado'))
+                  AND EXISTS (
+                      SELECT 1 FROM crm_tasks t
+                       WHERE t.lead_id = l.id AND t.status = 'pendente'
+                         AND t.due_at < date_trunc('day', NOW() AT TIME ZONE 'America/Sao_Paulo')
+                                            AT TIME ZONE 'America/Sao_Paulo')
+            )                                                                    AS atrasados,
+            COUNT(*) FILTER (WHERE l.status = 'ativo' AND l.etapa = 'proposta')  AS propostas_abertas,
+            COALESCE(SUM(l.valor_proposta)
+                     FILTER (WHERE l.status = 'ativo' AND l.etapa = 'proposta'), 0) AS valor_em_proposta
+        FROM crm_leads l
+        WHERE l.arquivado_em IS NULL AND l.captura_parcial IS FALSE
+              {'AND l.owner_id = %s' if owner_id else ''}
+        """,
+        p_owner or None,
+    ) or {}
+
+    # ── Por formulário (a LP do ÚLTIMO cadastro de cada lead) ──
+    # utm_campaign diz qual anúncio; isto diz qual oferta. Com várias LPs no
+    # ar, é a quebra que mostra qual nicho vira call e qual só vira volume.
+    por_formulario = fetch_all(
+        f"""
+        SELECT
+            COALESCE(f.name, CASE WHEN s.utm_source = 'manual' THEN 'Cadastro manual'
+                                  ELSE '(sem formulário)' END)            AS formulario,
+            COUNT(*)                                                       AS leads,
+            COUNT(*) FILTER (WHERE l.primeiro_contato_em IS NOT NULL)      AS responderam,
+            COUNT(*) FILTER (WHERE EXISTS (
+                SELECT 1 FROM crm_lead_events e
+                WHERE e.lead_id = l.id AND e.tipo = 'call_agendada'))      AS calls,
+            COUNT(*) FILTER (WHERE EXISTS (
+                SELECT 1 FROM crm_lead_events e
+                WHERE e.lead_id = l.id AND e.tipo = 'proposta_enviada'))   AS propostas,
+            COUNT(*) FILTER (WHERE l.etapa = 'fechado')                    AS fechados,
+            COALESCE(SUM(l.valor_fechado), 0)                              AS receita
+        FROM crm_leads l
+        LEFT JOIN LATERAL (
+            SELECT form_key, utm_source FROM crm_lead_submissions
+            WHERE lead_id = l.id ORDER BY created_at DESC LIMIT 1
+        ) s ON TRUE
+        LEFT JOIN crm_forms f ON f.form_key = s.form_key
+        WHERE {sql_periodo} {filtro_owner}
+        GROUP BY 1
+        ORDER BY leads DESC
+        LIMIT 30
         """,
         p_periodo + p_owner,
     )
@@ -1167,6 +1617,7 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
     propostas = int(funil.get('propostas') or 0)
     fechados = int(funil.get('fechados') or 0)
     com_contato = int(sla.get('com_contato') or 0)
+    elegiveis_sla = int(sla.get('elegiveis') or 0)
 
     def taxa(num, den):
         return round(100.0 * num / den, 1) if den else 0.0
@@ -1185,7 +1636,7 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
         'sla': {
             'meta_min': SLA_PRIMEIRO_CONTATO_MIN,
             'leads_abordados': com_contato,
-            'sem_abordar': leads - com_contato,
+            'sem_abordar': max(0, elegiveis_sla - com_contato),
             'mediana_min': _num(sla.get('mediana_min')),
             'p90_min': _num(sla.get('p90_min')),
             'media_min': _num(sla.get('media_min')),
@@ -1220,7 +1671,16 @@ def metricas(periodo, owner_id=None, incluir_parciais=False):
             'total': _num(funil.get('receita')) or 0,
             'ticket_medio': _num(funil.get('ticket_medio')) or 0,
         },
+        'carteira': {
+            'em_andamento': int(carteira.get('em_andamento') or 0),
+            'em_espera': int(carteira.get('em_espera') or 0),
+            'sem_proximo_passo': int(carteira.get('sem_proximo_passo') or 0),
+            'atrasados': int(carteira.get('atrasados') or 0),
+            'propostas_abertas': int(carteira.get('propostas_abertas') or 0),
+            'valor_em_proposta': _num(carteira.get('valor_em_proposta')) or 0,
+        },
         'por_campanha': [_row(r) for r in por_campanha],
+        'por_formulario': [_row(r) for r in por_formulario],
         'diario': [{'dia': str(r['dia']), 'leads': int(r['leads']),
                     'fechados': int(r['fechados'])} for r in diario],
         'motivos_perda': motivos_perda,
