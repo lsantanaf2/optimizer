@@ -22,7 +22,8 @@
     const CATEGORIA = { MARKETING: 'Marketing', UTILITY: 'Utilidade', AUTHENTICATION: 'Autenticação' };
 
     const E = { estado: null, conta: null, aba: null, conversas: [], contato: null, modelos: [],
-                disparo: null, tokenConferido: null, relogio: null };
+                disparo: null, tokenConferido: null, relogio: null,
+                ia: null, iaModelos: null, iaTeste: [], iaOcupada: false };
 
     // ── Utilidades ──────────────────────────────────────────────────────────
 
@@ -103,12 +104,13 @@
     function abrirAba(nome) {
         E.aba = nome;
         $$('.wa-aba').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === nome));
-        ['conversas', 'modelos', 'disparos', 'conexao', 'conta'].forEach((a) => {
+        ['conversas', 'modelos', 'disparos', 'ia', 'conexao', 'conta'].forEach((a) => {
             document.getElementById('aba-' + a).hidden = a !== nome;
         });
         erro('wa-erro-geral');
         if (nome === 'conexao') { desenharConexao(); return; }
         if (nome === 'conta') { carregarConta().catch((e) => erro('wa-erro-geral', e)); return; }
+        if (nome === 'ia') { carregarIA().catch((e) => erro('wa-erro-geral', e)); return; }
         if (!E.conta) return;
         const carregar = { conversas: carregarConversas, modelos: carregarModelos, disparos: carregarDisparos }[nome];
         carregar().catch((e) => erro('wa-erro-geral', e));
@@ -129,6 +131,7 @@
     function desenharPapelEAvisos() {
         const est = E.estado, dono = est.papel === 'dono';
         $$('.wa-aba[data-aba="disparos"], .wa-aba[data-aba="conexao"]').forEach((b) => { b.hidden = !dono; });
+        $('.wa-aba[data-aba="ia"]').hidden = !(dono && est.conta.ia_liberada);
         $('#wa-link-clientes').hidden = !est.gere;
         const sup = $('#wa-faixa-suporte');
         sup.hidden = !est.suporte;
@@ -242,6 +245,8 @@
             '<div class="wa-item' + (E.contato && E.contato.id === c.id ? ' ativa' : '') + '" data-acao="abrir-conversa" data-id="' + esc(c.id) + '">' +
             '<div class="wa-item-nome"><span>' + esc(nomeDe(c)) + '</span><span class="wa-item-hora">' + esc(quando(c.ultima_msg_em)) + '</span></div>' +
             '<div class="wa-item-previa"><span>' + (c.ultima_msg_direcao === 'saida' ? 'Você: ' : '') + esc(c.ultima_msg_previa || '') + '</span>' +
+            (c.ia_rascunho ? '<span class="wa-chip ok">Sugestão da IA</span>' : '') +
+            (c.ia_estado === 'humano' && c.nao_lidas ? '<span class="wa-chip alerta">Aguarda pessoa</span>' : '') +
             (c.nao_lidas ? '<span class="wa-bolha-n">' + c.nao_lidas + '</span>' : '') + '</div></div>').join('');
     }
 
@@ -284,7 +289,7 @@
             '<div class="wa-dica">' + esc(telefone(c.wa_id)) + (c.nome && c.nome_perfil && c.nome !== c.nome_perfil ? ' · no WhatsApp: ' + esc(c.nome_perfil) : '') + '</div></div>' +
             '<div class="wa-linha">' + janelaTexto(c) +
             (lead ? '<a class="wa-chip" href="/crm" title="Lead do CRM">CRM: ' + esc((ETAPAS.find((e) => e[0] === lead.etapa) || [0, lead.etapa])[1]) + (lead.status !== 'ativo' ? ' · ' + esc(lead.status) : '') + '</a>' : '') +
-            (c.optout_em ? '<span class="wa-chip ruim">Não quer promoções</span>' : '') +
+            (c.optout_em ? '<span class="wa-chip ruim">Não quer promoções</span>' : '') + chipsDaIA(dados.ia) +
             '<button class="wa-btn" data-acao="optout" data-saiu="' + (c.optout_em ? '0' : '1') + '">' + (c.optout_em ? 'Voltar a enviar promoções' : 'Marcar: não quer promoções') + '</button>' +
             '</div></div>';
 
@@ -296,12 +301,13 @@
             const d = dia(m.criado_em);
             if (d !== ultimoDia) { ultimoDia = d; html += '<div class="wa-dia">' + esc(d) + '</div>'; }
             html += '<div class="wa-msg ' + (m.direcao === 'entrada' ? 'entrada' : 'saida') + (m.status === 'falhou' ? ' falhou' : '') + '">' + corpoDaMensagem(m) +
-                '<div class="wa-msg-pe">' + (m.template_nome ? 'modelo ' + esc(m.template_nome) + ' · ' : '') + esc(hora(m.criado_em)) + tiques(m) +
+                '<div class="wa-msg-pe">' + (m.por_ia ? '<span class="ia">IA</span> · ' : '') + (m.template_nome ? 'modelo ' + esc(m.template_nome) + ' · ' : '') + esc(hora(m.criado_em)) + tiques(m) +
                 (m.status === 'falhou' ? '<br>Não foi: ' + esc(m.erro_texto || 'sem detalhe') : '') + '</div></div>';
             return html;
         }).join('') || '<div class="wa-vazio">Nenhuma mensagem ainda. Mande um modelo para começar.</div>';
         if (!manterRolagem || noFim) caixa.scrollTop = caixa.scrollHeight;
 
+        desenharCaixaDaIA(dados.ia);
         $('#wa-fechada').hidden = c.janela_aberta;
         $('#wa-texto').disabled = !c.janela_aberta;
         $('#wa-enviar').disabled = !c.janela_aberta;
@@ -784,6 +790,227 @@
         }
     }
 
+    // ── IA ──────────────────────────────────────────────────────────────────
+
+    const MODOS_IA = [
+        ['desligado', 'Desligado', 'A IA não participa das conversas deste número.'],
+        ['rascunho', 'Sugere a resposta', 'A IA escreve e você decide: usa, edita ou descarta. Nada sai sem alguém apertar Enviar.'],
+        ['automatico', 'Responde sozinha', 'A IA responde quem escreve e passa para a equipe quando for a hora. Se alguém do time escrever na conversa, ela sai.'],
+    ];
+
+    // Na conversa: quem está atendendo e o botão de trocar.
+    function chipsDaIA(ia) {
+        if (!ia || ia.modo === 'desligado') return '';
+        if (ia.estado === 'humano') {
+            return '<span class="wa-chip alerta">Com a equipe</span><button class="wa-btn" data-acao="ia-estado" data-estado="ia">Devolver para a IA</button>';
+        }
+        return '<span class="wa-chip ok">' + (ia.modo === 'automatico' ? 'IA atendendo' : 'IA sugerindo') + (ia.pensando ? ' · escrevendo…' : '') + '</span>' +
+            (ia.modo === 'automatico' ? '<button class="wa-btn" data-acao="ia-estado" data-estado="humano">Assumir a conversa</button>' : '');
+    }
+
+    function desenharCaixaDaIA(ia) {
+        const caixa = $('#wa-ia-caixa');
+        let h = '';
+        if (ia) {
+            if (ia.rascunho) {
+                h += '<div><b>Sugestão da IA</b><div class="wa-ia-sugestao">' + esc(ia.rascunho) + '</div>' +
+                    '<div class="wa-linha"><button class="wa-btn forte" data-acao="ia-usar">Usar</button><button class="wa-btn" data-acao="ia-descartar">Descartar</button></div></div>';
+            }
+            if (ia.motivo) h += '<div><b>' + (ia.estado === 'humano' ? 'Passou para a equipe:' : 'A IA acha que é hora de uma pessoa assumir:') + '</b> ' + esc(ia.motivo) + '</div>';
+            if (ia.resumo) h += '<div><b>Resumo:</b> ' + esc(ia.resumo) + '</div>';
+            if (ia.dados && ia.dados.length) h += '<div>' + ia.dados.map((d) => '<span class="wa-chip" style="margin:0 4px 4px 0">' + esc(d.campo) + ': ' + esc(d.valor) + '</span>').join('') + '</div>';
+        }
+        caixa.hidden = !h;
+        if (caixa.dataset.html !== h) { caixa.dataset.html = h; caixa.innerHTML = h; }   // o tique não pisca a caixa
+        E.rascunho = ia && ia.rascunho || '';
+    }
+
+    async function carregarIA() {
+        const d = await api('/api/wa/ia');
+        const fora = $('#ia-fora'), mostrarFora = !d.liberada || d.sem_numero;
+        fora.hidden = !mostrarFora;
+        $('#ia-dentro').hidden = mostrarFora;
+        if (mostrarFora) {
+            fora.innerHTML = '<p class="wa-dica" style="margin:0">' + (d.liberada
+                ? 'Conecte um número primeiro, na aba Conexão. O agente de IA é configurado por número.'
+                : 'O atendimento por IA não está no seu plano. Fale com o suporte para ligar.') + '</p>';
+            return;
+        }
+        E.ia = d;
+        $('#ia-provedor').innerHTML = Object.keys(d.provedores).map((p) => '<option value="' + esc(p) + '">' + esc(d.provedores[p]) + '</option>').join('');
+        $('#ia-roteiro').innerHTML = Object.keys(d.roteiros).map((r) => '<option value="' + esc(r) + '">' + esc(d.roteiros[r].nome) + '</option>').join('');
+        desenharChaveIA();
+        desenharAgenteIA();
+        desenharBaseIA();
+        desenharTesteIA();
+        desenharUsoIA();
+    }
+
+    function desenharChaveIA(trocando) {
+        const c = E.ia.config, atual = $('#ia-chave-atual'), form = $('#ia-chave-form');
+        atual.hidden = !c.tem_chave || !!trocando;
+        form.hidden = c.tem_chave && !trocando;
+        $('#ia-cancelar-troca').hidden = !trocando;
+        $('#ia-chave').value = '';
+        erro('ia-erro-chave');
+        if (!c.tem_chave) return;
+        if (trocando) { $('#ia-provedor').value = c.provedor; return; }
+        atual.innerHTML = '<p style="margin:0 0 10px;font-size:13px"><b>' + esc(E.ia.provedores[c.provedor] || c.provedor) + '</b> · chave terminada em <code>' + esc(c.chave_final || '') + '</code></p>' +
+            (c.ultimo_erro ? '<p class="wa-aviso" style="margin:0 0 10px">A última resposta falhou (' + esc(dataHora(c.ultimo_erro_em)) + '): ' + esc(c.ultimo_erro) + '</p>' : '') +
+            '<label class="wa-campo">Modelo<select class="wa-sel" id="ia-modelo"><option value="' + esc(c.modelo) + '">' + esc(c.modelo) + '</option></select></label>' +
+            '<div class="wa-linha"><button class="wa-btn" data-acao="ia-trocar-chave">Trocar chave</button>' +
+            '<button class="wa-btn perigo" data-acao="ia-remover-chave">Remover chave</button></div><p class="wa-erro" id="ia-erro-modelo" role="alert"></p>';
+        const preencher = (lista) => {
+            const sel = $('#ia-modelo');
+            if (!sel || !lista.length) return;
+            sel.innerHTML = lista.map((m) => '<option value="' + esc(m.id) + '"' + (m.id === c.modelo ? ' selected' : '') + '>' + esc(m.nome) + '</option>').join('') +
+                (lista.some((m) => m.id === c.modelo) ? '' : '<option value="' + esc(c.modelo) + '" selected>' + esc(c.modelo) + ' (fora do alcance da chave)</option>');
+        };
+        if (E.iaModelos && E.iaModelos.provedor === c.provedor) { preencher(E.iaModelos.lista); return; }
+        api('/api/wa/ia/modelos').then((r) => { E.iaModelos = { provedor: c.provedor, lista: r.modelos }; preencher(r.modelos); })
+            .catch((e) => erro('ia-erro-modelo', e));
+    }
+
+    function desenharAgenteIA() {
+        const a = E.ia.agente;
+        $('#ia-modos').innerHTML = MODOS_IA.map((m) => '<label class="wa-opcao"><input type="radio" name="ia-modo" value="' + m[0] + '"' + (a.modo === m[0] ? ' checked' : '') +
+            '><div><b>' + m[1] + '</b><div class="wa-dica" style="margin:0">' + m[2] + '</div></div></label>').join('');
+        $('#ia-roteiro').value = a.roteiro;
+        $('#ia-nome').value = a.nome || '';
+        $('#ia-empresa').value = a.empresa || '';
+        $('#ia-instrucoes').value = a.instrucoes || '';
+        $('#ia-passagem').value = a.passagem || '';
+        resumoDoRoteiro();
+    }
+
+    function resumoDoRoteiro() {
+        const r = E.ia.roteiros[$('#ia-roteiro').value];
+        if (!r) return;
+        $('#ia-roteiro-resumo').textContent = r.resumo;
+        $('#ia-passagem').placeholder = r.passagem;
+    }
+
+    function desenharBaseIA() {
+        const base = E.ia.conhecimento, usado = base.reduce((s, b) => s + b.tamanho, 0);
+        $('#ia-base').innerHTML = (base.map((b) => '<div class="wa-ia-item"><div style="min-width:0"><b>' + esc(b.titulo) + '</b><div class="wa-dica" style="margin:0">' +
+                inteiro(b.tamanho) + ' caracteres · ' + esc(b.texto.slice(0, 110)) + (b.texto.length > 110 ? '…' : '') + '</div></div>' +
+                '<button class="wa-btn perigo" data-acao="ia-remover-base" data-id="' + esc(b.id) + '">Remover</button></div>').join('') ||
+            '<p class="wa-aviso" style="margin:0">Base vazia. Sem ela a IA só sabe o que está em "Sobre a empresa" e passa quase tudo para uma pessoa.</p>') +
+            '<p class="wa-dica" style="margin:8px 0 0">' + inteiro(usado) + ' de ' + inteiro(E.ia.base_max) + ' caracteres usados.</p>';
+    }
+
+    function desenharTesteIA() {
+        const fio = $('#ia-teste-fio');
+        fio.innerHTML = E.iaTeste.map((f) => '<div class="wa-msg ' + (f.de === 'contato' ? 'entrada' : 'saida') + '">' + esc(f.texto || '(sem mensagem para o cliente)') +
+            (f.passar ? '<div class="wa-msg-pe">passaria para uma pessoa' + (f.motivo ? ': ' + esc(f.motivo) : '') + '</div>' : '') + '</div>').join('') +
+            (E.iaOcupada ? '<div class="wa-dia">a IA está escrevendo…</div>' : '') ||
+            '<div class="wa-vazio" style="padding:20px 0">A conversa de teste aparece aqui.</div>';
+        fio.scrollTop = fio.scrollHeight;
+    }
+
+    function desenharUsoIA() {
+        const u = E.ia.uso;
+        $('#ia-uso').innerHTML = '<div class="wa-nums" style="margin:0">' +
+            [[u.contatos, 'pessoas atendidas'], [u.respostas, 'respostas enviadas'], [u.rascunhos, 'sugestões'], [u.passagens, 'passagens para a equipe'], [u.erros, 'falhas']]
+                .map((n) => '<div class="wa-num"><b>' + inteiro(n[0]) + '</b><span>' + n[1] + '</span></div>').join('') + '</div>' +
+            '<p class="wa-dica" style="margin:10px 0 0">Tokens gastos na sua chave: ' + inteiro(u.tokens_entrada) + ' de entrada e ' + inteiro(u.tokens_saida) + ' de saída. O valor em dinheiro está no painel do fornecedor da IA.</p>';
+    }
+
+    async function salvarChaveIA(ev) {
+        ev.preventDefault();
+        const botao = $('button[type="submit"]', ev.target);
+        ocupado(botao, true);
+        erro('ia-erro-chave');
+        try {
+            const provedor = $('#ia-provedor').value;
+            const r = await api('/api/wa/ia/chave', { provedor: provedor, chave: $('#ia-chave').value.trim() });
+            E.ia.config = r.config;
+            E.iaModelos = { provedor: provedor, lista: r.modelos };
+            desenharChaveIA();
+            window.mostrarToast('Chave conferida e salva.');
+        } catch (e) { erro('ia-erro-chave', e); }
+        ocupado(botao, false);
+    }
+
+    async function salvarAgenteIA(ev) {
+        ev.preventDefault();
+        const botao = $('button[type="submit"]', ev.target), modo = $('input[name="ia-modo"]:checked');
+        ocupado(botao, true);
+        erro('ia-erro-agente');
+        try {
+            Object.assign(E.ia, await api('/api/wa/ia/agente', {
+                modo: modo ? modo.value : 'desligado', roteiro: $('#ia-roteiro').value, nome: $('#ia-nome').value,
+                empresa: $('#ia-empresa').value, instrucoes: $('#ia-instrucoes').value, passagem: $('#ia-passagem').value }));
+            desenharAgenteIA();
+            window.mostrarToast('Agente salvo.');
+        } catch (e) { erro('ia-erro-agente', e); }
+        ocupado(botao, false);
+    }
+
+    async function adicionarBaseIA(ev) {
+        ev.preventDefault();
+        const botao = $('button[type="submit"]', ev.target);
+        ocupado(botao, true);
+        erro('ia-erro-base');
+        try {
+            E.ia.conhecimento = (await api('/api/wa/ia/conhecimento', { titulo: $('#ia-base-titulo').value, texto: $('#ia-base-texto').value })).conhecimento;
+            ev.target.reset();
+            desenharBaseIA();
+        } catch (e) { erro('ia-erro-base', e); }
+        ocupado(botao, false);
+    }
+
+    async function testarIA(ev) {
+        ev.preventDefault();
+        const campo = $('#ia-teste-texto'), texto = campo.value.trim();
+        if (!texto || E.iaOcupada) return;
+        erro('ia-erro-teste');
+        E.iaTeste.push({ de: 'contato', texto: texto });
+        E.iaOcupada = true;
+        campo.value = '';
+        ocupado($('#ia-teste-enviar'), true);
+        desenharTesteIA();
+        try {
+            const r = await api('/api/wa/ia/testar', { falas: E.iaTeste.map((f) => ({ de: f.de, texto: f.texto })) });
+            E.iaTeste.push({ de: 'ia', texto: r.resposta, passar: r.passar, motivo: r.motivo });
+        } catch (e) {
+            E.iaTeste.pop();
+            campo.value = texto;
+            erro('ia-erro-teste', e);
+        }
+        E.iaOcupada = false;
+        ocupado($('#ia-teste-enviar'), false);
+        desenharTesteIA();
+        campo.focus();
+    }
+
+    const ACOES_IA = {
+        'ia-estado': async (el) => {
+            await api('/api/wa/conversas/' + encodeURIComponent(E.contato.id) + '/ia', { estado: el.dataset.estado });
+            await abrirConversa(E.contato.id, true);
+            carregarConversas().catch(() => {});
+        },
+        'ia-usar': () => { const campo = $('#wa-texto'); campo.value = E.rascunho; campo.focus(); },
+        'ia-descartar': async () => {
+            await api('/api/wa/conversas/' + encodeURIComponent(E.contato.id) + '/ia', { descartar: true });
+            await abrirConversa(E.contato.id, true);
+            carregarConversas().catch(() => {});
+        },
+        'ia-trocar-chave': () => desenharChaveIA(true),
+        'ia-cancelar-troca': () => desenharChaveIA(),
+        'ia-remover-chave': async (el) => {
+            if (el.dataset.certeza !== '1') { el.dataset.certeza = '1'; el.textContent = 'Confirmar: remove a chave e desliga o agente'; return; }
+            try { await api('/api/wa/ia/chave/remover', {}); E.iaModelos = null; await carregarIA(); }
+            catch (e) { erro('ia-erro-modelo', e); }
+        },
+        'ia-remover-base': async (el) => {
+            if (el.dataset.certeza !== '1') { el.dataset.certeza = '1'; el.textContent = 'Confirmar'; return; }
+            try { E.ia.conhecimento = (await api('/api/wa/ia/conhecimento/' + encodeURIComponent(el.dataset.id) + '/remover', {})).conhecimento; desenharBaseIA(); }
+            catch (e) { erro('ia-erro-base', e); }
+        },
+        'ia-teste-zerar': () => { E.iaTeste = []; erro('ia-erro-teste'); desenharTesteIA(); },
+    };
+
     // ── Eventos ─────────────────────────────────────────────────────────────
 
     const ACOES = {
@@ -834,6 +1061,7 @@
         'ligar-webhook': (el) => acaoDaConta('ligar-webhook', el),
         'alternar-conta': (el) => acaoDaConta('alternar-conta', el),
     };
+    Object.assign(ACOES, ACOES_IA);
 
     document.getElementById('wa').addEventListener('click', (ev) => {
         const aba = ev.target.closest('.wa-aba');
@@ -850,6 +1078,18 @@
         acaoDaConta('registrar-numero', $('button', form), $('input', form).value.trim());
     });
 
+    $('#ia-chave-form').addEventListener('submit', salvarChaveIA);
+    $('#ia-agente-form').addEventListener('submit', salvarAgenteIA);
+    $('#ia-base-form').addEventListener('submit', adicionarBaseIA);
+    $('#ia-teste-form').addEventListener('submit', testarIA);
+    $('#aba-ia').addEventListener('change', (ev) => {
+        if (ev.target.id === 'ia-roteiro') { resumoDoRoteiro(); return; }
+        if (ev.target.id !== 'ia-modelo') return;
+        erro('ia-erro-modelo');
+        api('/api/wa/ia/modelo', { modelo: ev.target.value })
+            .then((r) => { E.ia.config = r.config; window.mostrarToast('Modelo trocado.'); })
+            .catch((e) => erro('ia-erro-modelo', e));
+    });
     $('#ct-convidar').addEventListener('submit', convidar);
     $('#ct-senha').addEventListener('submit', trocarSenha);
 
@@ -862,7 +1102,7 @@
         esperaBusca = setTimeout(() => carregarConversas().catch(() => {}), 300);
     });
     $('#wa-conta').addEventListener('change', (ev) => {
-        E.conta = ev.target.value; E.contato = null; E.modelos = []; E.disparo = null;
+        E.conta = ev.target.value; E.contato = null; E.modelos = []; E.disparo = null; E.iaTeste = [];
         $('#d-detalhe').hidden = true;
         abrirAba(E.aba);
     });

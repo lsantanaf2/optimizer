@@ -99,6 +99,14 @@
     .wa-escrever { border-top: 1px solid var(--border-subtle); padding: 12px 16px; }
     .wa-escrever .wa-ta { min-height: 44px; max-height: 160px; }
     .wa-fechada { background: var(--warning-bg); color: var(--warning); border-radius: var(--radius-sm); padding: 8px 12px; font-size: 12px; margin-bottom: 10px; }
+    .wa-msg-pe .ia { font-weight: 700; letter-spacing: .3px; }
+    .wa-ia-caixa { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+    .wa-ia-caixa b { color: var(--text-primary); font-weight: 600; }
+    .wa-ia-caixa > div + div { margin-top: 6px; }
+    .wa-ia-sugestao { background: var(--bg-deep); border-radius: var(--radius-sm); padding: 8px 10px; margin: 6px 0; font-size: 13px; color: var(--text-primary); white-space: pre-wrap; word-break: break-word; }
+    .wa-ia-teste { display: flex; flex-direction: column; gap: 6px; background: var(--bg-deep); border-radius: var(--radius-sm); padding: 12px; min-height: 120px; max-height: 360px; overflow-y: auto; margin-bottom: 10px; }
+    .wa-ia-item { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--border-subtle); font-size: 13px; }
+    .wa-ia-item:first-child { border-top: 0; }
     .wa-painel-modelo { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 10px; }
 
     /* Números do disparo */
@@ -138,6 +146,7 @@
         <button class="wa-aba" data-aba="conversas" role="tab">Conversas<span class="wa-bolha-n" id="wa-nao-lidas" hidden></span></button>
         <button class="wa-aba" data-aba="modelos" role="tab">Modelos</button>
         <button class="wa-aba" data-aba="disparos" role="tab">Disparos</button>
+        <button class="wa-aba" data-aba="ia" role="tab" hidden>IA</button>
         <button class="wa-aba" data-aba="conexao" role="tab">Conexão</button>
         <button class="wa-aba" data-aba="conta" role="tab">Conta</button>
         <a class="wa-aba wa-aba-link" id="wa-link-clientes" href="{{ url_for('wa.clientes_pagina') }}" hidden>Clientes</a>
@@ -163,6 +172,7 @@
                 <div class="wa-fio-topo" id="wa-fio-topo" hidden></div>
                 <div class="wa-msgs" id="wa-msgs" hidden></div>
                 <div class="wa-escrever" id="wa-escrever" hidden>
+                    <div class="wa-ia-caixa" id="wa-ia-caixa" hidden></div>
                     <div class="wa-fechada" id="wa-fechada" hidden>Janela de 24h fechada: a pessoa não escreve há mais de um dia. A Meta só deixa falar com ela por um modelo aprovado.</div>
                     <div class="wa-painel-modelo" id="wa-painel-modelo" hidden></div>
                     <div class="wa-linha">
@@ -341,6 +351,89 @@
                 <div class="card">
                     <div class="card-title">Quanto a Meta cobra por mensagem entregue (Brasil)</div>
                     <div id="c-precos"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ── IA: chave, agente, base de conhecimento e teste ── -->
+    <section id="aba-ia" hidden>
+        <div class="card" id="ia-fora" hidden></div>
+        <div class="wa-duas" id="ia-dentro" hidden>
+            <div>
+                <div class="card">
+                    <div class="card-title">Chave da IA</div>
+                    <div id="ia-chave-atual" hidden></div>
+                    <form id="ia-chave-form" autocomplete="off">
+                        <label class="wa-campo">Qual IA
+                            <select class="wa-sel" id="ia-provedor"></select>
+                        </label>
+                        <label class="wa-campo">Chave de API
+                            <input class="wa-in" type="password" id="ia-chave" autocomplete="off" spellcheck="false" required placeholder="Cole a chave aqui">
+                        </label>
+                        <div class="wa-linha">
+                            <button class="wa-btn forte" type="submit">Conferir e salvar</button>
+                            <button class="wa-btn" type="button" data-acao="ia-cancelar-troca" id="ia-cancelar-troca" hidden>Cancelar</button>
+                        </div>
+                        <p class="wa-dica" style="margin:8px 0 0">A chave é sua: você paga o Claude ou o GPT direto ao fornecedor, pelo que usar. Ela fica cifrada aqui e não aparece de novo na tela. Crie uma chave só para este uso, com limite de gasto.</p>
+                        <p class="wa-erro" id="ia-erro-chave" role="alert"></p>
+                    </form>
+                </div>
+                <div class="card">
+                    <div class="card-title">Agente deste número</div>
+                    <form id="ia-agente-form">
+                        <div id="ia-modos"></div>
+                        <label class="wa-campo" style="margin-top:10px">Papel do agente
+                            <select class="wa-sel" id="ia-roteiro"></select>
+                        </label>
+                        <p class="wa-dica" id="ia-roteiro-resumo" style="margin:-4px 0 10px"></p>
+                        <label class="wa-campo">Nome do agente (opcional)
+                            <input class="wa-in" id="ia-nome" maxlength="60" placeholder="Ex.: Bia">
+                        </label>
+                        <label class="wa-campo">Sobre a empresa
+                            <textarea class="wa-ta" id="ia-empresa" rows="4" maxlength="6000" placeholder="O que a empresa vende, para quem, onde atende, horário, tom de voz."></textarea>
+                        </label>
+                        <label class="wa-campo">Instruções para o agente (opcional)
+                            <textarea class="wa-ta" id="ia-instrucoes" rows="4" maxlength="6000" placeholder="O que perguntar, o que nunca dizer, como apresentar a oferta."></textarea>
+                        </label>
+                        <label class="wa-campo">Quando passar para uma pessoa (vazio = o padrão do papel)
+                            <textarea class="wa-ta" id="ia-passagem" rows="2" maxlength="2000"></textarea>
+                        </label>
+                        <button class="wa-btn forte" type="submit">Salvar agente</button>
+                        <p class="wa-erro" id="ia-erro-agente" role="alert"></p>
+                    </form>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title">Base de conhecimento</div>
+                    <p class="wa-dica" style="margin:0 0 8px">É daqui que a IA tira as respostas: preços, produtos, prazos, perguntas frequentes. O que não estiver aqui ela não afirma — passa para uma pessoa.</p>
+                    <div id="ia-base"></div>
+                    <form id="ia-base-form" style="margin-top:12px">
+                        <label class="wa-campo">Título
+                            <input class="wa-in" id="ia-base-titulo" maxlength="120" required placeholder="Ex.: Tabela de preços">
+                        </label>
+                        <label class="wa-campo">Conteúdo
+                            <textarea class="wa-ta" id="ia-base-texto" rows="5" required placeholder="Cole o texto. Pode ser longo."></textarea>
+                        </label>
+                        <button class="wa-btn" type="submit">Adicionar à base</button>
+                        <p class="wa-erro" id="ia-erro-base" role="alert"></p>
+                    </form>
+                </div>
+                <div class="card">
+                    <div class="card-title">Testar antes de ligar</div>
+                    <p class="wa-dica" style="margin:0 0 8px">Escreva como se fosse um cliente. Nada vai para o WhatsApp; usa a sua chave. Salve o agente antes: o teste usa o que está salvo.</p>
+                    <div class="wa-ia-teste" id="ia-teste-fio"></div>
+                    <form id="ia-teste-form" class="wa-linha">
+                        <input class="wa-in" id="ia-teste-texto" style="flex:1" maxlength="2000" placeholder="Mensagem do cliente" autocomplete="off">
+                        <button class="wa-btn forte" type="submit" id="ia-teste-enviar">Enviar</button>
+                        <button class="wa-btn" type="button" data-acao="ia-teste-zerar">Recomeçar</button>
+                    </form>
+                    <p class="wa-erro" id="ia-erro-teste" role="alert"></p>
+                </div>
+                <div class="card">
+                    <div class="card-title">Últimos 30 dias neste número</div>
+                    <div id="ia-uso"></div>
                 </div>
             </div>
         </div>

@@ -97,7 +97,11 @@
             campo('E-mail', entrada('e-email', c.contato_email, 'maxlength="200"')) +
             campo('WhatsApp', entrada('e-fone', c.contato_fone, 'maxlength="40"')) +
             campo('CPF ou CNPJ', entrada('e-doc', c.documento, 'maxlength="40"')) + '</div>';
-        if (E.daCasa && !doParceiro) h += campo('Link de pagamento (aparece para o cliente como botão Pagar)', entrada('e-link', c.link_pagamento, 'placeholder="https://"'));
+        if (E.daCasa && !doParceiro) {
+            h += campo('Link de pagamento (aparece para o cliente como botão Pagar)', entrada('e-link', c.link_pagamento, 'placeholder="https://"')) +
+                campo('Atendimento por IA' + (c.tipo === 'parceiro' ? ' (vale para os clientes dele)' : ''),
+                      '<select class="wc-sel" id="e-ia"><option value="0">Não liberado</option><option value="1"' + (c.ia_liberada ? ' selected' : '') + '>Liberado</option></select>');
+        }
         h += campo('Anotações (só você vê)', '<textarea class="wc-ta" id="e-obs" maxlength="2000">' + esc(c.obs || '') + '</textarea>') +
             '<button class="wc-btn forte" type="submit">Salvar</button><p class="wc-erro" id="e-erro" role="alert"></p></form>';
 
@@ -138,6 +142,7 @@
                         contato_fone: valor('e-fone'), documento: valor('e-doc'), obs: valor('e-obs') };
         [['tipo', 'e-tipo'], ['plano', 'e-plano'], ['valido_ate', 'e-valido'], ['valor_mensal', 'e-valor'], ['max_numeros', 'e-numeros'],
          ['max_usuarios', 'e-usuarios'], ['link_pagamento', 'e-link']].forEach((par) => { const v = valor(par[1]); if (v !== undefined) corpo[par[0]] = v; });
+        if (valor('e-ia') !== undefined) corpo.ia_liberada = valor('e-ia') === '1';
         try {
             await api('/api/wa/clientes/' + encodeURIComponent(form.dataset.id), corpo);
             window.mostrarToast('Salvo.');

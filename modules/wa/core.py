@@ -425,7 +425,8 @@ def listar_conversas(conta_id, busca=None, limite=200):
         params += [f'%{busca}%', f'%{busca}%', f'%{re.sub(r"[^0-9]", "", busca) or "#"}%']
     params.append(limite)
     return [_json(r) for r in portas.fetch_all(
-        f"""SELECT {_CONTATO} FROM wa_contatos c
+        f"""SELECT {_CONTATO}, v.estado AS ia_estado, v.rascunho IS NOT NULL AS ia_rascunho
+            FROM wa_contatos c LEFT JOIN wa_ia_conversas v ON v.contato_id = c.id
             WHERE c.conta_id = %s AND c.ultima_msg_em IS NOT NULL {filtro}
             ORDER BY c.ultima_msg_em DESC LIMIT %s""", params)]
 
@@ -435,7 +436,7 @@ def obter_contato(contato_id):
         f'SELECT {_CONTATO} FROM wa_contatos c WHERE c.id = %s', (contato_id,)))
 
 
-_MENSAGEM = """id, direcao, tipo, corpo, midia_id IS NOT NULL AS tem_midia, midia_mime,
+_MENSAGEM = """id, direcao, tipo, corpo, por_ia, midia_id IS NOT NULL AS tem_midia, midia_mime,
     template_nome, campanha_id, status, erro_codigo, erro_texto, categoria, cobravel,
     criado_em, entregue_em, lida_em"""
 
@@ -487,13 +488,13 @@ def _contexto_de_envio(contato_id):
 
 
 def _abrir_envio(contexto, conta, *, tipo, corpo, autor_id, template_nome=None,
-                 campanha_id=None, categoria=None):
+                 campanha_id=None, categoria=None, por_ia=False):
     return portas.execute_returning(
         """INSERT INTO wa_mensagens (conta_id, contato_id, direcao, tipo, corpo, status,
-                                     template_nome, campanha_id, categoria, autor_id)
-           VALUES (%s, %s, 'saida', %s, %s, 'enviando', %s, %s, %s, %s) RETURNING id""",
+                                     template_nome, campanha_id, categoria, autor_id, por_ia)
+           VALUES (%s, %s, 'saida', %s, %s, 'enviando', %s, %s, %s, %s, %s) RETURNING id""",
         (conta['id'], contexto['id'], tipo, corpo, template_nome, campanha_id, categoria,
-         autor_id))['id']
+         autor_id, bool(por_ia)))['id']
 
 
 def _fechar_envio(mensagem_id, contexto, resultado, *, corpo, aparece_na_conversa):
@@ -522,7 +523,7 @@ def _falhar_envio(mensagem_id, erro):
         (erro.codigo, texto[:500], mensagem_id))
 
 
-def enviar_texto(contato_id, texto, autor_id=None):
+def enviar_texto(contato_id, texto, autor_id=None, por_ia=False):
     """Texto livre. Só com a janela de 24h aberta; fora dela, só modelo."""
     texto = (texto or '').strip()
     if not texto:
@@ -534,7 +535,7 @@ def enviar_texto(contato_id, texto, autor_id=None):
         raise ErroDeUso('A janela de 24h fechou: este contato não escreve há mais de um dia. '
                         'Use um modelo aprovado para reabrir a conversa.')
     mensagem_id = _abrir_envio(contexto, conta, tipo='text', corpo=texto, autor_id=autor_id,
-                               categoria='service')
+                               categoria='service', por_ia=por_ia)
     try:
         resultado = cloud.enviar_texto(conta['token'], conta['phone_number_id'], destino, texto)
     except cloud.ErroWhatsApp as e:
@@ -654,6 +655,9 @@ def _receber_mensagem(conta_id, ev):
                 """UPDATE wa_contatos SET optout_em = COALESCE(optout_em, NOW()),
                                           optout_motivo = COALESCE(optout_motivo, %s)
                    WHERE id = %s""", (f'respondeu "{(ev.get("corpo") or "")[:40]}"', contato_id))
+        elif ev['tipo_msg'] != 'reaction':
+            from modules.wa import ia
+            ia.marcar_pendente(cur, conta_id, contato_id)   # a IA responde depois, fora daqui
     return 1
 
 

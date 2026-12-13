@@ -71,7 +71,7 @@ def planos_a_venda():
 
 _ORG = f"""o.id, o.nome, o.interna, o.tipo, o.parceiro_id, o.plano, o.situacao, o.valido_ate,
     o.max_numeros, o.max_usuarios, o.valor_mensal, o.link_pagamento, o.contato_nome,
-    o.contato_email, o.contato_fone, o.documento, o.obs, o.criado_em,
+    o.contato_email, o.contato_fone, o.documento, o.obs, o.criado_em, o.ia_liberada,
     (o.valido_ate IS NOT NULL AND o.valido_ate < NOW()) AS vencida,
     (o.valido_ate IS NOT NULL
         AND o.valido_ate + make_interval(days => {int(CARENCIA_DIAS)}) < NOW()) AS sem_carencia,
@@ -143,6 +143,8 @@ def _montar(row, parceiro=None):
         'valor': o['valor_mensal'] if o['valor_mensal'] is not None else plano['valor'],
     }
     o['acesso'] = {'entra': entra, 'envia': envia, 'aviso': aviso}
+    if o['parceiro_id']:        # a IA do cliente de parceiro é a do parceiro
+        o['ia_liberada'] = bool(parceiro and parceiro['ia_liberada'])
     return o
 
 
@@ -547,6 +549,8 @@ def atualizar(ctx, org_id, dados, por=None):
             por_campo('valor_mensal', _dinheiro(dados, 'valor_mensal'))
         if 'link_pagamento' in dados:
             por_campo('link_pagamento', _link(dados, 'link_pagamento'))
+        if 'ia_liberada' in dados and not org['parceiro_id']:
+            por_campo('ia_liberada', bool(dados['ia_liberada']))
         if 'valido_ate' in dados:
             data = (dados.get('valido_ate') or '').strip()
             if not data:

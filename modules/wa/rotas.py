@@ -14,7 +14,8 @@ from functools import wraps
 from flask import (Blueprint, Response, g, jsonify, redirect, render_template, request,
                    session, stream_with_context, url_for)
 
-from modules.wa import clientes, cloud, core, crm_ponte, disparo, portas, precos, webhook
+from modules.wa import (clientes, cloud, core, crm_ponte, disparo, ia, llm, portas, precos,
+                        webhook)
 from modules.wa.erros import SemPermissao
 
 logger = logging.getLogger(__name__)
@@ -126,7 +127,8 @@ def _crm():
 
 def _conta_para_tela(org):
     return {k: org[k] for k in ('id', 'nome', 'interna', 'tipo', 'plano', 'plano_nome', 'situacao',
-                                'valido_ate', 'limites', 'acesso', 'link_pagamento')}
+                                'valido_ate', 'limites', 'acesso', 'link_pagamento',
+                                'ia_liberada')}
 
 
 def _url_do_webhook():
@@ -146,6 +148,7 @@ def pagina():
 def estado():
     tabela = precos.tabela()
     ctx = _ctx()
+    ia.acordar()        # retoma conversa que ficou sem resposta num deploy
     return jsonify({
         'contas': core.listar_contas(_org_id()),
         'conta': _conta_para_tela(ctx['org']),
@@ -255,14 +258,28 @@ def conversa(contato_id):
         return jsonify({'error': 'Contato não encontrado.'}), 404
     lead = crm_ponte.lead_do_numero(contato['wa_id']) if _crm() else None
     return jsonify({'contato': contato, 'mensagens': core.listar_mensagens(contato_id),
-                    'lead': lead})
+                    'lead': lead, 'ia': ia.da_conversa(contato_id)})
 
 
 @wa_bp.route('/api/wa/conversas/<contato_id>/texto', methods=['POST'])
 @_api
 def conversa_texto(contato_id):
     core.enviar_texto(contato_id, _corpo().get('texto'), autor_id=session.get('user_id'))
+    ia.humano_respondeu(contato_id)
     return jsonify({'ok': True})
+
+
+@wa_bp.route('/api/wa/conversas/<contato_id>/ia', methods=['POST'])
+@_api
+def conversa_ia(contato_id):
+    """Quem atende decide: a IA sai da conversa, volta, ou a sugestão é descartada."""
+    d = _corpo()
+    if d.get('descartar'):
+        ia.descartar_rascunho(contato_id)
+    else:
+        ia.definir_estado(contato_id, d.get('estado'),
+                          'Alguém do time assumiu a conversa.')
+    return jsonify({'ia': ia.da_conversa(contato_id)})
 
 
 @wa_bp.route('/api/wa/conversas/<contato_id>/modelo', methods=['POST'])
@@ -414,6 +431,124 @@ def disparo_acao(campanha_id, acao):
     else:
         return jsonify({'error': 'Ação desconhecida.'}), 404
     return jsonify(disparo.resumo(campanha_id))
+
+
+# ── Atendimento por IA ───────────────────────────────────────────────────────
+
+def _ia_do_pedido():
+    """Só o dono mexe na IA, e só com ela no plano. Devolve o número do pedido."""
+    _so_dono()
+    if not ia.liberada(_org_id()):
+        raise SemPermissao('O atendimento por IA não está no seu plano. Fale com o suporte.')
+    return _conta_pedida()
+
+
+def _tela_da_ia(conta_id, modelos=None):
+    saida = {'config': ia.config(_org_id()), 'agente': ia.agente(conta_id),
+             'conhecimento': ia.conhecimento(conta_id), 'uso': ia.uso(conta_id),
+             'provedores': llm.PROVEDORES, 'base_max': ia.BASE_MAX,
+             'roteiros': {k: {'nome': v['nome'], 'resumo': v['resumo'], 'passagem': v['passagem']}
+                          for k, v in ia.ROTEIROS.items()}}
+    if modelos is not None:
+        saida['modelos'] = modelos
+    return saida
+
+
+def _sem_abuso(oque, maximo, janela_s):
+    if not portas.dentro_do_limite(f'wa-ia-{oque}|{_org_id()}', maximo, janela_s):
+        raise core.ErroDeUso('Muitas tentativas seguidas. Aguarde um pouco.')
+
+
+@wa_bp.route('/api/wa/ia')
+@_api
+def ia_tela():
+    _so_dono()
+    if not ia.liberada(_org_id()):
+        return jsonify({'liberada': False})
+    if not request.args.get('conta') and not any(c['ativo'] for c in
+                                                 core.listar_contas(_org_id())):
+        return jsonify({'liberada': True, 'sem_numero': True, 'config': ia.config(_org_id()),
+                        'provedores': llm.PROVEDORES})
+    conta_id = _conta_pedida()
+    return jsonify({'liberada': True, **_tela_da_ia(conta_id)})
+
+
+@wa_bp.route('/api/wa/ia/chave', methods=['POST'])
+@_api
+def ia_chave():
+    """Confere a chave no provedor e guarda cifrada. Ela não volta para a tela."""
+    _so_dono()
+    _sem_abuso('chave', 10, 600)
+    d = _corpo()
+    modelos = ia.salvar_chave(_org_id(), d.get('provedor'), d.get('chave'))
+    logger.warning(f"[wa] chave de IA ({d.get('provedor')}) trocada por {session['user_id']} "
+                   f"na conta {_org_id()}.")
+    return jsonify({'config': ia.config(_org_id()), 'modelos': modelos})
+
+
+@wa_bp.route('/api/wa/ia/chave/remover', methods=['POST'])
+@_api
+def ia_chave_remover():
+    _so_dono()
+    ia.remover_chave(_org_id())
+    logger.warning(f"[wa] chave de IA removida por {session['user_id']} na conta {_org_id()}.")
+    return jsonify({'config': ia.config(_org_id())})
+
+
+@wa_bp.route('/api/wa/ia/modelos')
+@_api
+def ia_modelos():
+    _so_dono()
+    _sem_abuso('modelos', 30, 600)
+    return jsonify({'modelos': ia.modelos(_org_id())})
+
+
+@wa_bp.route('/api/wa/ia/modelo', methods=['POST'])
+@_api
+def ia_modelo():
+    _so_dono()
+    _sem_abuso('modelos', 30, 600)
+    ia.definir_modelo(_org_id(), _corpo().get('modelo'))
+    return jsonify({'config': ia.config(_org_id())})
+
+
+@wa_bp.route('/api/wa/ia/agente', methods=['POST'])
+@_api
+def ia_agente():
+    conta_id = _ia_do_pedido()
+    d = _corpo()
+    if d.get('modo') not in (None, 'desligado'):
+        _so_com_envio()
+    ia.salvar_agente(_org_id(), conta_id, d)
+    return jsonify(_tela_da_ia(conta_id))
+
+
+@wa_bp.route('/api/wa/ia/conhecimento', methods=['POST'])
+@_api
+def ia_conhecimento():
+    conta_id = _ia_do_pedido()
+    d = _corpo()
+    ia.adicionar_conhecimento(conta_id, d.get('titulo'), d.get('texto'),
+                              por=session.get('user_id'))
+    return jsonify({'conhecimento': ia.conhecimento(conta_id)})
+
+
+@wa_bp.route('/api/wa/ia/conhecimento/<item_id>/remover', methods=['POST'])
+@_api
+def ia_conhecimento_remover(item_id):
+    conta_id = _ia_do_pedido()
+    ia.remover_conhecimento(conta_id, item_id)
+    return jsonify({'conhecimento': ia.conhecimento(conta_id)})
+
+
+@wa_bp.route('/api/wa/ia/testar', methods=['POST'])
+@_api
+def ia_testar():
+    conta_id = _ia_do_pedido()
+    _sem_abuso('teste', 60, 600)
+    r = ia.testar(_org_id(), conta_id, _corpo().get('falas'))
+    return jsonify({k: r[k] for k in ('resposta', 'passar', 'motivo', 'resumo', 'dados',
+                                      'modelo', 'tokens_entrada', 'tokens_saida')})
 
 
 # ── Conta, plano e equipe ────────────────────────────────────────────────────
@@ -635,4 +770,5 @@ def webhook_receber():
         logger.exception('[wa] webhook não gravado')
         return Response('erro', status=500, content_type='text/plain')
     disparo.acordar()
+    ia.acordar()
     return Response('ok', content_type='text/plain')
