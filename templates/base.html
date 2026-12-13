@@ -23,6 +23,12 @@
                 <span class="lightning-icon">⚡</span>
                 <span class="nav-label sidebar-brand">OPTIMIZER <span class="sidebar-version">{{ version }}</span></span>
             </div>
+            {% if so_whatsapp %}
+            {# Cliente do produto WhatsApp: o resto do menu não é dele (o servidor também barra). #}
+            <style>
+                .sidebar-nav .nav-item:not(.nav-wa), .sidebar-footer a[href*="/account/profile"] { display: none !important; }
+            </style>
+            {% endif %}
             <nav class="sidebar-nav">
                 <!-- Upload Flow -->
                 <a href="{{ url_for('listar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
@@ -90,7 +96,7 @@
 
                 <!-- WhatsApp oficial: atendimento, modelos e disparos -->
                 <a href="{{ url_for('wa.pagina') }}"
-                    class="nav-item {% if (request.endpoint or '').startswith('wa.') %}active{% endif %}"
+                    class="nav-item nav-wa {% if (request.endpoint or '').startswith('wa.') %}active{% endif %}"
                     title="WhatsApp oficial">
                     <span class="nav-icon">💬</span>
                     <span class="nav-label">WhatsApp</span>

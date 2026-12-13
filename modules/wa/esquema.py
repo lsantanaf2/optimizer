@@ -14,9 +14,79 @@ from modules.wa import portas
 logger = logging.getLogger(__name__)
 
 TABELAS = ('wa_contas', 'wa_contatos', 'wa_mensagens', 'wa_templates',
-           'wa_campanhas', 'wa_campanha_envios')
+           'wa_campanhas', 'wa_campanha_envios',
+           'wa_orgs', 'wa_membros', 'wa_convites', 'wa_pagamentos')
 
 DDL = (
+    # Quem é dono dos números. `interna` é a casa (uma só): sem cobrança, sem
+    # limite, a única que enxerga o CRM. `parceiro` revende: os clientes dele
+    # apontam para ele em `parceiro_id` e usam o limite do plano dele.
+    """
+    CREATE TABLE IF NOT EXISTS wa_orgs (
+        id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        nome           TEXT NOT NULL,
+        interna        BOOLEAN NOT NULL DEFAULT FALSE,
+        tipo           TEXT NOT NULL DEFAULT 'cliente' CHECK (tipo IN ('cliente', 'parceiro')),
+        parceiro_id    UUID REFERENCES wa_orgs (id), -- quem revende para este cliente
+        plano          TEXT NOT NULL DEFAULT 'teste',
+        situacao       TEXT NOT NULL DEFAULT 'teste' CHECK (situacao IN
+                           ('teste', 'ativa', 'bloqueada', 'cancelada')),
+        valido_ate     TIMESTAMPTZ,              -- fim do teste ou do período pago
+        max_numeros    INTEGER,                  -- NULL = o do plano
+        max_usuarios   INTEGER,                  -- NULL = o do plano
+        valor_mensal   NUMERIC(10, 2),           -- NULL = o do plano
+        link_pagamento TEXT,
+        contato_nome   TEXT,
+        contato_email  TEXT,
+        contato_fone   TEXT,
+        documento      TEXT,
+        obs            TEXT,
+        criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        atualizado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_orgs_interna ON wa_orgs (interna) WHERE interna",
+    "CREATE INDEX IF NOT EXISTS idx_wa_orgs_parceiro ON wa_orgs (parceiro_id) "
+    "WHERE parceiro_id IS NOT NULL",
+    # Quem entra no painel do cliente. Um usuário, um cliente.
+    """
+    CREATE TABLE IF NOT EXISTS wa_membros (
+        org_id         UUID NOT NULL REFERENCES wa_orgs (id) ON DELETE CASCADE,
+        user_id        UUID NOT NULL UNIQUE,
+        papel          TEXT NOT NULL DEFAULT 'atendente' CHECK (papel IN ('dono', 'atendente')),
+        termos_versao  TEXT,
+        termos_em      TIMESTAMPTZ,
+        criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (org_id, user_id)
+    )""",
+    # Convite por link: só o hash fica aqui; o link aparece uma vez.
+    """
+    CREATE TABLE IF NOT EXISTS wa_convites (
+        id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id      UUID NOT NULL REFERENCES wa_orgs (id) ON DELETE CASCADE,
+        email       TEXT NOT NULL,
+        papel       TEXT NOT NULL DEFAULT 'atendente' CHECK (papel IN ('dono', 'atendente')),
+        token_hash  TEXT NOT NULL UNIQUE,
+        criado_por  UUID,
+        criado_em   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expira_em   TIMESTAMPTZ NOT NULL,
+        usado_em    TIMESTAMPTZ
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_wa_convites_org ON wa_convites (org_id) WHERE usado_em IS NULL",
+    # O que foi recebido de cada cliente (lançado à mão ou pelo gateway).
+    """
+    CREATE TABLE IF NOT EXISTS wa_pagamentos (
+        id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id          UUID NOT NULL REFERENCES wa_orgs (id) ON DELETE CASCADE,
+        valor           NUMERIC(10, 2) NOT NULL,
+        valido_ate      TIMESTAMPTZ NOT NULL,
+        forma           TEXT,
+        referencia      TEXT,                    -- id da cobrança no gateway, se houver
+        obs             TEXT,
+        registrado_por  UUID,
+        criado_em       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_wa_pagamentos_ref ON wa_pagamentos (referencia) "
+    "WHERE referencia IS NOT NULL",
     # Um número conectado. Mais de um número (ou de um cliente) = mais linhas.
     """
     CREATE TABLE IF NOT EXISTS wa_contas (
@@ -152,6 +222,14 @@ DDL = (
     )""",
     "CREATE INDEX IF NOT EXISTS idx_wa_envios_fila "
     "ON wa_campanha_envios (campanha_id, id) WHERE status = 'pendente'",
+    # Número sem cliente não aparece para ninguém: toda leitura filtra por org_id.
+    "ALTER TABLE wa_contas ADD COLUMN IF NOT EXISTS org_id UUID REFERENCES wa_orgs (id)",
+    "CREATE INDEX IF NOT EXISTS idx_wa_contas_org ON wa_contas (org_id)",
+    # A casa nasce sozinha e herda os números de antes de existir cliente.
+    "INSERT INTO wa_orgs (nome, interna, plano, situacao) "
+    "SELECT 'Uso interno', TRUE, 'interno', 'ativa' "
+    "WHERE NOT EXISTS (SELECT 1 FROM wa_orgs WHERE interna)",
+    "UPDATE wa_contas SET org_id = (SELECT id FROM wa_orgs WHERE interna) WHERE org_id IS NULL",
 ) + tuple(f'ALTER TABLE {t} ENABLE ROW LEVEL SECURITY' for t in TABELAS)
 
 

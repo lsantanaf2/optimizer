@@ -1,0 +1,40 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}Convite — WhatsApp{% endblock %}
+
+{% block auth_content %}
+<div class="auth-logo">
+    <div class="icon">💬</div>
+    <h1>Criar sua conta</h1>
+    <p>Você foi convidado para o WhatsApp de <strong>{{ convite.org_nome }}</strong>
+       como {{ 'dono da conta' if convite.papel == 'dono' else 'atendente' }}.</p>
+</div>
+
+{% if erro %}
+<div class="auth-error">{{ erro }}</div>
+{% endif %}
+
+<form class="auth-form" method="POST" autocomplete="off">
+    <div class="field">
+        <label for="email">E-mail (é o seu login)</label>
+        <input type="email" id="email" value="{{ convite.email }}" disabled>
+    </div>
+    <div class="field">
+        <label for="senha">Crie uma senha (mínimo {{ senha_min }} caracteres)</label>
+        <input type="password" id="senha" name="senha" minlength="{{ senha_min }}" required autocomplete="new-password">
+    </div>
+    <div class="field">
+        <label for="senha2">Repita a senha</label>
+        <input type="password" id="senha2" name="senha2" minlength="{{ senha_min }}" required autocomplete="new-password">
+    </div>
+    <label style="display:flex; gap:8px; align-items:flex-start; font-size:13px; text-transform:none; letter-spacing:normal; color:var(--text-secondary); margin-bottom:18px;">
+        <input type="checkbox" name="termos" value="1" required style="width:auto; margin-top:2px;">
+        <span>Li e aceito os <a href="{{ url_for('wa.termos') }}" target="_blank" rel="noopener" style="color:var(--accent)">termos de uso</a>.</span>
+    </label>
+    <button type="submit" class="auth-btn auth-btn-primary">Criar conta</button>
+</form>
+
+<div class="auth-footer">
+    No primeiro acesso o sistema pede para ligar o código de segurança (Google Authenticator) no celular.
+</div>
+{% endblock %}

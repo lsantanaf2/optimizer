@@ -1,0 +1,15 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}{{ titulo }} — WhatsApp{% endblock %}
+
+{% block auth_content %}
+<div class="auth-logo">
+    <div class="icon">💬</div>
+    <h1>{{ titulo }}</h1>
+</div>
+<p style="font-size:14px; line-height:1.6; color:var(--text-secondary); text-align:center;">{{ texto }}</p>
+{% if entrar %}
+<a class="auth-btn auth-btn-primary" style="display:block; text-align:center; text-decoration:none; margin-top:24px;"
+   href="{{ url_for('auth.login_page') }}">Entrar</a>
+{% endif %}
+{% endblock %}

@@ -103,11 +103,12 @@
     function abrirAba(nome) {
         E.aba = nome;
         $$('.wa-aba').forEach((b) => b.classList.toggle('ativa', b.dataset.aba === nome));
-        ['conversas', 'modelos', 'disparos', 'conexao'].forEach((a) => {
+        ['conversas', 'modelos', 'disparos', 'conexao', 'conta'].forEach((a) => {
             document.getElementById('aba-' + a).hidden = a !== nome;
         });
         erro('wa-erro-geral');
         if (nome === 'conexao') { desenharConexao(); return; }
+        if (nome === 'conta') { carregarConta().catch((e) => erro('wa-erro-geral', e)); return; }
         if (!E.conta) return;
         const carregar = { conversas: carregarConversas, modelos: carregarModelos, disparos: carregarDisparos }[nome];
         carregar().catch((e) => erro('wa-erro-geral', e));
@@ -121,6 +122,107 @@
         sel.hidden = ativas.length < 2;
         sel.innerHTML = ativas.map((c) => '<option value="' + esc(c.id) + '"' + (c.id === E.conta ? ' selected' : '') + '>' +
             esc(c.nome) + ' · ' + esc(c.numero || '') + '</option>').join('');
+        desenharPapelEAvisos();
+    }
+
+    // Atendente só conversa; o servidor recusa o resto de qualquer jeito.
+    function desenharPapelEAvisos() {
+        const est = E.estado, dono = est.papel === 'dono';
+        $$('.wa-aba[data-aba="disparos"], .wa-aba[data-aba="conexao"]').forEach((b) => { b.hidden = !dono; });
+        $('#wa-link-clientes').hidden = !est.gere;
+        const sup = $('#wa-faixa-suporte');
+        sup.hidden = !est.suporte;
+        if (est.suporte) {
+            sup.innerHTML = '<span>Você está no painel de <b>' + esc(est.conta.nome) + '</b>, em modo suporte.</span>' +
+                '<button class="wa-btn" data-acao="sair-suporte">Voltar para o meu painel</button>';
+        }
+        const faixa = $('#wa-faixa'), acesso = est.conta.acesso;
+        faixa.hidden = !acesso.aviso;
+        faixa.classList.toggle('ruim', !acesso.envia);
+        if (acesso.aviso) {
+            faixa.innerHTML = '<span>' + esc(acesso.aviso) + '</span>' +
+                (est.conta.link_pagamento && dono ? '<a class="wa-btn" target="_blank" rel="noopener" href="' + esc(est.conta.link_pagamento) + '">Pagar ↗</a>' : '');
+        }
+    }
+
+    // ── Conta: plano, uso, equipe e senha ───────────────────────────────────
+
+    const SITUACAO_CONTA = { teste: ['Teste grátis', 'alerta'], ativa: ['Ativa', 'ok'], bloqueada: ['Bloqueada', 'ruim'], cancelada: ['Cancelada', 'ruim'] };
+    const NOME_CATEGORIA = { marketing: 'Marketing', utility: 'Utilidade', service: 'Atendimento', authentication: 'Autenticação',
+                             referral_conversion: 'Veio de anúncio', 'sem categoria': 'Ainda sem categoria' };
+
+    function de(usado, limite) { return inteiro(usado) + (limite == null ? '' : ' de ' + inteiro(limite)); }
+
+    async function carregarConta() {
+        const d = await api('/api/wa/conta');
+        const c = d.conta, u = d.uso, sit = SITUACAO_CONTA[c.situacao] || [c.situacao, ''];
+        let h = '<div class="wa-linha wa-entre"><b style="font-size:15px">' + esc(c.nome) + '</b>' +
+            (c.interna ? '' : '<span class="wa-chip ' + sit[1] + '">' + esc(sit[0]) + '</span>') + '</div>' +
+            '<p class="wa-dica" style="margin:4px 0 0">Plano ' + esc(c.plano_nome) +
+            (c.interna || c.plano === 'parceiro' ? '' : ' · ' + reais(c.limites.valor) + ' por mês') +
+            (c.valido_ate ? ' · válido até ' + esc(dia(c.valido_ate)) : '') + '</p>' +
+            '<div class="wa-medida"><div><b>' + de(u.numeros, c.plano === 'parceiro' ? null : c.limites.numeros) + '</b>números</div>' +
+            (c.interna ? '' : '<div><b>' + de(u.usuarios, c.plano === 'parceiro' ? null : c.limites.usuarios) + '</b>pessoas</div>') +
+            '<div><b>' + inteiro(u.enviadas) + '</b>enviadas no mês</div><div><b>' + inteiro(u.recebidas) + '</b>recebidas no mês</div></div>';
+        if (u.categorias.length) {
+            h += '<table class="wa-tab"><tr><th>Tipo</th><th>Enviadas</th><th>Cobradas pela Meta</th></tr>' +
+                u.categorias.map((x) => '<tr><td>' + esc(NOME_CATEGORIA[x.categoria] || x.categoria) + '</td><td>' + inteiro(x.enviadas) +
+                    '</td><td>' + inteiro(x.cobradas) + '</td></tr>').join('') + '</table>';
+        }
+        if (!c.interna) h += '<p class="wa-dica" style="margin:10px 0 0">A Meta cobra as mensagens direto no cartão da conta do WhatsApp. Isso não entra na assinatura.</p>';
+        if (c.link_pagamento && d.papel === 'dono') {
+            h += '<p style="margin:12px 0 0"><a class="wa-btn forte" style="text-decoration:none" target="_blank" rel="noopener" href="' + esc(c.link_pagamento) + '">Pagar a assinatura ↗</a></p>';
+        }
+        if (d.planos) {
+            h += '<div class="card-title" style="margin-top:18px">Planos</div><table class="wa-tab">' +
+                d.planos.filter((p) => p.chave !== 'teste').map((p) => '<tr><td><b>' + esc(p.nome) + '</b>' + (p.chave === c.plano ? ' <span class="wa-chip ok">o seu</span>' : '') +
+                    '</td><td>' + (p.numeros == null ? 'números sem limite' : inteiro(p.numeros) + ' número(s)') + '</td><td>' +
+                    (p.usuarios == null ? 'pessoas sem limite' : inteiro(p.usuarios) + ' pessoas') + '</td><td style="white-space:nowrap">' + reais(p.valor) + '/mês</td></tr>').join('') +
+                '</table><p class="wa-dica" style="margin:8px 0 0">Para mudar de plano, fale com o suporte.</p>';
+        }
+        if (d.pagamentos && d.pagamentos.length) {
+            h += '<div class="card-title" style="margin-top:18px">Últimos pagamentos</div><table class="wa-tab">' +
+                d.pagamentos.map((p) => '<tr><td>' + esc(dia(p.criado_em)) + '</td><td>' + reais(p.valor) + '</td><td>válido até ' + esc(dia(p.valido_ate)) + '</td></tr>').join('') + '</table>';
+        }
+        $('#ct-plano').innerHTML = h;
+        $('#ct-seguranca').hidden = !!E.estado.da_casa;
+        $('#ct-equipe-caixa').hidden = !d.equipe;
+        if (d.equipe) { E.eu = d.eu; desenharEquipe(d.equipe); }
+    }
+
+    function desenharEquipe(eq) {
+        $('#ct-equipe').innerHTML =
+            eq.membros.map((m) => '<div class="wa-pessoa"><div>' + esc(m.email) + '<div class="wa-dica">' + (m.papel === 'dono' ? 'Dono' : 'Atendente') + '</div></div>' +
+                (m.user_id === E.eu ? '<span class="wa-dica">você</span>' :
+                    '<button class="wa-btn perigo" data-acao="remover-membro" data-id="' + esc(m.user_id) + '" data-email="' + esc(m.email) + '">Remover</button>') + '</div>').join('') +
+            eq.convites.map((c) => '<div class="wa-pessoa"><div>' + esc(c.email) + '<div class="wa-dica">Convite em aberto até ' + esc(dia(c.expira_em)) + '</div></div>' +
+                '<button class="wa-btn" data-acao="cancelar-convite" data-id="' + esc(c.id) + '">Cancelar</button></div>').join('') ||
+            '<p class="wa-dica" style="margin:0">Ninguém na equipe ainda.</p>';
+    }
+
+    async function convidar(ev) {
+        ev.preventDefault();
+        erro('ct-erro-equipe');
+        const botao = $('#ct-convidar button');
+        ocupado(botao, true);
+        try {
+            const r = await api('/api/wa/equipe/convidar', { email: $('#ct-email').value.trim(), papel: $('#ct-papel').value });
+            $('#ct-link').hidden = false;
+            $('#ct-link-valor').value = r.link;
+            $('#ct-email').value = '';
+            desenharEquipe(r.equipe);
+        } catch (e) { erro('ct-erro-equipe', e); }
+        ocupado(botao, false);
+    }
+
+    async function trocarSenha(ev) {
+        ev.preventDefault();
+        erro('ct-erro-senha');
+        try {
+            await api('/auth/change-password', { current_password: $('#ct-senha-atual').value, new_password: $('#ct-senha-nova').value });
+            $('#ct-senha').reset();
+            window.mostrarToast('Senha trocada.');
+        } catch (e) { erro('ct-erro-senha', e); }
     }
 
     // ── Conversas ───────────────────────────────────────────────────────────
@@ -566,6 +668,10 @@
         }
         $('#c-salvo').hidden = !est.contas.some((c) => c.ativo);
         $$('#aba-conexao [data-link]').forEach((a) => { a.href = est.links[a.dataset.link]; });
+        // O passo a passo usa o nosso portfólio na Meta: só serve para a casa.
+        $$('#aba-conexao details.wa-passo').forEach((d) => { d.hidden = !est.da_casa; });
+        $('#c-suporte').hidden = !!est.da_casa;
+        $('#aba-conexao .wa-passo-titulo span').hidden = !est.da_casa;      // sem os passos 1 a 4, não é "5"
         const p = est.precos;
         $('#c-precos').innerHTML = '<table class="wa-tab"><tbody>' +
             '<tr><td>Marketing</td><td style="white-space:nowrap">' + reaisFino(p.marketing) + '</td><td class="wa-dica">modelo de oferta, novidade, reativação</td></tr>' +
@@ -706,6 +812,25 @@
         'conferir-salvo': (el) => conferirToken(el, true),
         'ver-situacao': (el) => { erro('c-erro-conta'); return carregarSituacao(el.closest('[data-conta]').dataset.conta); },
         'salvar-conexao': salvarConexao,
+        'remover-membro': async (el) => {
+            if (el.dataset.certeza !== '1') { el.dataset.certeza = '1'; el.textContent = 'Confirmar remoção'; return; }
+            try { desenharEquipe((await api('/api/wa/equipe/' + encodeURIComponent(el.dataset.id) + '/remover', {})).equipe); }
+            catch (e) { erro('ct-erro-equipe', e); }
+        },
+        'cancelar-convite': async (el) => {
+            try { desenharEquipe((await api('/api/wa/equipe/convite/' + encodeURIComponent(el.dataset.id) + '/cancelar', {})).equipe); }
+            catch (e) { erro('ct-erro-equipe', e); }
+        },
+        'copiar-link': async () => {
+            const campo = $('#ct-link-valor');
+            campo.select();
+            try { await navigator.clipboard.writeText(campo.value); window.mostrarToast('Link copiado.'); } catch (e) { document.execCommand('copy'); }
+        },
+        'encerrar-sessoes': async () => {
+            try { await api('/auth/encerrar-sessoes', {}); window.mostrarToast('Os outros aparelhos foram desconectados.'); }
+            catch (e) { erro('ct-erro-senha', e); }
+        },
+        'sair-suporte': async () => { await api('/api/wa/clientes/sair', {}); location.href = '/whatsapp/clientes'; },
         'ligar-webhook': (el) => acaoDaConta('ligar-webhook', el),
         'alternar-conta': (el) => acaoDaConta('alternar-conta', el),
     };
@@ -724,6 +849,9 @@
         ev.preventDefault();
         acaoDaConta('registrar-numero', $('button', form), $('input', form).value.trim());
     });
+
+    $('#ct-convidar').addEventListener('submit', convidar);
+    $('#ct-senha').addEventListener('submit', trocarSenha);
 
     $('#wa-texto').addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); enviarTexto($('#wa-enviar')); }
@@ -767,7 +895,7 @@
             erro('wa-erro-geral', e);
             return;
         }
-        abrirAba(E.conta ? 'conversas' : 'conexao');
+        abrirAba(E.conta || E.estado.papel !== 'dono' ? 'conversas' : 'conexao');
         E.relogio = setInterval(tique, 6000);
     })();
 })();

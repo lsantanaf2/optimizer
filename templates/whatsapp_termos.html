@@ -1,0 +1,71 @@
+{% extends "auth/base_auth.html" %}
+
+{% block title %}Termos de uso — WhatsApp{% endblock %}
+
+{% block auth_content %}
+<style>
+    .auth-card { max-width: 760px !important; }
+    .termos h2 { font-size: 15px; margin: 22px 0 8px; color: var(--text-primary); }
+    .termos p, .termos li { font-size: 13.5px; line-height: 1.65; color: var(--text-secondary); }
+    .termos ul { padding-left: 20px; margin: 6px 0; }
+</style>
+<div class="auth-logo">
+    <div class="icon">💬</div>
+    <h1>Termos de uso</h1>
+    <p>Versão {{ versao }}</p>
+</div>
+<div class="termos">
+    <h2>1. O que é o serviço</h2>
+    <p>Uma plataforma para atender, enviar modelos de mensagem e fazer disparos pela API oficial do
+       WhatsApp (WhatsApp Business Platform, da Meta). A plataforma é a ferramenta; a conta do WhatsApp,
+       o número e a relação com a Meta são de quem contrata.</p>
+
+    <h2>2. O que é responsabilidade de quem usa</h2>
+    <ul>
+        <li>Enviar mensagem só para quem autorizou receber (opt-in) e respeitar quem pede para sair.</li>
+        <li>Cumprir as políticas do WhatsApp Business e de Comércio da Meta e a legislação aplicável,
+            incluindo a LGPD e o Código de Defesa do Consumidor.</li>
+        <li>O conteúdo das mensagens, dos modelos e das listas de contatos que subir.</li>
+        <li>Guardar a própria senha e o código de segurança, e remover da equipe quem sair da empresa.</li>
+    </ul>
+
+    <h2>3. O que não pode</h2>
+    <ul>
+        <li>Spam, golpe, conteúdo ilegal, enganoso ou que a Meta proíbe.</li>
+        <li>Comprar ou usar lista de contatos sem autorização das pessoas.</li>
+        <li>Tentar acessar dados de outra conta ou burlar limites do plano.</li>
+    </ul>
+    <p>O descumprimento pode levar ao bloqueio da conta na plataforma, sem prejuízo das medidas que a
+       própria Meta tome sobre o número.</p>
+
+    <h2>4. O que a Meta cobra</h2>
+    <p>As mensagens são cobradas pela Meta, conforme a tabela dela, direto na forma de pagamento
+       cadastrada na conta do WhatsApp de quem contrata. Esse valor não está incluído na assinatura
+       da plataforma, salvo se combinado por escrito.</p>
+
+    <h2>5. Assinatura</h2>
+    <p>O plano é mensal e pré-pago. Vencida a assinatura, há um prazo de tolerância; depois dele os
+       envios ficam suspensos até a regularização, mas as mensagens recebidas continuam sendo
+       guardadas e podem ser lidas. O cancelamento pode ser pedido a qualquer momento e vale a
+       partir do fim do período já pago.</p>
+
+    <h2>6. Dados</h2>
+    <ul>
+        <li>As conversas e os contatos são de quem contrata. A plataforma os trata como operadora,
+            só para prestar o serviço.</li>
+        <li>O token de acesso à Meta fica cifrado e não é exibido de novo.</li>
+        <li>A equipe de suporte (da plataforma ou do parceiro que atende a conta) pode acessar a conta
+            para configurar e resolver problemas. Cada acesso fica registrado.</li>
+        <li>No cancelamento, os dados podem ser exportados a pedido e são apagados em até 90 dias.</li>
+    </ul>
+
+    <h2>7. Disponibilidade e limites</h2>
+    <p>O serviço depende da API da Meta. Bloqueio de número, reprovação de modelo, mudança de preço ou
+       de regra por parte da Meta estão fora do controle da plataforma. Não há garantia de entrega,
+       de aprovação de modelo nem de resultado comercial.</p>
+
+    <h2>8. Mudanças</h2>
+    <p>Estes termos podem mudar. Mudança relevante é avisada dentro da plataforma, com a nova versão
+       e a data.</p>
+</div>
+{% endblock %}

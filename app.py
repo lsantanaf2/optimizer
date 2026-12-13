@@ -64,7 +64,7 @@ from modules.instagram_downloader import instagram_dl_bp
 app.register_blueprint(instagram_dl_bp)
 
 from modules.robo_meta import token_da_conta
-from modules.auth import auth_bp, login_required, meta_required, sessao_valida, token_meta_do_usuario, vigiar_origem
+from modules.auth import auth_bp, login_required, meta_required, barrar_cliente_wa, sessao_valida, so_whatsapp, token_meta_do_usuario, vigiar_origem
 app.register_blueprint(auth_bp)
 
 from modules.meta_compliance import compliance_bp
@@ -117,7 +117,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.95.2"
+VERSION = "v2.96.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -187,7 +187,8 @@ def ensure_db():
                     ADD COLUMN IF NOT EXISTS totp_ultimo_passo bigint,
                     ADD COLUMN IF NOT EXISTS totp_recuperacao jsonb,
                     ADD COLUMN IF NOT EXISTS totp_falhas integer NOT NULL DEFAULT 0,
-                    ADD COLUMN IF NOT EXISTS totp_bloqueado_ate timestamptz""")
+                    ADD COLUMN IF NOT EXISTS totp_bloqueado_ate timestamptz,
+                    ADD COLUMN IF NOT EXISTS escopo text""")
         except Exception as e:
             print(f"🚨 Migração do segundo fator falhou — login vai quebrar: {e}")
         # Migrações idempotentes (CREATE/ALTER IF NOT EXISTS — seguras em 4 workers)
@@ -291,10 +292,11 @@ def barrar_sessao_sem_acesso():
             session.clear()
         else:
             vigiar_origem()
+            return barrar_cliente_wa()
 
 @app.context_processor
 def inject_version():
-    return dict(version=VERSION)
+    return dict(version=VERSION, so_whatsapp=bool(session.get('user_id')) and so_whatsapp())
 
 @app.after_request
 def add_no_cache_headers(response):

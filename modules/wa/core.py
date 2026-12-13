@@ -22,13 +22,8 @@ logger = logging.getLogger(__name__)
 TEXTO_MAX = 4096
 
 
-class ErroDeUso(ValueError):
-    """Pedido que não dá para atender; a mensagem vai para a tela."""
-
-
-class ErroGeral(ErroDeUso):
-    """Não depende do destinatário (número desativado, modelo fora do ar): num
-    disparo, pausa tudo em vez de pular um por um."""
+from modules.wa import clientes  # noqa: E402
+from modules.wa.erros import ErroDeUso, ErroGeral  # noqa: E402,F401
 
 
 # ── Telefone ─────────────────────────────────────────────────────────────────
@@ -101,10 +96,11 @@ _CONTA_PUBLICA = """id, nome, waba_id, phone_number_id, numero, nome_verificado,
     (token_expira_em IS NOT NULL AND token_expira_em < NOW()) AS token_vencido"""
 
 
-def listar_contas():
-    """Nunca inclui o token."""
+def listar_contas(org_id):
+    """Os números de um cliente. Nunca inclui o token."""
     return [_json(r) for r in portas.fetch_all(
-        f'SELECT {_CONTA_PUBLICA} FROM wa_contas ORDER BY criado_em')]
+        f'SELECT {_CONTA_PUBLICA} FROM wa_contas WHERE org_id = %s ORDER BY criado_em',
+        (org_id,))]
 
 
 def obter_conta(conta_id):
@@ -123,9 +119,11 @@ def _conta_com_token(conta_id):
     return conta
 
 
-def links_da_meta():
-    """Páginas da Meta usadas no passo a passo, já no portfólio certo."""
-    base, negocio = 'https://business.facebook.com/latest', f'business_id={portas.portfolio_id()}'
+def links_da_meta(da_casa=True):
+    """Páginas da Meta usadas no passo a passo. Para a casa, já no portfólio
+    certo; para cliente, sem portfólio (o nosso não é o dele)."""
+    base = 'https://business.facebook.com/latest'
+    negocio = f'business_id={portas.portfolio_id()}' if da_casa else ''
     return {
         'numero': f'{base}/settings/whatsapp_accounts?{negocio}',
         'mensagens': f'{base}/settings/messaging_accounts?{negocio}',
@@ -196,7 +194,13 @@ def conferir_token(token):
             'avisos': _avisos_do_token(info)}
 
 
-def conectar(token, waba_id, phone_number_id, owner_id=None):
+def conectar(token, waba_id, phone_number_id, owner_id=None, *, org_id):
+    ja = portas.fetch_one('SELECT org_id, ativo FROM wa_contas WHERE phone_number_id = %s',
+                          (str(phone_number_id),))
+    if ja and str(ja['org_id']) != str(org_id):
+        raise ErroDeUso('Esse número já está conectado em outra conta. Fale com o suporte.')
+    if not (ja and ja['ativo']):
+        clientes.exigir_vaga_de_numero(org_id)
     conferido = conferir_token(token)
     escolha = next((dict(n, waba=o) for o in conferido['opcoes'] for n in o['numeros']
                     if o['waba_id'] == str(waba_id)
@@ -205,8 +209,9 @@ def conectar(token, waba_id, phone_number_id, owner_id=None):
         raise ErroDeUso('Esse número não está entre os que o token alcança.')
     row = portas.execute_returning(
         """INSERT INTO wa_contas (nome, waba_id, phone_number_id, numero, nome_verificado,
-                                  qualidade, access_token, escopos, token_expira_em, owner_id)
-           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, to_timestamp(%s), %s)
+                                  qualidade, access_token, escopos, token_expira_em, owner_id,
+                                  org_id)
+           VALUES (%s, %s, %s, %s, %s, %s, %s, %s, to_timestamp(%s), %s, %s)
            ON CONFLICT (phone_number_id) DO UPDATE SET
                nome = EXCLUDED.nome, waba_id = EXCLUDED.waba_id, numero = EXCLUDED.numero,
                nome_verificado = EXCLUDED.nome_verificado, qualidade = EXCLUDED.qualidade,
@@ -216,7 +221,7 @@ def conectar(token, waba_id, phone_number_id, owner_id=None):
         (escolha['nome_verificado'] or escolha['numero'] or escolha['waba']['nome'],
          str(waba_id), str(phone_number_id), escolha['numero'], escolha['nome_verificado'],
          escolha['qualidade'], portas.cifrar(token.strip()), ','.join(conferido['escopos']),
-         conferido['expira'], owner_id))
+         conferido['expira'], owner_id, org_id))
     return obter_conta(row['id'])
 
 
@@ -343,6 +348,10 @@ def registrar_numero(conta_id, pin):
 
 
 def definir_ativo(conta_id, ativo):
+    if ativo:
+        atual = portas.fetch_one('SELECT org_id, ativo FROM wa_contas WHERE id = %s', (conta_id,))
+        if atual and not atual['ativo']:
+            clientes.exigir_vaga_de_numero(atual['org_id'])
     portas.execute('UPDATE wa_contas SET ativo = %s, atualizado_em = NOW() WHERE id = %s',
                    (bool(ativo), conta_id))
 
@@ -472,7 +481,9 @@ def _contexto_de_envio(contato_id):
     destino = row['wa_id'] or row['bsuid']
     if not destino:
         raise ErroDeUso('Contato sem telefone.')
-    return row, _conta_com_token(row['conta_id']), destino
+    conta = _conta_com_token(row['conta_id'])
+    clientes.exigir_envio(conta['org_id'])      # assinatura vencida pausa o disparo inteiro
+    return row, conta, destino
 
 
 def _abrir_envio(contexto, conta, *, tipo, corpo, autor_id, template_nome=None,

@@ -49,6 +49,16 @@
     .wa-tab td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
     .wa-tab tr.clicavel { cursor: pointer; }
     .wa-tab tr.clicavel:hover td { background: var(--bg-deep); }
+    .wa-aba-link { text-decoration: none; display: inline-block; }
+    .wa-faixa { border: 1px solid var(--warning); background: var(--warning-bg); color: var(--warning); border-radius: var(--radius-sm); padding: 10px 14px; font-size: 13px; margin-bottom: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .wa-faixa.ruim { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+    .wa-faixa.suporte { border-color: var(--accent); background: transparent; color: var(--text-primary); }
+    .wa-faixa .wa-btn { padding: 5px 10px; font-size: 12px; text-decoration: none; }
+    .wa-pessoa { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+    .wa-pessoa:last-child { border-bottom: none; }
+    .wa-medida { display: flex; gap: 24px; flex-wrap: wrap; margin: 12px 0; }
+    .wa-medida div { font-size: 12px; color: var(--text-secondary); }
+    .wa-medida b { display: block; font-size: 20px; color: var(--text-primary); font-weight: 600; }
     .wa-duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
     @media (max-width: 1000px) { .wa-duas { grid-template-columns: 1fr; } }
     .wa-previa {
@@ -129,9 +139,13 @@
         <button class="wa-aba" data-aba="modelos" role="tab">Modelos</button>
         <button class="wa-aba" data-aba="disparos" role="tab">Disparos</button>
         <button class="wa-aba" data-aba="conexao" role="tab">Conexão</button>
+        <button class="wa-aba" data-aba="conta" role="tab">Conta</button>
+        <a class="wa-aba wa-aba-link" id="wa-link-clientes" href="{{ url_for('wa.clientes_pagina') }}" hidden>Clientes</a>
         <div class="wa-numero"><select class="wa-sel" id="wa-conta" hidden aria-label="Número em uso"></select></div>
     </div>
 
+    <div class="wa-faixa suporte" id="wa-faixa-suporte" hidden></div>
+    <div class="wa-faixa" id="wa-faixa" hidden></div>
     <p class="wa-erro" id="wa-erro-geral" role="alert"></p>
 
     <!-- ── Conversas ── -->
@@ -262,6 +276,7 @@
                 <div class="card-title">Conectar um número</div>
                 <p class="wa-dica" style="margin:0 0 14px">A API oficial não usa QR Code. O número é cadastrado na Meta e o Optimizer entra com um token. Os botões abrem a tela certa, em outra aba.</p>
 
+                <p class="wa-aviso" id="c-suporte" hidden>A conexão do número com a Meta é feita junto com o suporte. Se você já recebeu o token, cole abaixo.</p>
                 <details class="wa-passo" open>
                     <summary><span>1</span>Cadastrar o número</summary>
                     <ol>
@@ -326,6 +341,59 @@
                 <div class="card">
                     <div class="card-title">Quanto a Meta cobra por mensagem entregue (Brasil)</div>
                     <div id="c-precos"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ── Conta: plano, uso, equipe e senha ── -->
+    <section id="aba-conta" hidden>
+        <div class="wa-duas">
+            <div>
+                <div class="card">
+                    <div class="card-title">Plano e uso</div>
+                    <div id="ct-plano"><p class="wa-dica" style="margin:0">Carregando…</p></div>
+                </div>
+                <div class="card" id="ct-seguranca" hidden>
+                    <div class="card-title">Senha e acesso</div>
+                    <form id="ct-senha" autocomplete="off">
+                        <label class="wa-campo">Senha atual
+                            <input class="wa-in" type="password" id="ct-senha-atual" autocomplete="current-password" required>
+                        </label>
+                        <label class="wa-campo">Senha nova (mínimo 10 caracteres)
+                            <input class="wa-in" type="password" id="ct-senha-nova" autocomplete="new-password" minlength="10" required>
+                        </label>
+                        <div class="wa-linha">
+                            <button class="wa-btn forte" type="submit">Trocar senha</button>
+                            <button class="wa-btn" type="button" data-acao="encerrar-sessoes">Sair dos outros aparelhos</button>
+                        </div>
+                        <p class="wa-dica" style="margin:8px 0 0">Trocar a senha também encerra o acesso nos outros aparelhos.</p>
+                        <p class="wa-erro" id="ct-erro-senha" role="alert"></p>
+                    </form>
+                </div>
+            </div>
+            <div class="card" id="ct-equipe-caixa" hidden>
+                <div class="card-title">Equipe</div>
+                <div id="ct-equipe"></div>
+                <form id="ct-convidar" style="margin-top:14px">
+                    <label class="wa-campo">E-mail de quem vai entrar
+                        <input class="wa-in" type="email" id="ct-email" required placeholder="pessoa@empresa.com">
+                    </label>
+                    <label class="wa-campo">O que a pessoa pode fazer
+                        <select class="wa-sel" id="ct-papel">
+                            <option value="atendente">Atendente: conversa com os contatos</option>
+                            <option value="dono">Dono: também dispara, conecta número e mexe na equipe</option>
+                        </select>
+                    </label>
+                    <button class="wa-btn forte" type="submit">Gerar convite</button>
+                    <p class="wa-erro" id="ct-erro-equipe" role="alert"></p>
+                </form>
+                <div id="ct-link" hidden style="margin-top:12px">
+                    <p class="wa-dica" style="margin:0 0 6px">Mande este link para a pessoa. Ele vale 7 dias e só aparece agora.</p>
+                    <div class="wa-linha" style="flex-wrap:nowrap">
+                        <input class="wa-in" id="ct-link-valor" readonly>
+                        <button class="wa-btn" type="button" data-acao="copiar-link">Copiar</button>
+                    </div>
                 </div>
             </div>
         </div>

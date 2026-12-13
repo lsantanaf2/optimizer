@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% block title %}Clientes do WhatsApp — OPTIMIZER{% endblock %}
+
+{% block breadcrumb %}
+<a href="{{ url_for('wa.pagina') }}" style="color:var(--text-secondary); text-decoration:none">WhatsApp</a>
+<span style="color:var(--text-muted)"> / </span>
+<span style="color:var(--text-primary)">Clientes</span>
+{% endblock %}
+
+{% block content %}
+<style>
+    .container { width: 96% !important; max-width: 1500px !important; }
+    .wc label, .wc th { text-transform: none; letter-spacing: normal; margin: 0; }
+    .wc [hidden] { display: none !important; }
+    .wc-duas { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; align-items: start; }
+    @media (max-width: 1100px) { .wc-duas { grid-template-columns: 1fr; } }
+    .wc-in, .wc-sel, .wc-ta {
+        background: var(--bg-deep); color: var(--text-primary); border: 1px solid var(--border);
+        border-radius: var(--radius-sm); padding: 8px 10px; font-family: inherit; font-size: 13px; width: 100%;
+    }
+    .wc-ta { resize: vertical; min-height: 60px; }
+    .wc-in:focus, .wc-sel:focus, .wc-ta:focus { outline: none; border-color: var(--accent); }
+    .wc-campo { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--text-secondary); margin-bottom: 12px; }
+    .wc-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; }
+    .wc-btn {
+        padding: 8px 14px; background: var(--bg-surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+        color: var(--text-primary); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
+    }
+    .wc-btn:hover:not(:disabled) { border-color: var(--accent); }
+    .wc-btn:disabled { opacity: .45; cursor: not-allowed; }
+    .wc-btn.forte { background: var(--accent); border-color: var(--accent); color: #03181a; }
+    .wc-btn.perigo:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+    .wc-linha { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .wc-entre { justify-content: space-between; }
+    .wc-dica { font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+    .wc-erro { color: var(--danger); font-size: 13px; margin: 8px 0 0; }
+    .wc-erro:empty { display: none; }
+    .wc-chip { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: var(--border-subtle); color: var(--text-secondary); white-space: nowrap; }
+    .wc-chip.ok { background: var(--success-bg); color: var(--success); }
+    .wc-chip.alerta { background: var(--warning-bg); color: var(--warning); }
+    .wc-chip.ruim { background: var(--danger-bg); color: var(--danger); }
+    .wc-rolagem { overflow-x: auto; }
+    .wc-tab { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .wc-tab th { text-align: left; padding: 8px 10px; font-size: 11px; color: var(--text-secondary); border-bottom: 1px solid var(--border); font-weight: 600; white-space: nowrap; }
+    .wc-tab td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+    .wc-tab td.n { text-align: right; font-variant-numeric: tabular-nums; }
+    .wc-tab tr.clicavel { cursor: pointer; }
+    .wc-tab tr.clicavel:hover td, .wc-tab tr.aberta td { background: var(--bg-surface); }
+    .wc-filho td:first-child { padding-left: 28px; }
+    .wc-pessoa { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); font-size: 13px; }
+    .wc-sub { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 18px 0 8px; }
+    .wc-link { margin-top: 12px; padding: 10px; border: 1px solid var(--accent); border-radius: var(--radius-sm); }
+</style>
+
+<div class="wc" id="wc">
+    <p class="wc-erro" id="wc-erro" role="alert"></p>
+    <div class="wc-duas">
+        <div class="card">
+            <div class="wc-linha wc-entre" style="margin-bottom:10px">
+                <div class="card-title" style="margin:0">Clientes</div>
+                <span class="wc-dica" id="wc-resumo"></span>
+            </div>
+            <div class="wc-rolagem"><table class="wc-tab" id="wc-tabela"></table></div>
+        </div>
+
+        <div>
+            <div class="card" id="wc-detalhe" hidden></div>
+
+            <div class="card">
+                <div class="card-title">Novo cliente</div>
+                <form id="wc-novo" autocomplete="off">
+                    <label class="wc-campo">Nome da empresa
+                        <input class="wc-in" id="n-nome" required maxlength="120">
+                    </label>
+                    <label class="wc-campo">E-mail de quem vai ser o dono da conta
+                        <input class="wc-in" id="n-email" type="email" required placeholder="dono@empresa.com">
+                    </label>
+                    <div class="wc-grade" id="n-da-casa" hidden>
+                        <label class="wc-campo">Tipo
+                            <select class="wc-sel" id="n-tipo">
+                                <option value="cliente">Cliente final</option>
+                                <option value="parceiro">Parceiro (revende para os clientes dele)</option>
+                            </select>
+                        </label>
+                        <label class="wc-campo">Plano
+                            <select class="wc-sel" id="n-plano"></select>
+                        </label>
+                    </div>
+                    <label class="wc-campo">WhatsApp de contato (opcional)
+                        <input class="wc-in" id="n-fone" maxlength="40">
+                    </label>
+                    <button class="wc-btn forte" type="submit">Criar e gerar convite</button>
+                    <p class="wc-erro" id="n-erro" role="alert"></p>
+                </form>
+                <div class="wc-link" id="n-link" hidden>
+                    <p class="wc-dica" style="margin:0 0 6px">Cliente criado. Mande este link para o dono criar a senha. Vale 7 dias e só aparece agora.</p>
+                    <div class="wc-linha" style="flex-wrap:nowrap">
+                        <input class="wc-in" id="n-link-valor" readonly>
+                        <button class="wc-btn" type="button" data-acao="copiar" data-de="n-link-valor">Copiar</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='whatsapp-clientes.js', v=version) }}"></script>
+{% endblock %}

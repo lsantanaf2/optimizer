@@ -52,7 +52,7 @@ SESSAO_MAX_SEGUNDOS = 7 * 86400
 
 
 def _estado_conta(user_id):
-    """{'liberado', 'versao'} da conta, com cache curto por worker. None se não existe.
+    """{'liberado', 'versao', 'escopo'} da conta, com cache curto por worker. None se não existe.
 
     Erro de banco devolve None (fail closed) e não entra no cache.
     """
@@ -64,13 +64,14 @@ def _estado_conta(user_id):
     if hit and agora - hit[1] < _CONTA_TTL:
         return hit[0]
     try:
-        row = fetch_one("SELECT acesso_liberado, sessao_versao FROM app_users WHERE id = %s",
-                        (chave,))
+        row = fetch_one("SELECT acesso_liberado, sessao_versao, escopo FROM app_users "
+                        "WHERE id = %s", (chave,))
     except Exception as e:
         logger.error(f"Falha ao checar acesso de {chave}: {e}")
         return None
     estado = ({'liberado': bool(row.get('acesso_liberado')),
-               'versao': row.get('sessao_versao')} if row else None)
+               'versao': row.get('sessao_versao'),
+               'escopo': row.get('escopo')} if row else None)
     _conta_cache[chave] = (estado, agora)
     return estado
 
@@ -87,6 +88,35 @@ def acesso_liberado(user_id):
     """
     estado = _estado_conta(user_id)
     return bool(estado and estado['liberado'])
+
+
+def so_whatsapp(user_id=None):
+    """True para quem só enxerga o WhatsApp (cliente do produto, não a equipe).
+
+    app_users.escopo vazio = equipe da casa, vê o Optimizer inteiro.
+    'wa' = cliente: fora de /whatsapp não abre nada (ver app.py).
+    """
+    estado = _estado_conta(user_id or session.get('user_id'))
+    return bool(estado and estado.get('escopo'))
+
+
+# Tudo o que um cliente do produto WhatsApp alcança. Lista do que PODE, não do
+# que não pode: rota nova do Optimizer já nasce fechada para ele.
+_LIVRE_PARA_CLIENTE_WA = (
+    '/whatsapp', '/api/wa/', '/static/', '/logout', '/auth/logout', '/auth/change-password',
+    '/auth/encerrar-sessoes', '/auth/2fa', '/auth/login', '/sw.js', '/favicon.ico', '/ping',
+)
+
+
+def barrar_cliente_wa():
+    """Cliente do WhatsApp não é da equipe: CRM, dashboards e contas de anúncio
+    não são dele. Devolve a recusa, ou None para deixar passar."""
+    caminho = request.path
+    if not so_whatsapp() or caminho.startswith(_LIVRE_PARA_CLIENTE_WA):
+        return None
+    if caminho.startswith('/api/') or request.method != 'GET':
+        return {'error': 'Sem acesso a esta área.'}, 403
+    return redirect('/whatsapp')
 
 
 def sessao_valida():
@@ -407,6 +437,8 @@ def _destino_pos_login(user_id):
     Defense in depth: NADA aqui pode derrubar o login — pior caso, o usuário
     é mandado reconectar o Meta.
     """
+    if so_whatsapp(user_id):
+        return '/whatsapp'
     try:
         token_row = fetch_one(
             "SELECT access_token, expires_at FROM user_meta_tokens WHERE user_id = %s",
