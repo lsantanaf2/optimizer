@@ -353,7 +353,7 @@
 }
 .crm-modal-overlay.open { display: flex; }
 /* Confirmações abrem por cima da ficha. */
-#modal-excluir, #modal-msgs { z-index: 910; }
+#modal-excluir, #modal-msgs, #modal-envio { z-index: 910; }
 
 .crm-modal {
     background: var(--bg-surface);

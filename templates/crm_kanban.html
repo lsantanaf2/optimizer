@@ -173,8 +173,12 @@
                 <div class="sub" id="ml-sub">—</div>
             </div>
             <div class="ficha-head-acoes">
-                <a class="crm-btn primary" id="ml-whats" target="_blank" rel="noopener"
-                   onclick="CRM.cliqueWhats()">💬 WhatsApp</a>
+                {% if envio_whats %}
+                <button class="crm-btn primary" onclick="CRM.abrirEnvio()"
+                        title="Revisar o texto e enviar pelo número business, sem sair do CRM">📤 Enviar WhatsApp</button>
+                {% endif %}
+                <a class="crm-btn{% if not envio_whats %} primary{% endif %}" id="ml-whats" target="_blank" rel="noopener"
+                   onclick="CRM.cliqueWhats()" title="Abrir a conversa no WhatsApp">💬 {% if envio_whats %}Abrir conversa{% else %}WhatsApp{% endif %}</a>
                 <button class="crm-btn" onclick="CRM.abrirMensagens()"
                         title="Editar as mensagens que já vão escritas quando o WhatsApp abre">✏️ Mensagens</button>
                 <button class="crm-modal-close" onclick="CRM.fecharLead()" title="Fechar (Esc)">&times;</button>
@@ -364,6 +368,38 @@
         <div class="crm-modal-foot">
             <button class="crm-btn" onclick="CRM.fecharNovo()">Cancelar</button>
             <button class="crm-btn primary" id="nv-salvar" onclick="CRM.salvarNovo()">Criar lead</button>
+        </div>
+    </div>
+</div>
+
+<!-- ============ Modal: enviar WhatsApp pelo número business ============ -->
+<div class="crm-modal-overlay" id="modal-envio" onclick="if(event.target===this)CRM.fecharEnvio()">
+    <div class="crm-modal narrow">
+        <div class="crm-modal-head">
+            <div>
+                <h2>Enviar WhatsApp</h2>
+                <div class="sub">Para <b id="ev-para">—</b>, pelo número business da SK.</div>
+            </div>
+            <button class="crm-modal-close" onclick="CRM.fecharEnvio()">&times;</button>
+        </div>
+        <div class="crm-modal-body crm-form">
+            <div class="crm-field">
+                <label for="ev-texto">Mensagem</label>
+                <textarea class="crm-textarea" id="ev-texto" rows="8" maxlength="{{ whats_max }}"></textarea>
+            </div>
+            <div class="crm-field">
+                <label for="ev-prazo">Se não responder, tentar de novo</label>
+                <select class="crm-select" id="ev-prazo">
+                    <option value="1">Amanhã</option>
+                    <option value="3">Em 3 dias</option>
+                    <option value="7">Em 1 semana</option>
+                    <option value="">Não marcar retorno</option>
+                </select>
+            </div>
+        </div>
+        <div class="crm-modal-foot">
+            <button class="crm-btn" onclick="CRM.fecharEnvio()">Cancelar</button>
+            <button class="crm-btn primary" id="ev-enviar" onclick="CRM.confirmarEnvio()">Enviar agora</button>
         </div>
     </div>
 </div>

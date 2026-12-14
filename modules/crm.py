@@ -21,6 +21,7 @@ Rotas:
   GET    /api/crm/leads/<id>                — ficha completa + histórico
   PATCH  /api/crm/leads/<id>                — qualificação/ficha
   POST   /api/crm/leads/<id>/mover          — etapa/status (+ valor e retorno)
+  POST   /api/crm/leads/<id>/whatsapp       — envia pelo número business e registra
   POST   /api/crm/leads/<id>/contato        — tentativa de contato (+ quando tentar de novo)
   POST   /api/crm/leads/<id>/call           — agenda ou remarca a call, com data e hora
   POST   /api/crm/leads/<id>/proximo-passo  — marca, remarca ou limpa o retorno
@@ -54,6 +55,7 @@ from flask import (
 from modules import crm_core as core
 from modules import crm_push
 from modules import meta_capi
+from modules import whatsapp_evo
 from modules.crm_core import BR_TZ, ETAPA_LABELS, ETAPAS, STATUS_LABELS, TelefoneInvalido
 from modules.database import fetch_one
 from modules.rate_limiter import _client_ip, check_rate_limit, is_allowed
@@ -76,6 +78,12 @@ CAPTURA_BURST_MAX, CAPTURA_BURST_WINDOW = 1, 60
 CAPTURA_HORA_MAX, CAPTURA_HORA_WINDOW = 5, 3600
 # Teto por formulário (soma de todos os IPs): barra flood distribuído.
 CAPTURA_FORM_MAX, CAPTURA_FORM_WINDOW = 60, 3600
+
+# Envio de WhatsApp pela ficha: um lead por vez, revisado por gente. O teto
+# não atrapalha quem atende e impede que a rota vire disparo em massa.
+WHATS_MAX_CARACTERES = 1500
+WHATS_ENVIO_MAX, WHATS_ENVIO_WINDOW = 10, 60
+WHATS_REPETIDO_JANELA = 120
 
 # Nome do campo-armadilha. Fica invisível no HTML: humano não vê, não preenche;
 # bot que preenche o formulário todo cai aqui.
@@ -608,6 +616,8 @@ def crm_page():
         status_labels=STATUS_LABELS,
         motivos_perda=core.MOTIVOS_PERDA,
         sla_meta_min=core.SLA_PRIMEIRO_CONTATO_MIN,
+        envio_whats=whatsapp_evo.habilitado(),
+        whats_max=WHATS_MAX_CARACTERES,
     )
 
 
@@ -749,6 +759,68 @@ def api_registrar_contato(lead_id):
     if not lead:
         return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
+
+
+@crm_bp.route('/api/crm/leads/<lead_id>/whatsapp', methods=['POST'])
+@_login_required
+def api_enviar_whatsapp(lead_id):
+    """Envia o texto revisado pelo número business (Evolution) e registra a
+    tentativa. O destino sai do banco, nunca do corpo do pedido."""
+    dados = request.get_json(silent=True) or {}
+    texto = core.limpar_texto(dados.get('texto'), WHATS_MAX_CARACTERES + 1)
+    if not texto:
+        return jsonify({'error': 'Escreva a mensagem.'}), 422
+    if len(texto) > WHATS_MAX_CARACTERES:
+        return jsonify({'error': f'Mensagem longa demais (máximo {WHATS_MAX_CARACTERES} caracteres).'}), 422
+    try:
+        _, proximo_dias = _quando(dados, chave_dias='proximo_dias')
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 422
+    if not whatsapp_evo.habilitado():
+        return jsonify({'error': 'Envio pelo CRM não está configurado no servidor.'}), 503
+    lead = core.obter_lead(lead_id)
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
+    if not is_allowed(f'crm-whats|{_autor()}', WHATS_ENVIO_MAX, WHATS_ENVIO_WINDOW):
+        return jsonify({'error': 'Muitos envios seguidos. Aguarde um minuto.'}), 429
+    # Mesmo texto para a mesma pessoa logo em seguida é clique repetido. A
+    # conferência é no banco: a memória não é compartilhada entre os workers.
+    observacao = f'Enviado pelo CRM: {texto}'
+    if fetch_one(
+        """
+        SELECT 1 AS ja FROM crm_lead_events
+         WHERE lead_id = %s AND tipo = 'contato_tentado'
+           AND payload->>'observacao' = %s
+           AND created_at > NOW() - make_interval(secs => %s)
+         LIMIT 1
+        """,
+        (lead_id, observacao, WHATS_REPETIDO_JANELA),
+    ):
+        return jsonify({'error': 'Essa mensagem acabou de ser enviada para ele.'}), 409
+
+    ok, info = whatsapp_evo.enviar_texto(lead['whatsapp_e164'].lstrip('+'), texto)
+    if not ok:
+        logger.warning('[CRM] WhatsApp não enviado lead=%s: %s', lead_id, info)
+        if str(info).startswith('rede:'):
+            erro = ('Sem confirmação do envio. A mensagem pode ter saído: '
+                    'confira no celular antes de repetir.')
+        elif '"exists":false' in str(info).replace(' ', ''):
+            erro = 'Esse número não tem WhatsApp.'
+        else:
+            erro = 'O WhatsApp recusou o envio. Nada foi registrado.'
+        return jsonify({'error': erro}), 502
+
+    # Daqui em diante a mensagem JÁ SAIU: falha ao registrar não pode virar
+    # erro de envio, senão a pessoa manda de novo.
+    try:
+        lead = core.registrar_contato(
+            lead_id, canal='whatsapp', resultado='sem_resposta', autor_id=_autor(),
+            observacao=observacao, proximo_dias=proximo_dias)
+    except Exception:
+        logger.exception('[CRM] WhatsApp enviado mas não registrado lead=%s', lead_id)
+        return jsonify({'enviado': True, 'registrado': False})
+    return jsonify({'enviado': True, 'registrado': True,
+                    'lead': _lead_json(lead) if lead else None})
 
 
 @crm_bp.route('/api/crm/leads/<lead_id>/call', methods=['POST'])

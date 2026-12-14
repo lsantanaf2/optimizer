@@ -733,17 +733,75 @@ const CRM = (() => {
         return n ? n.charAt(0).toUpperCase() + n.slice(1).toLowerCase() : '';
     }
 
-    function linkWhats(l) {
-        const base = l.whatsapp_link || '#';
+    function textoWhats(l) {
         const m = mensagens();
         let texto = '';
         // A abertura fala em "recebi seu cadastro": não serve para quem foi
         // cadastrado à mão, então nesse caso a conversa abre em branco.
         if (l.contato_estado === 'nao_abordado') texto = l.manual ? '' : m.abertura;
         else if (l.contato_estado === 'sem_resposta' && l.status === 'ativo') texto = m.retorno;
-        texto = String(texto || '').replace(/\{nome\}/g, primeiroNome(l))
+        return String(texto || '').replace(/\{nome\}/g, primeiroNome(l))
             .replace(/\s+,/g, ',').replace(/\s{2,}/g, ' ').trim();
+    }
+
+    function linkWhats(l) {
+        const base = l.whatsapp_link || '#';
+        const texto = textoWhats(l);
         return texto ? `${base}?text=${encodeURIComponent(texto)}` : base;
+    }
+
+    // Envio pelo número business, sem sair do CRM. O lead fica preso na
+    // abertura da janela: trocar de ficha no meio não muda o destinatário.
+    let envioPara = null;
+    let enviandoWhats = false;
+
+    function abrirEnvio() {
+        if (!leadAberto || enviandoWhats) return;
+        const l = leadAberto.lead;
+        envioPara = l.id;
+        $('#ev-para').textContent = `${l.nome || 'Sem nome'} · ${l.whatsapp_display || ''}`;
+        $('#ev-texto').value = textoWhats(l);
+        $('#ev-prazo').value = '1';
+        $('#modal-envio').classList.add('open');
+        setTimeout(() => $('#ev-texto').focus(), 60);
+    }
+
+    function fecharEnvio() {
+        if (enviandoWhats) return;
+        $('#modal-envio').classList.remove('open');
+        envioPara = null;
+    }
+
+    async function confirmarEnvio() {
+        if (!envioPara || enviandoWhats) return;
+        const texto = $('#ev-texto').value.trim();
+        if (!texto) { mostrarToast('Escreva a mensagem'); return; }
+        const id = envioPara;
+        const prazo = $('#ev-prazo').value;
+        const btn = $('#ev-enviar');
+        enviandoWhats = true;
+        btn.disabled = true;
+        btn.textContent = 'Enviando…';
+        let data = null;
+        try {
+            data = await api(`/api/crm/leads/${id}/whatsapp`, {
+                method: 'POST',
+                body: JSON.stringify({ texto, ...(prazo ? { proximo_dias: Number(prazo) } : {}) }),
+            });
+        } catch (e) {
+            mostrarToast('❌ ' + e.message);
+        } finally {
+            enviandoWhats = false;
+            btn.disabled = false;
+            btn.textContent = 'Enviar agora';
+        }
+        if (!data) return;
+        fecharEnvio();
+        mostrarToast(data.registrado ? '📤 Mensagem enviada e registrada'
+            : '⚠️ A mensagem saiu, mas não ficou registrada. Não envie de novo.');
+        if (data.lead) substituirLead(data.lead);
+        render();
+        await recarregarFicha(id);
     }
 
     function abrirMensagens() {
@@ -2005,6 +2063,7 @@ const CRM = (() => {
     // ───────────────────────────────────────────────────────────
     function fecharOQueEstiverAberto() {
         if ($('#modal-excluir').classList.contains('open')) return fecharExclusao();
+        if ($('#modal-envio').classList.contains('open')) return fecharEnvio();
         if ($('#modal-msgs').classList.contains('open')) return fecharMensagens();
         if ($('#modal-novo').classList.contains('open')) return fecharNovo();
         if (painelAberto) return painel(null);
@@ -2076,6 +2135,7 @@ const CRM = (() => {
         confirmarProposta, confirmarFechou, confirmarEspera, confirmarPerdido,
         confirmarRetorno, retornoRapido, limparRetorno, reabrir, moverEtapa,
         concluirTarefa, arquivar, salvarNota,
+        abrirEnvio, fecharEnvio, confirmarEnvio,
         cliqueWhats, copiarFone, abrirMensagens, fecharMensagens, salvarMensagens, restaurarMensagens,
         abrirNovo, fecharNovo, salvarNovo,
         abrirExclusao, fecharExclusao, validarExclusao, confirmarExclusao,
