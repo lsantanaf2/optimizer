@@ -506,7 +506,7 @@ function renderPosts() {
   document.getElementById('posts-info').textContent = {
     ativos: `Posts no ar agora · números de ${per} · melhor custo por seguidor primeiro`,
     pausados: `Posts que gastaram entre ${per} e já não estão no ar · melhor custo por seguidor primeiro`,
-    historico: 'Todos os posts que já foram turbinados · números desde o início de cada um · maior investimento primeiro'}[filtroPost];
+    historico: 'Todos os posts que já foram turbinados · números desde o início de cada um · maior investimento primeiro. Até out/2024 a Meta não media seguidores por anúncio: esses aparecem como "sem dado".'}[filtroPost];
   const vazio = hist && !HISTP ? (histpErro ? 'Não foi possível carregar: ' + esc(histpErro) : 'Carregando o histórico da Meta…')
     : {ativos:'Nenhum post turbinado no ar com gasto neste período.',
        pausados:'Nenhum post pausado gastou neste período. Veja o Histórico completo.',

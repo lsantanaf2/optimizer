@@ -478,6 +478,11 @@ def _fetch_videos_historico(cfg, token):
     return saida
 
 
+# A Meta só passou a atribuir seguidores a anúncio por volta de set–out/2024:
+# os posts de antes disso têm milhares de visitas ao perfil e zero seguidores.
+_SEGUIDORES_DESDE = '2024-11-01'
+
+
 def _visitas(r):
     """Visitas ao perfil vindas do anúncio. None quando a Meta não informa."""
     if r.get('instagram_profile_visits') is not None:
@@ -525,10 +530,13 @@ def _fetch_posts_historico(cfg, token):
         if p['gasto'] <= 0:
             continue
         x = info.get(p['campaign_id']) or {}
+        # Zero aqui é falta de medição: ver _SEGUIDORES_DESDE.
+        if not p['seguidores'] and (x.get('criado') or '') < _SEGUIDORES_DESDE:
+            p = {**p, 'seguidores': None}
         custo = _com_imposto(p['gasto'])
         saida.append({**p, 'custo': custo,
-                      'cps': _div(custo, p['seguidores']),
-                      'custo_visita': _div(custo, p['visitas']),
+                      'cps': _div(custo, p['seguidores'] or 0),
+                      'custo_visita': _div(custo, p['visitas'] or 0),
                       'selo': None if p['seguidores'] is None
                       else _selo(custo, p['seguidores'], cfg),
                       'thumb': x.get('thumb'), 'link': x.get('link'),
