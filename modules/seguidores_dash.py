@@ -254,6 +254,32 @@ def _gravar_total(slug, total):
            SET total = EXCLUDED.total, atualizado_em = NOW()""", (slug, total))
 
 
+def _ler_crescimento(slug, since, until):
+    """[{dia, total, estimado}] — seguidores do perfil no fim de cada dia.
+
+    Usa o total gravado. Onde ele falta, anda para trás a partir do dia seguinte
+    descontando o aumento daquele dia (saldo ou, antes de 30/11, o aumento
+    diário da planilha) e marca o ponto como estimado.
+    """
+    from modules.database import fetch_all
+    rows = fetch_all("""
+        SELECT dia, total, COALESCE(saldo, planilha) AS aumento
+          FROM ig_seguidores_dia
+         WHERE slug = %s AND dia BETWEEN %s::date AND %s::date + 1
+         ORDER BY dia DESC""", (slug, since, until))
+    saida, prox = [], None          # prox = (dia, total, aumento) do dia seguinte
+    for r in rows:
+        total, estimado = r['total'], False
+        if (total is None and prox and prox[1] is not None and prox[2] is not None
+                and prox[0] - r['dia'] == timedelta(days=1)):
+            total, estimado = prox[1] - prox[2], True
+        prox = (r['dia'], total, r['aumento'])
+        d = r['dia'].isoformat()
+        if total is not None and d <= until:
+            saida.append({'dia': d, 'total': total, 'estimado': estimado})
+    return saida[::-1]
+
+
 def _ler_dias(slug, since, until):
     """{dia: {'entraram', 'saldo', 'parcial'}} do período; cada um pode faltar.
 
@@ -743,11 +769,13 @@ def seguidores_data(slug):
         logger.warning(f'[seguidores:{slug}] perfil falhou: {e}')
 
     perfil_dias = {}
+    crescimento = []
     try:
         _garantir_esquema()
         if perfil:
             _gravar_total(slug, perfil.get('seguidores'))
         perfil_dias = _ler_dias(slug, s_since, s_until)
+        crescimento = _ler_crescimento(slug, s_since, s_until)
     except Exception as e:
         logger.error(f'[seguidores:{slug}] histórico do perfil falhou: {e}')
         avisos.append('Histórico de seguidores do perfil indisponível agora.')
@@ -776,6 +804,7 @@ def seguidores_data(slug):
                     'anterior_until': (since - timedelta(days=1)).isoformat(),
                     'inclui_hoje': until == hoje},
         'perfil': perfil,
+        'crescimento': crescimento,
         **dados,
         'avisos': avisos,
         **({'diag': diag} if diag is not None else {}),

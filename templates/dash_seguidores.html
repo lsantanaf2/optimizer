@@ -61,6 +61,12 @@
   .kpi-v{font-size:2rem;font-weight:700;margin-top:7px;line-height:1.05}
   .kpi-c{font-size:.75rem;color:var(--text-muted);margin-top:8px;line-height:1.45}
 
+  .hero{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;flex-wrap:wrap;
+    border-color:var(--accent-soft);background:linear-gradient(120deg,rgba(61,79,245,.28),rgba(18,18,58,.85) 60%)}
+  .hero-v{font-size:3.4rem;font-weight:700;line-height:1;margin-top:8px}
+  .hero-d{font-size:.85rem;color:var(--text-muted);line-height:1.6;text-align:right}
+  .hero-d b{font-size:1.5rem;color:var(--serie2);font-weight:700}
+  @media(max-width:700px){.hero-v{font-size:2.6rem}.hero-d{text-align:left}}
   .chart-wrap{position:relative;height:300px}
   .leg{display:flex;gap:16px;font-size:.75rem;color:var(--text-muted);text-transform:none;letter-spacing:0;font-weight:400}
   .leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
@@ -139,6 +145,7 @@
   <div id="loading" class="card loading"><span class="sp"></span>Carregando dados da Meta…</div>
 
   <div id="conteudo" style="display:none">
+    <div class="card hero" id="hero"></div>
     <div class="kpis" id="kpis"></div>
 
     <div class="card">
@@ -148,6 +155,13 @@
         <span><i class="l" style="background:var(--serie2)"></i>Saldo do dia</span></span></div>
       <div class="chart-wrap"><canvas id="g-dia"></canvas></div>
       <div class="note" id="nota-perfil"></div>
+    </div>
+
+    <div class="card" id="card-cresc">
+      <div class="card-t"><span>Crescimento do perfil · total de seguidores</span>
+        <span class="dim" id="cresc-info"></span></div>
+      <div class="chart-wrap"><canvas id="g-cresc"></canvas></div>
+      <div class="note" id="nota-cresc"></div>
     </div>
 
     <div class="funil" id="funil"></div>
@@ -260,7 +274,7 @@ function render() {
     `Relatório de Distribuição de Conteúdo · ${tituloPeriodo()}`;
   document.getElementById('subtitulo').textContent =
     `${D.conta.nome} · @${D.conta.ig} · C1 · C2 · C3 · ${dm(D.periodo.since)} a ${dm(D.periodo.until)}`;
-  renderKpis(); renderGrafico(); renderFunil(); renderPosts(); renderVideos();
+  renderHero(); renderKpis(); renderGrafico(); renderCrescimento(); renderFunil(); renderPosts(); renderVideos();
   const g = new Date(D.gerado_em);
   document.getElementById('rodape').innerHTML =
     `Todo valor em reais já inclui ${(D.conta.imposto*100).toLocaleString('pt-BR')}% de imposto sobre o que o gerenciador mostra. ` +
@@ -269,6 +283,57 @@ function render() {
 }
 
 const cobertura = (n, total) => n === total ? '' : `${n} de ${total} dias contados`;
+
+function renderHero() {
+  const el = document.getElementById('hero'), c = D.crescimento || [], pp = D.perfil_periodo;
+  const ultimo = c.length ? c[c.length - 1] : null;
+  const aoVivo = D.periodo.inclui_hoje && D.perfil && D.perfil.seguidores != null;
+  const atual = aoVivo ? D.perfil.seguidores : (D.perfil && D.perfil.seguidores);
+  if (atual == null && !ultimo) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  const v = atual != null ? atual : ultimo.total;
+  const dir = pp.saldo == null ? '' :
+    `<b>${pp.saldo > 0 ? '+' : ''}${int(pp.saldo)}</b><br>saldo de ${dm(D.periodo.since)} a ${dm(D.periodo.until)}` +
+    (pp.dias_saldo < pp.dias ? ` · ${pp.dias_saldo} de ${pp.dias} dias` : '');
+  el.innerHTML = `<div><div class="kpi-l">Seguidores hoje · @${D.conta.ig}</div>
+    <div class="hero-v num">${int(v)}</div></div><div class="hero-d">${dir}</div>`;
+}
+
+let chartCresc = null;
+function renderCrescimento() {
+  const c = D.crescimento || [], card = document.getElementById('card-cresc');
+  chartCresc && chartCresc.destroy(); chartCresc = null;
+  if (c.length < 2) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const ini = c[0], fim = c[c.length - 1], dif = fim.total - ini.total;
+  document.getElementById('cresc-info').textContent =
+    `${int(ini.total)} em ${dm(ini.dia)} → ${int(fim.total)} em ${dm(fim.dia)} (${dif > 0 ? '+' : ''}${int(dif)})`;
+  chartCresc = new Chart(document.getElementById('g-cresc'), {
+    type: 'line',
+    data: {labels: c.map(x => dm(x.dia)), datasets: [{
+      label:'Seguidores', data:c.map(x => x.total), borderColor:'#3DC8C8', borderWidth:2.5,
+      backgroundColor:'rgba(61,200,200,.14)', fill:true, tension:.25,
+      pointRadius:c.length > 45 ? 0 : 3, pointHitRadius:12,
+      pointBackgroundColor:'#12123A', pointBorderColor:'#3DC8C8', pointBorderWidth:2,
+      segment:{borderDash: g => c[g.p0DataIndex].estimado ? [5,4] : undefined},
+    }]},
+    options: {
+      responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{mode:'index', intersect:false},
+      plugins:{legend:{display:false}, tooltip:{callbacks:{
+        label: t => ` ${int(t.raw)} seguidores${c[t.dataIndex].estimado ? ' (estimado)' : ''}`,
+        afterLabel: t => { const i = t.dataIndex; if (!i) return ''; const d = c[i].total - c[i-1].total; return ` ${d > 0 ? '+' : ''}${int(d)} no dia`; },
+      }}},
+      scales:{
+        x:{grid:{display:false}, ticks:{color:'#9AA0C7', font:{size:11}, maxTicksLimit:16}},
+        y:{grid:{color:'rgba(42,42,94,.6)'}, border:{display:false},
+           ticks:{color:'#9AA0C7', font:{size:11}, callback:v => int(v)}},
+      },
+    },
+  });
+  document.getElementById('nota-cresc').textContent = c.some(x => x.estimado)
+    ? 'Trecho tracejado: total estimado a partir do aumento diário da planilha (antes de 30/11/2026 não havia registro do total).' : '';
+}
 
 function renderKpis() {
   const t = D.total, pp = D.perfil_periodo, ideal = D.conta.cps_ideal;
@@ -285,8 +350,7 @@ function renderKpis() {
     {l:'Saldo do perfil', v:sinal(pp.saldo),
      c: pp.saldo == null ? 'sem contagem do saldo neste período'
         : ['entraram menos saíram', cobertura(pp.dias_saldo, pp.dias),
-           pp.sairam != null ? `${int(pp.sairam)} deixaram de seguir em ${pp.dias_sairam} dia(s)` : '',
-           D.perfil && D.perfil.seguidores != null ? `${int(D.perfil.seguidores)} seguidores hoje` : ''].filter(Boolean).join('<br>')},
+           pp.sairam != null ? `${int(pp.sairam)} deixaram de seguir em ${pp.dias_sairam} dia(s)` : ''].filter(Boolean).join('<br>')},
     {l:'CPS · custo por seguidor', v:brl(pp.cps != null ? pp.cps : pp.cps_saldo),
      c: [pp.cps != null ? `<span class="${pp.cps <= ideal ? 'good' : 'bad'}">${pp.cps <= ideal ? '✓ abaixo' : '✕ acima'} do ideal de ${brl(ideal)}</span>`
                         : (pp.cps_saldo != null ? 'calculado pelo saldo' : ''),
@@ -444,6 +508,7 @@ function textoRelatorio() {
   if (pp.entraram != null) L.push(`📈 Seguidores novos: ${int(pp.entraram)}${cob(pp.dias_entraram)}`);
   if (pp.sairam != null) L.push(`📉 Deixaram de seguir: ${int(pp.sairam)}${cob(pp.dias_sairam)}`);
   if (pp.saldo != null) L.push(`➕ Saldo do perfil: ${pp.saldo > 0 ? '+' : ''}${int(pp.saldo)}${cob(pp.dias_saldo)}`);
+  if (D.perfil && D.perfil.seguidores != null) L.push(`👥 Seguidores hoje: ${int(D.perfil.seguidores)}`);
   L.push(`💲 CPS (Custo por seguidor): ${brl(pp.cps != null ? pp.cps : pp.cps_saldo)}`,
          `👀 Alcance de contas: ${int(t.alcance)}`, '', '✅ Ações realizadas:', '', '🔥 Melhores Criativos ativos:');
   for (const p of ativos) L.push(`${p.link.replace(/\/?$/, '/')}#advertiser`, `Custo por seguidor (CPS): ${brl(p.cps)}`, '');
