@@ -422,7 +422,7 @@ function renderVideos() {
 // quem envia escrever.
 function textoRelatorio() {
   const t = D.total, pp = D.perfil_periodo, imp = (D.conta.imposto * 100).toLocaleString('pt-BR');
-  const ativos = D.posts.filter(p => p.ativo && p.custo > 0 && p.cps != null && p.link);
+  const ativos = D.posts.filter(p => p.ativo && p.selo === 'manter' && p.link);
   const L = [
     `📊 Relatório de Distribuição de Conteúdo - ${tituloPeriodo()}`, '',
     `💰 Valor Total gasto: ${brl(t.gasto)} + (${brl(t.imposto)} ${imp}% imposto) = ${brl(t.custo)}`,
