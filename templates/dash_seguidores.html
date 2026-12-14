@@ -142,9 +142,10 @@
     <div class="kpis" id="kpis"></div>
 
     <div class="card">
-      <div class="card-t"><span>N° de seguidores novos por dia</span>
-        <span class="leg"><span><i style="background:var(--accent-soft)"></i>Perfil (entrou menos saiu)</span>
-        <span><i class="l" style="background:var(--serie2)"></i>Atribuídos a anúncio</span></span></div>
+      <div class="card-t"><span>Seguidores por dia · entraram, saíram e saldo</span>
+        <span class="leg"><span><i style="background:var(--accent-soft)"></i>Entraram</span>
+        <span><i style="background:var(--negative)"></i>Saíram</span>
+        <span><i class="l" style="background:var(--serie2)"></i>Saldo do dia</span></span></div>
       <div class="chart-wrap"><canvas id="g-dia"></canvas></div>
       <div class="note" id="nota-perfil"></div>
     </div>
@@ -267,24 +268,32 @@ function render() {
     `Atualizado em ${g.toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'})}.`;
 }
 
+const cobertura = (n, total) => n === total ? '' : `${n} de ${total} dias contados`;
+
 function renderKpis() {
   const t = D.total, pp = D.perfil_periodo, ideal = D.conta.cps_ideal;
-  const viaAds = t.seguidores;
+  const sinal = v => v == null ? '—' : (v > 0 ? '+' : '') + int(v);
   const cards = [
     {l:'Valor total gasto', v:brl(t.custo),
      c:`${brl(t.gasto)} + ${brl(t.imposto)} de imposto<br>${delta(t.custo, t.anterior.custo, false, true)} vs período anterior`},
     {l:'Verba diária', v: t.verba_dia ? brl(t.verba_dia) : '—',
      c:'por dia, com imposto · campanhas ativas agora'},
-    {l:'Seguidores novos', v:int(pp.novos),
-     c: pp.novos == null ? 'sem contagem do perfil neste período'
-        : `já descontando quem deixou de seguir<br>${pp.dias_com_dado} de ${pp.dias} dias contados · ${int(viaAds)} atribuídos a anúncio`},
-    {l:'CPS · custo por seguidor', v:brl(pp.cps),
-     c: pp.cps == null ? `só anúncio: ${brl(t.cps)}`
-        : `<span class="${pp.cps <= ideal ? 'good' : 'bad'}">${pp.cps <= ideal ? '✓ abaixo' : '✕ acima'} do ideal de ${brl(ideal)}</span><br>só os atribuídos a anúncio: ${brl(t.cps)}`},
+    {l:'Seguidores novos', v:int(pp.entraram),
+     c: pp.entraram == null ? 'sem contagem de quem entrou neste período'
+        : ['quem começou a seguir', cobertura(pp.dias_entraram, pp.dias),
+           `${int(t.seguidores)} atribuídos a anúncio no período`].filter(Boolean).join('<br>')},
+    {l:'Saldo do perfil', v:sinal(pp.saldo),
+     c: pp.saldo == null ? 'sem contagem do saldo neste período'
+        : ['entraram menos saíram', cobertura(pp.dias_saldo, pp.dias),
+           pp.sairam != null ? `${int(pp.sairam)} deixaram de seguir em ${pp.dias_sairam} dia(s)` : '',
+           D.perfil && D.perfil.seguidores != null ? `${int(D.perfil.seguidores)} seguidores hoje` : ''].filter(Boolean).join('<br>')},
+    {l:'CPS · custo por seguidor', v:brl(pp.cps != null ? pp.cps : pp.cps_saldo),
+     c: [pp.cps != null ? `<span class="${pp.cps <= ideal ? 'good' : 'bad'}">${pp.cps <= ideal ? '✓ abaixo' : '✕ acima'} do ideal de ${brl(ideal)}</span>`
+                        : (pp.cps_saldo != null ? 'calculado pelo saldo' : ''),
+         pp.cps != null && pp.cps_saldo != null ? `pelo saldo: ${brl(pp.cps_saldo)}` : '',
+         `só atribuídos a anúncio: ${brl(t.cps)}`].filter(Boolean).join('<br>')},
     {l:'Alcance de contas', v:int(t.alcance), c:'pessoas diferentes, nas três etapas'},
   ];
-  if (D.perfil && D.perfil.seguidores != null)
-    cards.push({l:'Seguidores do perfil hoje', v:int(D.perfil.seguidores), c:'@' + esc(D.perfil.username)});
   document.getElementById('kpis').innerHTML = cards.map(k =>
     `<div class="card"><div class="kpi-l">${k.l}</div><div class="kpi-v num">${k.v}</div><div class="kpi-c">${k.c}</div></div>`).join('');
 }
@@ -315,10 +324,11 @@ function renderGrafico() {
     data: {
       labels: s.map(x => dm(x.dia) + (x.parcial ? '*' : '')),
       datasets: [
-        {type:'bar', label:'Perfil', data:s.map(x => x.novos), order:2,
-         backgroundColor:s.map(x => x.parcial ? 'rgba(139,147,248,.45)' : '#8B93F8'),
-         borderRadius:{topLeft:4, topRight:4}, borderSkipped:'bottom', maxBarThickness:38},
-        {type:'line', label:'Atribuídos a anúncio', data:s.map(x => x.seguidores_ads), order:1,
+        {type:'bar', label:'Entraram', data:s.map(x => x.entraram), stack:'f', order:2,
+         backgroundColor:'#8B93F8', borderRadius:4, maxBarThickness:38},
+        {type:'bar', label:'Saíram', data:s.map(x => x.sairam == null ? null : -x.sairam), stack:'f', order:2,
+         backgroundColor:'rgba(245,94,122,.8)', borderRadius:4, maxBarThickness:38},
+        {type:'line', label:'Saldo do dia', data:s.map(x => x.saldo), stack:'l', order:1, spanGaps:false,
          borderColor:'#3DC8C8', borderWidth:2, tension:.25, pointRadius:3,
          pointBackgroundColor:'#12123A', pointBorderColor:'#3DC8C8', pointBorderWidth:2, pointHitRadius:12},
       ],
@@ -329,24 +339,26 @@ function renderGrafico() {
       interaction:{mode:'index', intersect:false}, layout:{padding:{top:18}},
       plugins:{legend:{display:false}, tooltip:{callbacks:{
         title: it => { const x = s[it[0].dataIndex]; return dm(x.dia) + (x.parcial ? ' (dia em andamento)' : ''); },
-        label: c => ` ${c.dataset.label}: ${c.raw == null ? 'sem contagem' : int(c.raw)}`,
-        afterBody: it => ` Investido: ${brl(s[it[0].dataIndex].custo)}`,
+        label: c => ` ${c.dataset.label}: ${c.raw == null ? 'sem contagem' : int(Math.abs(c.raw))}`,
+        afterBody: it => { const x = s[it[0].dataIndex]; return [` Atribuídos a anúncio: ${int(x.seguidores_ads)}`, ` Investido: ${brl(x.custo)}`]; },
       }}},
       scales:{
-        x:{grid:{display:false}, ticks:{color:'#9AA0C7', font:{size:11}}},
-        y:{beginAtZero:true, grid:{color:'rgba(42,42,94,.6)'}, border:{display:false},
-           ticks:{color:'#9AA0C7', font:{size:11}}},
+        x:{stacked:true, grid:{display:false}, ticks:{color:'#9AA0C7', font:{size:11}}},
+        y:{stacked:true, grid:{color:'rgba(42,42,94,.6)'}, border:{display:false},
+           ticks:{color:'#9AA0C7', font:{size:11}, callback:v => int(Math.abs(v))}},
       },
     },
   });
-  const pp = D.perfil_periodo;
-  let nota = 'Perfil = crescimento do perfil no dia, de todas as origens, já descontando quem deixou de seguir. ' +
-             'Atribuídos a anúncio = o que a Meta credita aos anúncios; por isso a linha fica abaixo das barras.';
-  if (pp.faltam.length)
-    nota = `<b>Sem contagem do perfil em ${faixas(pp.faltam)}.</b> O total de seguidores novos e o CPS consideram só os dias contados ` +
-           `(${brl(pp.custo_coberto)} investidos neles). ` + nota;
-  if (s.some(x => x.parcial)) nota += ' * dia em andamento.';
-  document.getElementById('nota-perfil').innerHTML = nota;
+  const pp = D.perfil_periodo, partes = [];
+  if (pp.faltam_entraram.length && pp.faltam_entraram.length < pp.dias)
+    partes.push(`<b>Sem contagem de quem entrou em ${faixas(pp.faltam_entraram)}</b> — seguidores novos e CPS consideram só os dias contados (${brl(pp.custo_entraram)} investidos neles).`);
+  if (pp.faltam_saldo.length && pp.faltam_saldo.length < pp.dias)
+    partes.push(`<b>Sem saldo em ${faixas(pp.faltam_saldo)}.</b>`);
+  partes.push('Entraram = quem começou a seguir no dia. Saldo = quanto o perfil cresceu de fato (entraram menos saíram). Saíram = a diferença entre os dois, nos dias que têm ambos.');
+  if (D.periodo.since < '2026-12-01')
+    partes.push('Até 30/11/2026 os números de quem entrou vêm da planilha antiga e a fonte não está confirmada.');
+  if (s.some(x => x.parcial)) partes.push('* dia em andamento.');
+  document.getElementById('nota-perfil').innerHTML = partes.join(' ');
 }
 
 function renderFunil() {
@@ -428,8 +440,11 @@ function textoRelatorio() {
     `💰 Valor Total gasto: ${brl(t.gasto)} + (${brl(t.imposto)} ${imp}% imposto) = ${brl(t.custo)}`,
   ];
   if (t.verba_dia) L.push(`Verba diária - ${brl(t.verba_dia)}/dia (com imposto)`);
-  L.push(`📈 Quantidade de seguidores: ${int(pp.novos)} (Seguidores novos descontando os que já deixaram de seguir)`,
-         `💲 CPS (Custo por seguidor): ${brl(pp.cps)}`,
+  const cob = n => n === pp.dias ? '' : ` (${n} de ${pp.dias} dias)`;
+  if (pp.entraram != null) L.push(`📈 Seguidores novos: ${int(pp.entraram)}${cob(pp.dias_entraram)}`);
+  if (pp.sairam != null) L.push(`📉 Deixaram de seguir: ${int(pp.sairam)}${cob(pp.dias_sairam)}`);
+  if (pp.saldo != null) L.push(`➕ Saldo do perfil: ${pp.saldo > 0 ? '+' : ''}${int(pp.saldo)}${cob(pp.dias_saldo)}`);
+  L.push(`💲 CPS (Custo por seguidor): ${brl(pp.cps != null ? pp.cps : pp.cps_saldo)}`,
          `👀 Alcance de contas: ${int(t.alcance)}`, '', '✅ Ações realizadas:', '', '🔥 Melhores Criativos ativos:');
   for (const p of ativos) L.push(`${p.link.replace(/\/?$/, '/')}#advertiser`, `Custo por seguidor (CPS): ${brl(p.cps)}`, '');
   return L.join('\n');

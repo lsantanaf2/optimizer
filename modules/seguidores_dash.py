@@ -82,6 +82,18 @@ _HIST = {
 }
 
 
+# Saldo diário e total do perfil lidos no Social Blade em 14/12/2026 (ele só
+# mostra 14 dias). (saldo do dia, total no fim do dia), a partir de 30/11.
+_SB_INICIO = date(2026, 11, 30)
+_SB = {
+    'sorveteiro': [
+        (217, 138727), (170, 138897), (168, 139065), (196, 139261), (170, 139431),
+        (176, 139607), (95, 139702), (151, 139853), (152, 140005), (158, 140163),
+        (139, 140302), (174, 140476), (134, 140610), (124, 140734),
+    ],
+}
+
+
 def _cfg(slug):
     return CONTAS.get((slug or '').lower())
 
@@ -182,6 +194,18 @@ def _garantir_esquema():
             execute(f"INSERT INTO ig_seguidores_dia (slug, dia, novos, fonte) "
                     f"VALUES {marcas} ON CONFLICT (slug, dia) DO NOTHING",
                     [x for l in linhas for x in l])
+        # Saldo (entrou menos saiu) separado de "novos" (quem entrou). Nada do
+        # que já está gravado é sobrescrito.
+        execute("ALTER TABLE ig_seguidores_dia ADD COLUMN IF NOT EXISTS saldo INTEGER")
+        for slug, valores in _SB.items():
+            linhas = [(slug, (_SB_INICIO + timedelta(days=i)).isoformat(), tot, sal)
+                      for i, (sal, tot) in enumerate(valores)]
+            marcas = ','.join(['(%s,%s,%s,%s,\'socialblade\')'] * len(linhas))
+            execute(f"INSERT INTO ig_seguidores_dia AS t (slug, dia, total, saldo, fonte) "
+                    f"VALUES {marcas} ON CONFLICT (slug, dia) DO UPDATE SET "
+                    f"saldo = COALESCE(t.saldo, EXCLUDED.saldo), "
+                    f"total = COALESCE(t.total, EXCLUDED.total)",
+                    [x for l in linhas for x in l])
         _esquema_ok = True
 
 
@@ -198,14 +222,15 @@ def _gravar_total(slug, total):
 
 
 def _ler_dias(slug, since, until):
-    """{dia: {'novos', 'fonte', 'parcial'}} do período.
+    """{dia: {'entraram', 'saldo', 'parcial'}} do período; cada um pode faltar.
 
-    Valor lançado à mão vale como está. Sem ele, é o total do dia menos o do
-    dia anterior — só existe quando os dois foram gravados.
+    entraram — quem começou a seguir no dia (coluna `novos`, lançada à mão).
+    saldo    — entrou menos saiu: o valor gravado ou, sem ele, o total do dia
+               menos o do dia anterior (só quando os dois existem).
     """
     from modules.database import fetch_all
     rows = fetch_all("""
-        SELECT dia, total, novos, fonte,
+        SELECT dia, total, novos, saldo,
                (dia = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date) AS hoje
           FROM ig_seguidores_dia
          WHERE slug = %s AND dia BETWEEN %s::date - 1 AND %s::date
@@ -215,14 +240,14 @@ def _ler_dias(slug, since, until):
     for dia, r in por_dia.items():
         if dia < since:
             continue
-        if r['novos'] is not None:
-            saida[dia] = {'novos': r['novos'], 'fonte': r['fonte'], 'parcial': False}
-            continue
-        ontem = (datetime.strptime(dia, '%Y-%m-%d').date() - timedelta(days=1)).isoformat()
-        ant = por_dia.get(ontem)
-        if r['total'] is not None and ant and ant['total'] is not None:
-            saida[dia] = {'novos': r['total'] - ant['total'], 'fonte': 'auto',
-                          'parcial': bool(r['hoje'])}
+        saldo, parcial = r['saldo'], False
+        if saldo is None and r['total'] is not None:
+            ontem = (datetime.strptime(dia, '%Y-%m-%d').date() - timedelta(days=1)).isoformat()
+            ant = por_dia.get(ontem)
+            if ant and ant['total'] is not None:
+                saldo, parcial = r['total'] - ant['total'], bool(r['hoje'])
+        if r['novos'] is not None or saldo is not None:
+            saida[dia] = {'entraram': r['novos'], 'saldo': saldo, 'parcial': parcial}
     return saida
 
 
@@ -384,6 +409,20 @@ def _fetch_anuncios(cfg, token, ids):
     return {'por_campanha': por_camp, 'por_ad': por_ad, 'verba': verba}
 
 
+def _fetch_fluxo_ig(cfg, dia, token):
+    """Quem seguiu e quem deixou de seguir no dia, pelos insights do Instagram.
+
+    Só diagnóstico por enquanto: precisa de permissão de insights no token.
+    """
+    from modules.meta_client import meta_get
+    ini = datetime.strptime(dia, '%Y-%m-%d').replace(tzinfo=BR_TZ)
+    return meta_get(f'{GRAPH_BASE}/{cfg["ig_user_id"]}/insights', {
+        'metric': 'follows_and_unfollows', 'period': 'day', 'metric_type': 'total_value',
+        'breakdown': 'follow_type', 'since': int(ini.timestamp()),
+        'until': int((ini + timedelta(days=1)).timestamp()),
+        'access_token': token}, timeout=30)
+
+
 def _fetch_perfil(cfg, token):
     from modules.meta_client import meta_get
     r = meta_get(f'{GRAPH_BASE}/{cfg["ig_user_id"]}',
@@ -480,28 +519,42 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
     total['verba_dia'] = round(sum(m['verba_dia'] for m in etapas.values()), 2)
     total['imposto'] = round(total['custo'] - total['gasto'], 2)
 
-    # Perfil. O custo por seguidor só usa o gasto dos dias que têm seguidor
-    # contado: dividir o gasto do mês por 7 dias de seguidores inflaria o custo.
+    # Perfil. Cada custo por seguidor só usa o gasto dos dias que têm aquela
+    # contagem: dividir o gasto do mês por 7 dias de seguidores inflaria o custo.
     serie = []
-    novos = gasto_coberto = 0
-    com_dado = []
+    ent = sal = sai = 0
+    g_ent = g_sal = 0.0
+    d_ent, d_sal, d_sai = [], [], 0
     for x in dias:
-        p = perfil_dias.get(x)
-        if p:
-            novos += p['novos']
-            gasto_coberto += por_dia[x]['gasto']
-            com_dado.append(x)
-        serie.append({'dia': x, 'novos': p['novos'] if p else None,
-                      'parcial': bool(p and p['parcial']),
-                      'fonte': p['fonte'] if p else None,
+        p = perfil_dias.get(x) or {}
+        e, s_ = p.get('entraram'), p.get('saldo')
+        if e is not None:
+            ent += e
+            g_ent += por_dia[x]['gasto']
+            d_ent.append(x)
+        if s_ is not None:
+            sal += s_
+            g_sal += por_dia[x]['gasto']
+            d_sal.append(x)
+        saiu = e - s_ if e is not None and s_ is not None else None
+        if saiu is not None:
+            sai += saiu
+            d_sai += 1
+        serie.append({'dia': x, 'entraram': e, 'saldo': s_, 'sairam': saiu,
+                      'parcial': bool(p.get('parcial')),
                       'seguidores_ads': por_dia[x]['seguidores_ads'],
                       'custo': _com_imposto(por_dia[x]['gasto'])})
     perfil = {
-        'novos': novos if com_dado else None,
-        'dias_com_dado': len(com_dado), 'dias': len(dias),
-        'faltam': [x for x in dias if x not in perfil_dias],
-        'custo_coberto': _com_imposto(gasto_coberto),
-        'cps': _div(_com_imposto(gasto_coberto), novos) if novos > 0 else None,
+        'dias': len(dias),
+        'entraram': ent if d_ent else None, 'dias_entraram': len(d_ent),
+        'faltam_entraram': [x for x in dias if x not in d_ent],
+        'custo_entraram': _com_imposto(g_ent),
+        'cps': _div(_com_imposto(g_ent), ent) if ent > 0 else None,
+        'saldo': sal if d_sal else None, 'dias_saldo': len(d_sal),
+        'faltam_saldo': [x for x in dias if x not in d_sal],
+        'custo_saldo': _com_imposto(g_sal),
+        'cps_saldo': _div(_com_imposto(g_sal), sal) if sal > 0 else None,
+        'sairam': sai if d_sai else None, 'dias_sairam': d_sai,
     }
 
     posts = []
@@ -663,6 +716,18 @@ def seguidores_data(slug):
         logger.error(f'[seguidores:{slug}] histórico do perfil falhou: {e}')
         avisos.append('Histórico de seguidores do perfil indisponível agora.')
 
+    # Diagnóstico (só logado): o que os insights do Instagram devolvem num dia.
+    diag = None
+    from flask import session
+    if request.args.get('diag') and session.get('user_id'):
+        import re
+        diag = {}
+        for dia in request.args['diag'].split(',')[:4]:
+            try:
+                diag[dia] = _fetch_fluxo_ig(cfg, dia.strip(), token)
+            except Exception as e:
+                diag[dia] = 'ERRO: ' + re.sub(r'access_token=[^&\s]+', 'access_token=***', str(e))
+
     dados = montar(cfg, linhas, s_since, s_until, s_ant, perfil_dias,
                    alcance, videos, anuncios)
     return jsonify({
@@ -677,5 +742,6 @@ def seguidores_data(slug):
         'perfil': perfil,
         **dados,
         'avisos': avisos,
+        **({'diag': diag} if diag is not None else {}),
         'gerado_em': datetime.now(BR_TZ).isoformat(),
     })
