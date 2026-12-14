@@ -454,7 +454,7 @@ function midia(x, titulo) {
   const thumb = linkOk(x.thumb), link = linkOk(x.link);
   const img = thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>';
   const t = link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(titulo)}</a>` : esc(titulo);
-  return `<div class="post">${img}<div>${t}<small><span class="st ${x.ativo ? 'on' : ''}">● ${x.ativo ? 'rodando agora' : 'pausado'}</span></small></div></div>`;
+  return `<div class="post">${img}<div>${t}<small><span class="st ${x.ativo ? 'on' : ''}">● ${x.ativo ? 'rodando agora' : x.encerrado ? 'encerrado' : 'pausado'}</span></small></div></div>`;
 }
 
 function renderPosts() {

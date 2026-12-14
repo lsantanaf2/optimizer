@@ -438,35 +438,53 @@ def _fetch_videos(cfg, since, until, token, ids):
              'campaign_id': r.get('campaign_id', ''), **_metricas(r)} for r in rows]
 
 
+def _terminou(agora, *fins):
+    """True se alguma das datas de término já passou. A Meta devolve ACTIVE para
+    sempre numa campanha com fim: só a data diz que ela não roda mais."""
+    for f in fins:
+        if f and datetime.strptime(f, '%Y-%m-%dT%H:%M:%S%z') <= agora:
+            return True
+    return False
+
+
 def _fetch_anuncios(cfg, token, ids):
     """Miniatura, link do post e status; e a verba diária das campanhas ativas."""
+    from modules.database import fetch_one
     from modules.meta_client import meta_get_paginated
     acct = _acct(cfg)
+    agora = fetch_one('SELECT NOW() AS agora')['agora']
     ads = meta_get_paginated(f'{GRAPH_BASE}/{acct}/ads', {
         'access_token': token, 'limit': 200, 'filtering': _so_campanhas(ids),
-        'fields': 'campaign_id,effective_status,'
+        'fields': 'campaign_id,effective_status,adset{end_time},campaign{stop_time},'
                   'creative{thumbnail_url,instagram_permalink_url}'},
         timeout=60, max_pages=5)
     por_camp, por_ad = {}, {}
     for a in ads:
         cr = a.get('creative') or {}
+        ligado = a.get('effective_status') == 'ACTIVE'
+        fim = _terminou(agora, (a.get('adset') or {}).get('end_time'),
+                        (a.get('campaign') or {}).get('stop_time'))
         info = {'thumb': cr.get('thumbnail_url'), 'link': cr.get('instagram_permalink_url'),
-                'ativo': a.get('effective_status') == 'ACTIVE'}
+                'ativo': ligado and not fim, 'encerrado': ligado and fim}
         por_ad[a.get('id')] = info
         c = por_camp.setdefault(a.get('campaign_id'),
-                                {'thumb': None, 'link': None, 'ativo': False})
+                                {'thumb': None, 'link': None, 'ativo': False,
+                                 'encerrado': False})
         c['thumb'] = c['thumb'] or info['thumb']
         c['link'] = c['link'] or info['link']
         c['ativo'] = c['ativo'] or info['ativo']
+        c['encerrado'] = c['encerrado'] or info['encerrado']
 
     # Verba: da campanha quando o orçamento é dela, senão dos conjuntos ativos.
     conjuntos = meta_get_paginated(f'{GRAPH_BASE}/{acct}/adsets', {
         'access_token': token, 'limit': 200, 'filtering': _so_campanhas(ids),
-        'fields': 'campaign_id,effective_status,daily_budget,campaign{daily_budget}'},
+        'fields': 'campaign_id,effective_status,end_time,daily_budget,'
+                  'campaign{daily_budget,stop_time}'},
         timeout=60, max_pages=5)
     verba = {}
     for s in conjuntos:
-        if s.get('effective_status') != 'ACTIVE':
+        if s.get('effective_status') != 'ACTIVE' or _terminou(
+                agora, s.get('end_time'), (s.get('campaign') or {}).get('stop_time')):
             continue
         cid = s.get('campaign_id')
         da_campanha = _int((s.get('campaign') or {}).get('daily_budget'))
@@ -638,7 +656,7 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
         posts.append({
             'campaign_id': c['campaign_id'], 'titulo': c['titulo'],
             'thumb': info.get('thumb'), 'link': info.get('link'),
-            'ativo': bool(info.get('ativo')),
+            'ativo': bool(info.get('ativo')), 'encerrado': bool(info.get('encerrado')),
             'alcance': alc_camp.get(c['campaign_id']),
             **{k: c['atual'][k] for k in ('gasto', 'custo', 'seguidores', 'cps')},
             'cps_anterior': c['anterior']['cps'],
@@ -658,7 +676,8 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
         info = info_ad.get(v['ad_id']) or {}
         vids.append({**_fechar(dict(v)), 'etapa': etapa_de.get(v['campaign_id']),
                      'thumb': info.get('thumb'), 'link': info.get('link'),
-                     'ativo': bool(info.get('ativo'))})
+                     'ativo': bool(info.get('ativo')),
+                     'encerrado': bool(info.get('encerrado'))})
     vids.sort(key=lambda v: v['custo'], reverse=True)
 
     total['anterior'] = total_ant
