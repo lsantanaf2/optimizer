@@ -84,7 +84,10 @@ _HIST = {
 
 # Saldo diário e total do perfil lidos no Social Blade em 14/12/2026 (ele só
 # mostra 14 dias). (saldo do dia, total no fim do dia), a partir de 30/11.
-_SB_INICIO = date(2026, 11, 30)
+# O Social Blade fotografa o perfil no começo do dia dele: a linha "13/12"
+# (140.734) é o fim do dia 12 aqui — a API marcava 140.901 na noite de 13/12.
+# Por isso a série entra um dia antes do rótulo dele.
+_SB_INICIO = date(2026, 11, 29)
 _SB = {
     'sorveteiro': [
         (217, 138727), (170, 138897), (168, 139065), (196, 139261), (170, 139431),
@@ -223,9 +226,13 @@ def _garantir_esquema():
             marcas = ','.join(['(%s,%s,%s,%s,\'socialblade\')'] * len(linhas))
             execute(f"INSERT INTO ig_seguidores_dia AS t (slug, dia, total, saldo, fonte) "
                     f"VALUES {marcas} ON CONFLICT (slug, dia) DO UPDATE SET "
-                    f"saldo = COALESCE(t.saldo, EXCLUDED.saldo), "
-                    f"total = COALESCE(t.total, EXCLUDED.total)",
+                    f"saldo = EXCLUDED.saldo, total = EXCLUDED.total",
                     [x for l in linhas for x in l])
+            # 13/12 tinha recebido o saldo do rótulo errado; o total daquele dia
+            # é o da API, então o saldo volta a sair da diferença entre totais.
+            execute("UPDATE ig_seguidores_dia SET saldo = NULL "
+                    "WHERE slug = %s AND dia = '2026-12-13' AND saldo = 124 "
+                    "AND total <> 140734", (slug,))
         # O que veio da planilha fica guardado em coluna própria antes de o
         # número oficial do Business Suite ocupar "novos".
         execute("ALTER TABLE ig_seguidores_dia ADD COLUMN IF NOT EXISTS planilha INTEGER")
@@ -258,14 +265,16 @@ def _ler_crescimento(slug, since, until):
     """[{dia, total, estimado}] — seguidores do perfil no fim de cada dia.
 
     Usa o total gravado. Onde ele falta, anda para trás a partir do dia seguinte
-    descontando o aumento daquele dia (saldo ou, antes de 30/11, o aumento
-    diário da planilha) e marca o ponto como estimado.
+    descontando o aumento daquele dia (saldo ou, antes de 29/11, o aumento
+    diário da planilha, que tem o mesmo dia de atraso do Social Blade) e marca
+    o ponto como estimado.
     """
     from modules.database import fetch_all
     rows = fetch_all("""
-        SELECT dia, total, COALESCE(saldo, planilha) AS aumento
+        SELECT dia, total,
+               COALESCE(saldo, LAG(planilha) OVER (ORDER BY dia DESC)) AS aumento
           FROM ig_seguidores_dia
-         WHERE slug = %s AND dia BETWEEN %s::date AND %s::date + 1
+         WHERE slug = %s AND dia BETWEEN %s::date AND %s::date + 2
          ORDER BY dia DESC""", (slug, since, until))
     saida, prox = [], None          # prox = (dia, total, aumento) do dia seguinte
     for r in rows:
