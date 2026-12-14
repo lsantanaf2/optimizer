@@ -168,14 +168,22 @@
     <div class="funil" id="funil"></div>
 
     <div class="card">
-      <div class="card-t"><span>C1 · Posts turbinados</span><span class="dim" id="posts-info"></span></div>
+      <div class="card-t"><span>C1 · Posts turbinados</span>
+        <div class="seg" id="f-posts">
+          <button data-f="ativos" class="on">Rodando agora</button>
+          <button data-f="pausados">Pausados no período</button>
+          <button data-f="historico">Histórico completo</button>
+        </div></div>
+      <div class="note" id="posts-info" style="margin:0 0 12px"></div>
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th class="l">Post</th><th>Investido</th><th>Seguidores</th><th>Custo / seguidor</th>
-          <th>Período anterior</th><th>Variação</th><th>Seguidores / dia</th><th class="l">Avaliação</th>
+          <th class="l">Post</th><th>Investido</th><th>Visitas ao perfil</th><th>Custo / visita</th>
+          <th>Seguidores</th><th>Custo / seguidor</th><th class="so-per">Custo / seg. anterior</th>
+          <th class="so-per">Variação</th><th class="so-per">Seguidores / dia</th><th class="l">Avaliação</th>
         </tr></thead>
         <tbody id="tb-posts"></tbody>
       </table></div>
+      <button class="btn" id="b-mais-posts" style="display:none;margin-top:12px"></button>
       <div class="note" id="criterio"></div>
     </div>
 
@@ -465,27 +473,70 @@ function midia(x, titulo) {
   return `<div class="post">${img}<div>${t}<small><span class="st ${x.ativo ? 'on' : ''}">● ${x.ativo ? 'rodando agora' : x.encerrado ? 'encerrado' : 'pausado'}</span>${x.criado ? ` · criado em ${x.criado.split('-').reverse().join('/')}` : ''}</small></div></div>`;
 }
 
+// Mesmo filtro do cartão C2/C3. O histórico vem de outra consulta, só ao clicar.
+const LOTE_POSTS = 30;
+let filtroPost = 'ativos', HISTP = null, histpErro = '', postsTodos = false;
+async function escolherPosts(f) {
+  filtroPost = f; postsTodos = false;
+  renderPosts();
+  if (f !== 'historico' || HISTP) return;
+  histpErro = '';
+  try {
+    const r = await fetch(`/api/dash/seguidores/${SLUG}/posts` + (T ? '?t=' + encodeURIComponent(T) : ''));
+    const j = await r.json();
+    if (!j.success) throw new Error(j.error || 'erro');
+    HISTP = j.posts;
+  } catch (e) { histpErro = e.message; }
+  renderPosts();
+}
+
 function renderPosts() {
-  const c = D.conta;
-  document.getElementById('posts-info').textContent =
-    `melhor custo por seguidor primeiro · ideal: até ${brl(c.cps_ideal)}`;
-  document.getElementById('tb-posts').innerHTML = D.posts.map(p => {
+  const c = D.conta, hist = filtroPost === 'historico';
+  const ativos = D.posts.filter(p => p.ativo), pausados = D.posts.filter(p => !p.ativo && p.custo > 0);
+  const lista = hist ? (HISTP || []) : filtroPost === 'ativos' ? ativos : pausados;
+  const n = {ativos: ativos.length, pausados: pausados.length, historico: HISTP ? HISTP.length : null};
+  const nome = {ativos:'Rodando agora', pausados:'Pausados no período', historico:'Histórico completo'};
+  document.querySelectorAll('#f-posts button').forEach(b => {
+    const k = b.dataset.f;
+    b.classList.toggle('on', k === filtroPost);
+    b.textContent = nome[k] + (n[k] == null ? '' : ` (${n[k]})`);
+  });
+  document.querySelectorAll('.so-per').forEach(th => th.style.display = hist ? 'none' : '');
+  const per = `${dm(D.periodo.since)} a ${dm(D.periodo.until)}`;
+  document.getElementById('posts-info').textContent = {
+    ativos: `Posts no ar agora · números de ${per} · melhor custo por seguidor primeiro`,
+    pausados: `Posts que gastaram entre ${per} e já não estão no ar · melhor custo por seguidor primeiro`,
+    historico: 'Todos os posts que já foram turbinados · números desde o início de cada um · maior investimento primeiro'}[filtroPost];
+  const vazio = hist && !HISTP ? (histpErro ? 'Não foi possível carregar: ' + esc(histpErro) : 'Carregando o histórico da Meta…')
+    : {ativos:'Nenhum post turbinado no ar com gasto neste período.',
+       pausados:'Nenhum post pausado gastou neste período. Veja o Histórico completo.',
+       historico:'Nenhum post turbinado encontrado.'}[filtroPost];
+  const vis = postsTodos ? lista : lista.slice(0, LOTE_POSTS);
+  document.getElementById('tb-posts').innerHTML = vis.map(p => {
     const tem = p.custo > 0;
     return `<tr class="${tem ? '' : 'fora'}">
       <td class="l">${midia(p, p.titulo)}</td>
       <td>${tem ? brl(p.custo) : '—'}</td>
+      <td><b>${tem ? int(p.visitas) : '—'}</b></td>
+      <td>${tem ? brl(p.custo_visita) : '—'}</td>
       <td>${tem ? int(p.seguidores) : '—'}</td>
-      <td class="num"><b>${tem ? brl(p.cps) : '—'}</b></td>
+      <td class="num"><b>${tem ? brl(p.cps) : '—'}</b></td>` + (hist ? '' : `
       <td class="dim">${p.custo_anterior > 0 ? brl(p.cps_anterior) : '—'}</td>
       <td>${tem && p.custo_anterior > 0 ? delta(p.cps, p.cps_anterior, true) : '<span class="dim">—</span>'}</td>
-      <td>${spark(p.por_dia)}</td>
-      <td class="l">${chip(tem ? p.selo : 'sem')}</td></tr>`;
-  }).join('') || '<tr><td class="l dim" colspan="8">Nenhum post turbinado com gasto neste período.</td></tr>';
+      <td>${spark(p.por_dia)}</td>`) + `
+      <td class="l">${hist && !p.selo ? '<span class="dim">sem dado</span>' : chip(tem ? p.selo : 'sem')}</td></tr>`;
+  }).join('') || `<tr><td class="l dim" colspan="10">${vazio}</td></tr>`;
+  const mais = document.getElementById('b-mais-posts');
+  mais.style.display = lista.length > vis.length ? '' : 'none';
+  mais.textContent = `Mostrar todos (${lista.length})`;
   document.getElementById('criterio').innerHTML =
     `<b>Avaliação:</b> custo por seguidor do post (seguidores que a Meta atribui ao anúncio) contra o ideal de ${brl(c.cps_ideal)}. ` +
     `${chip('manter')} até o ideal · ${chip('observar')} até ${Math.round((c.tolerancia - 1) * 100)}% acima · ` +
     `${chip('trocar')} mais que isso, ou nenhum seguidor · ${chip('pouco_dado')} menos de ${brl(c.gasto_minimo)} no período.`;
 }
+
+document.querySelectorAll('#f-posts button').forEach(b => b.onclick = () => D && escolherPosts(b.dataset.f));
+document.getElementById('b-mais-posts').onclick = () => { postsTodos = true; renderPosts(); };
 
 // Filtro do cartão C2/C3. "ativos" e "pausados" usam os números do período
 // escolhido lá em cima; "historico" traz tudo que já rodou, vida inteira.

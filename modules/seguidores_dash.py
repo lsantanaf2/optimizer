@@ -478,6 +478,66 @@ def _fetch_videos_historico(cfg, token):
     return saida
 
 
+def _visitas(r):
+    """Visitas ao perfil vindas do anúncio. None quando a Meta não informa."""
+    if r.get('instagram_profile_visits') is not None:
+        return _int(r['instagram_profile_visits'])
+    for x in r.get('results') or []:
+        if 'profile_visit' in (x.get('indicator') or ''):
+            return sum(_int(v.get('value')) for v in x.get('values') or [])
+    return None
+
+
+def _fetch_posts(cfg, token, periodo, filtro):
+    """Posts do C1 num período (ou na vida inteira): uma linha por campanha."""
+    from modules.meta_client import meta_get_paginated
+    rows = meta_get_paginated(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
+        'access_token': token, 'level': 'campaign', 'limit': 200,
+        'fields': 'campaign_id,campaign_name,spend,reach,instagram_profile_follow,'
+                  'instagram_profile_visits,results',
+        'filtering': filtro, **periodo}, timeout=90, max_pages=10)
+    saida = []
+    for r in rows:
+        if _etapa(r.get('campaign_name'), cfg) != 'c1':
+            continue
+        seg = r.get('instagram_profile_follow')
+        saida.append({'campaign_id': r.get('campaign_id', ''),
+                      'titulo': _titulo(r.get('campaign_name', '')),
+                      'gasto': float(r.get('spend') or 0), 'alcance': _int(r.get('reach')),
+                      'seguidores': None if seg is None else _int(seg),
+                      'visitas': _visitas(r)})
+    return saida
+
+
+def _fetch_posts_historico(cfg, token):
+    """Todo post do C1 que já gastou, com miniatura e status de cada um."""
+    posts = {}
+    for termo in cfg['etapas']['c1']:
+        filtro = json.dumps([{'field': 'campaign.name', 'operator': 'CONTAIN',
+                              'value': termo}], separators=(',', ':'))
+        for p in _fetch_posts(cfg, token, {'date_preset': 'maximum'}, filtro):
+            posts[p['campaign_id']] = p
+    ids, info = sorted(posts), {}
+    for i in range(0, len(ids), 80):      # em blocos: os IDs vão na URL
+        info.update(_fetch_anuncios(cfg, token, ids[i:i + 80])['por_campanha'])
+    saida = []
+    for p in posts.values():
+        if p['gasto'] <= 0:
+            continue
+        x = info.get(p['campaign_id']) or {}
+        custo = _com_imposto(p['gasto'])
+        saida.append({**p, 'custo': custo,
+                      'cps': _div(custo, p['seguidores']),
+                      'custo_visita': _div(custo, p['visitas']),
+                      'selo': None if p['seguidores'] is None
+                      else _selo(custo, p['seguidores'], cfg),
+                      'thumb': x.get('thumb'), 'link': x.get('link'),
+                      'criado': x.get('criado'), 'ativo': bool(x.get('ativo')),
+                      'encerrado': bool(x.get('encerrado'))})
+    saida.sort(key=lambda p: p['custo'], reverse=True)
+    return saida
+
+
 def _montar_videos(videos, info_ad, etapa_de=None):
     vids = []
     for v in videos or []:
@@ -525,11 +585,12 @@ def _fetch_anuncios(cfg, token, ids):
         por_ad[a.get('id')] = info
         c = por_camp.setdefault(a.get('campaign_id'),
                                 {'thumb': None, 'link': None, 'ativo': False,
-                                 'encerrado': False})
+                                 'encerrado': False, 'criado': None})
         c['thumb'] = c['thumb'] or info['thumb']
         c['link'] = c['link'] or info['link']
         c['ativo'] = c['ativo'] or info['ativo']
         c['encerrado'] = c['encerrado'] or info['encerrado']
+        c['criado'] = min(filter(None, (c['criado'], info['criado'])), default=None)
 
     # Verba: da campanha quando o orçamento é dela, senão dos conjuntos ativos.
     conjuntos = meta_get_paginated(f'{GRAPH_BASE}/{acct}/adsets', {
@@ -608,7 +669,8 @@ def _selo(custo, seguidores, cfg):
     return 'observar' if cps <= cfg['cps_ideal'] * cfg['tolerancia'] else 'trocar'
 
 
-def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, anuncios):
+def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, anuncios,
+           visitas=None):
     """Junta tudo no formato da tela. Sem I/O, para ser testável."""
     dias = []
     d = datetime.strptime(since, '%Y-%m-%d').date()
@@ -709,7 +771,10 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
         _fechar(c['atual'])
         _fechar(c['anterior'])
         info = info_camp.get(c['campaign_id']) or {}
+        vis = (visitas or {}).get(c['campaign_id'])
         posts.append({
+            'visitas': vis, 'custo_visita': _div(c['atual']['custo'], vis),
+            'criado': info.get('criado'),
             'campaign_id': c['campaign_id'], 'titulo': c['titulo'],
             'thumb': info.get('thumb'), 'link': info.get('link'),
             'ativo': bool(info.get('ativo')), 'encerrado': bool(info.get('encerrado')),
@@ -793,6 +858,28 @@ def seguidores_videos(slug):
     return jsonify({'success': True, 'videos': _montar_videos(videos, info.get('por_ad') or {})})
 
 
+@seguidores_bp.route('/api/dash/seguidores/<slug>/posts')
+def seguidores_posts(slug):
+    """Histórico de posts do C1. Só é pedido quando alguém abre o filtro."""
+    from modules.rate_limiter import check_rate_limit
+    check_rate_limit(f'seguidores-api:{slug}')
+    cfg = _cfg(slug)
+    if not cfg:
+        return jsonify({'success': False, 'error': 'Dashboard não encontrada'}), 404
+    from app import obter_token
+    token = obter_token(cfg['ad_account_id'])
+    if not token:
+        return jsonify({'success': False, 'error': 'Sistema não autenticado na Meta.'}), 502
+    from modules.meta_cache import TTL_CLOSED, get_or_fetch
+    try:
+        posts = get_or_fetch((f'seguidores:{slug}', 'posts_hist'), TTL_CLOSED,
+                             lambda: _fetch_posts_historico(cfg, token))
+    except Exception as e:
+        logger.error(f'[seguidores:{slug}] histórico de posts falhou: {e}')
+        return jsonify({'success': False, 'error': 'Histórico indisponível agora.'}), 502
+    return jsonify({'success': True, 'posts': posts})
+
+
 @seguidores_bp.route('/api/dash/seguidores/<slug>/data')
 def seguidores_data(slug):
     from modules.rate_limiter import check_rate_limit
@@ -857,11 +944,22 @@ def seguidores_data(slug):
             logger.warning(f'[seguidores:{slug}] vídeos falharam: {e}')
             avisos.append('Vídeos de C2 e C3 indisponíveis agora.')
         try:
-            anuncios = get_or_fetch((chave, 'anuncios2', tuple(ids_todas)), TTL_LIVE,
+            anuncios = get_or_fetch((chave, 'anuncios3', tuple(ids_todas)), TTL_LIVE,
                                     lambda: _fetch_anuncios(cfg, token, ids_todas))
         except Exception as e:
             logger.warning(f'[seguidores:{slug}] anúncios falharam: {e}')
             avisos.append('Miniaturas, status e verba indisponíveis agora.')
+
+    visitas = {}
+    if ids_c1:
+        try:
+            visitas = {p['campaign_id']: p['visitas'] for p in get_or_fetch(
+                (chave, 'posts', s_since, s_until), ttl,
+                lambda: _fetch_posts(cfg, token, {'time_range': _tr(s_since, s_until)},
+                                     _so_campanhas(ids_c1)))}
+        except Exception as e:
+            logger.warning(f'[seguidores:{slug}] visitas ao perfil falharam: {e}')
+            avisos.append('Visitas ao perfil indisponíveis agora.')
 
     perfil = None
     try:
@@ -894,7 +992,7 @@ def seguidores_data(slug):
                 diag[dia] = 'ERRO: ' + re.sub(r'access_token=[^&\s]+', 'access_token=***', str(e))
 
     dados = montar(cfg, linhas, s_since, s_until, s_ant, perfil_dias,
-                   alcance, videos, anuncios)
+                   alcance, videos, anuncios, visitas)
     return jsonify({
         'success': True,
         'conta': {'nome': cfg['nome'], 'ig': cfg['ig_username'],
