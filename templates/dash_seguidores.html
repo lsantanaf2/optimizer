@@ -105,6 +105,7 @@
   .chip.observar{color:var(--warn);border-color:rgba(245,185,94,.4);background:rgba(245,185,94,.08)}
   .chip.trocar{color:var(--negative);border-color:rgba(245,94,122,.45);background:rgba(245,94,122,.08)}
   .chip.pouco_dado,.chip.sem{color:var(--text-muted);border-color:var(--stroke)}
+  .sub{display:block;font-size:.68rem;color:var(--text-muted);margin-top:2px}
   .st{font-size:.7rem;color:var(--text-muted)} .st.on{color:var(--positive)}
   .spark{vertical-align:middle}
 
@@ -179,14 +180,21 @@
     </div>
 
     <div class="card">
-      <div class="card-t"><span>C2 e C3 · Vídeos</span><span class="dim">por anúncio, no período</span></div>
+      <div class="card-t"><span>C2 e C3 · Vídeos</span>
+        <div class="seg" id="f-videos">
+          <button data-f="ativos" class="on">Rodando agora</button>
+          <button data-f="pausados">Pausados no período</button>
+          <button data-f="historico">Histórico completo</button>
+        </div></div>
+      <div class="note" id="videos-info" style="margin:0 0 12px"></div>
       <div class="tbl-wrap"><table>
         <thead><tr>
-          <th class="l">Vídeo</th><th>Investido</th><th>ThruPlays</th><th>Custo / ThruPlay</th>
-          <th>Views 50%</th><th>Custo / view 50%</th><th>Salvamentos</th><th>Compart.</th>
+          <th class="l">Vídeo</th><th>Investido</th><th>Plays</th><th>Viu 50%</th><th>Viu 75%</th><th>Viu 95%</th>
+          <th>Custo / view 50%</th><th>ThruPlays</th><th>Custo / ThruPlay</th><th>Salvam.</th><th>Compart.</th>
         </tr></thead>
         <tbody id="tb-videos"></tbody>
       </table></div>
+      <div class="note"><b>Viu 50%, 75% e 95%:</b> de cada 100 plays, quantos chegaram até aquele ponto do vídeo (embaixo, o número de plays). Em vermelho, quem segura bem menos gente que a média da etapa (mais de 20% abaixo).</div>
     </div>
 
     <div class="note" id="rodape"></div>
@@ -454,7 +462,7 @@ function midia(x, titulo) {
   const thumb = linkOk(x.thumb), link = linkOk(x.link);
   const img = thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="ph"></span>';
   const t = link ? `<a href="${esc(link)}" target="_blank" rel="noopener">${esc(titulo)}</a>` : esc(titulo);
-  return `<div class="post">${img}<div>${t}<small><span class="st ${x.ativo ? 'on' : ''}">● ${x.ativo ? 'rodando agora' : x.encerrado ? 'encerrado' : 'pausado'}</span></small></div></div>`;
+  return `<div class="post">${img}<div>${t}<small><span class="st ${x.ativo ? 'on' : ''}">● ${x.ativo ? 'rodando agora' : x.encerrado ? 'encerrado' : 'pausado'}</span>${x.criado ? ` · criado em ${x.criado.split('-').reverse().join('/')}` : ''}</small></div></div>`;
 }
 
 function renderPosts() {
@@ -479,20 +487,70 @@ function renderPosts() {
     `${chip('trocar')} mais que isso, ou nenhum seguidor · ${chip('pouco_dado')} menos de ${brl(c.gasto_minimo)} no período.`;
 }
 
+// Filtro do cartão C2/C3. "ativos" e "pausados" usam os números do período
+// escolhido lá em cima; "historico" traz tudo que já rodou, vida inteira.
+let filtroVideo = 'ativos', HIST = null, histErro = '';
+async function escolherVideos(f) {
+  filtroVideo = f;
+  renderVideos();
+  if (f !== 'historico' || HIST) return;
+  histErro = '';
+  try {
+    const r = await fetch(`/api/dash/seguidores/${SLUG}/videos` + (T ? '?t=' + encodeURIComponent(T) : ''));
+    const j = await r.json();
+    if (!j.success) throw new Error(j.error || 'erro');
+    HIST = j.videos;
+  } catch (e) { histErro = e.message; }
+  renderVideos();
+}
+
+const pct = v => v == null ? '—' : Number(v).toLocaleString('pt-BR', {maximumFractionDigits:1}) + '%';
+
 function renderVideos() {
+  const hist = filtroVideo === 'historico';
+  const base = hist ? (HIST || []) : D.videos;
+  const mostra = {ativos: v => v.ativo, pausados: v => !v.ativo, historico: () => true}[filtroVideo];
+  const n = {ativos: D.videos.filter(v => v.ativo).length, pausados: D.videos.filter(v => !v.ativo).length,
+             historico: HIST ? HIST.length : null};
+  const nome = {ativos:'Rodando agora', pausados:'Pausados no período', historico:'Histórico completo'};
+  document.querySelectorAll('#f-videos button').forEach(b => {
+    const k = b.dataset.f;
+    b.classList.toggle('on', k === filtroVideo);
+    b.textContent = nome[k] + (n[k] == null ? '' : ` (${n[k]})`);
+  });
+  const per = `${dm(D.periodo.since)} a ${dm(D.periodo.until)}`;
+  document.getElementById('videos-info').textContent = {
+    ativos: `Vídeos no ar agora · números de ${per}`,
+    pausados: `Vídeos que gastaram entre ${per} e já não estão no ar`,
+    historico: 'Todos os vídeos que já rodaram · números desde o início de cada um, sem depender do período'}[filtroVideo];
+
   const linhas = [];
   for (const k of ['c2', 'c3']) {
-    const vs = D.videos.filter(v => v.etapa === k);
+    const todos = base.filter(v => v.etapa === k), vs = todos.filter(mostra);
     if (!vs.length) continue;
-    linhas.push(`<tr class="grupo"><td colspan="8">${k.toUpperCase()} · ${vs.length} vídeo(s)</td></tr>`);
+    const plays = todos.reduce((a, v) => a + v.plays, 0);
+    const med = {};
+    for (const p of [50, 75, 95]) med[p] = plays ? todos.reduce((a, v) => a + v['views' + p], 0) / plays * 100 : null;
+    const ret = (v, p) => {
+      const r = v['ret' + p], ruim = r != null && med[p] != null && todos.length > 1 && r < med[p] * .8;
+      return `<td><b class="${ruim ? 'bad' : ''}">${pct(r)}</b><small class="sub">${int(v['views' + p])}</small></td>`;
+    };
+    linhas.push(`<tr class="grupo"><td colspan="11">${k.toUpperCase()} · ${vs.length} vídeo(s) · média da etapa: ` +
+      [50, 75, 95].map(p => `${p}% → ${pct(med[p])}`).join(' · ') + '</td></tr>');
     for (const v of vs) linhas.push(`<tr>
-      <td class="l">${midia(v, v.nome)}</td><td>${brl(v.custo)}</td><td>${int(v.thruplays)}</td>
-      <td class="num"><b>${brl(v.custo_thruplay)}</b></td><td>${int(v.views50)}</td>
-      <td>${brl(v.custo_view50)}</td><td>${int(v.salvos)}</td><td>${int(v.compart)}</td></tr>`);
+      <td class="l">${midia(v, v.nome)}</td><td>${brl(v.custo)}</td><td>${int(v.plays)}</td>
+      ${ret(v, 50)}${ret(v, 75)}${ret(v, 95)}<td>${brl(v.custo_view50)}</td>
+      <td>${int(v.thruplays)}</td><td class="num"><b>${brl(v.custo_thruplay)}</b></td>
+      <td>${int(v.salvos)}</td><td>${int(v.compart)}</td></tr>`);
   }
+  const vazio = hist && !HIST ? (histErro ? 'Não foi possível carregar: ' + esc(histErro) : 'Carregando o histórico da Meta…')
+    : {ativos:'Nenhum vídeo de C2 ou C3 no ar com gasto neste período.',
+       pausados:'Nenhum vídeo pausado gastou neste período. Veja o Histórico completo.',
+       historico:'Nenhum vídeo de C2 ou C3 encontrado.'}[filtroVideo];
   document.getElementById('tb-videos').innerHTML = linhas.join('') ||
-    '<tr><td class="l dim" colspan="8">Nenhum vídeo de C2 ou C3 com gasto neste período.</td></tr>';
+    `<tr><td class="l dim" colspan="11">${vazio}</td></tr>`;
 }
+document.querySelectorAll('#f-videos button').forEach(b => b.onclick = () => D && escolherVideos(b.dataset.f));
 
 // Texto no formato do relatório enviado no grupo. "Ações realizadas" fica para
 // quem envia escrever.

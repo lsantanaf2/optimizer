@@ -369,6 +369,22 @@ _CAMPOS = ('spend,impressions,reach,instagram_profile_follow,actions,'
            'video_thruplay_watched_actions,video_p50_watched_actions')
 
 
+_CAMPOS_VIDEO = (f'{_CAMPOS},video_play_actions,video_p75_watched_actions,'
+                 'video_p95_watched_actions')
+
+
+def _metricas_video(r):
+    """Métricas do anúncio mais a retenção: de quem deu play, quantos por cento
+    chegaram a 50, 75 e 95% do vídeo."""
+    m = _metricas(r)
+    m['plays'] = _acao(r.get('video_play_actions'), 'video_view')
+    m['views75'] = _acao(r.get('video_p75_watched_actions'), 'video_view')
+    m['views95'] = _acao(r.get('video_p95_watched_actions'), 'video_view')
+    for p in (50, 75, 95):
+        m[f'ret{p}'] = round(m[f'views{p}'] / m['plays'] * 100, 1) if m['plays'] else None
+    return m
+
+
 def _metricas(r):
     acoes = r.get('actions')
     return {
@@ -432,10 +448,49 @@ def _fetch_videos(cfg, since, until, token, ids):
     from modules.meta_client import meta_get_paginated
     rows = meta_get_paginated(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
         'access_token': token, 'level': 'ad',
-        'fields': f'ad_id,ad_name,campaign_id,{_CAMPOS}', 'limit': 500,
+        'fields': f'ad_id,ad_name,campaign_id,{_CAMPOS_VIDEO}', 'limit': 500,
         'filtering': _so_campanhas(ids), 'time_range': _tr(since, until)}, timeout=60)
     return [{'ad_id': r.get('ad_id', ''), 'nome': r.get('ad_name', ''),
-             'campaign_id': r.get('campaign_id', ''), **_metricas(r)} for r in rows]
+             'campaign_id': r.get('campaign_id', ''), **_metricas_video(r)} for r in rows]
+
+
+def _fetch_videos_historico(cfg, token):
+    """Todo vídeo de C2 e C3 que já gastou, com o resultado da vida inteira."""
+    from modules.meta_client import meta_get_paginated
+    rows = []
+    for etapa in ('c2', 'c3'):
+        for termo in cfg['etapas'][etapa]:
+            rows += meta_get_paginated(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
+                'access_token': token, 'level': 'ad', 'date_preset': 'maximum',
+                'fields': f'ad_id,ad_name,campaign_id,campaign_name,{_CAMPOS_VIDEO}',
+                'filtering': json.dumps([{'field': 'campaign.name', 'operator': 'CONTAIN',
+                                          'value': termo.upper()}], separators=(',', ':')),
+                'limit': 100}, timeout=90, max_pages=10)
+    vistos, saida = set(), []
+    for r in rows:
+        etapa = _etapa(r.get('campaign_name'), cfg)
+        if etapa not in ('c2', 'c3') or r.get('ad_id') in vistos:
+            continue
+        vistos.add(r.get('ad_id'))
+        saida.append({'ad_id': r.get('ad_id', ''), 'nome': r.get('ad_name', ''),
+                      'campaign_id': r.get('campaign_id', ''), 'etapa': etapa,
+                      **_metricas_video(r)})
+    return saida
+
+
+def _montar_videos(videos, info_ad, etapa_de=None):
+    vids = []
+    for v in videos or []:
+        if v['gasto'] <= 0:
+            continue
+        info = info_ad.get(v['ad_id']) or {}
+        vids.append({**_fechar(dict(v)), 'etapa': v.get('etapa') or (etapa_de or {}).get(v['campaign_id']),
+                     'thumb': info.get('thumb'), 'link': info.get('link'),
+                     'criado': info.get('criado'),
+                     'ativo': bool(info.get('ativo')),
+                     'encerrado': bool(info.get('encerrado'))})
+    vids.sort(key=lambda v: v['custo'], reverse=True)
+    return vids
 
 
 def _terminou(agora, *fins):
@@ -455,7 +510,7 @@ def _fetch_anuncios(cfg, token, ids):
     agora = fetch_one('SELECT NOW() AS agora')['agora']
     ads = meta_get_paginated(f'{GRAPH_BASE}/{acct}/ads', {
         'access_token': token, 'limit': 200, 'filtering': _so_campanhas(ids),
-        'fields': 'campaign_id,effective_status,adset{end_time},campaign{stop_time},'
+        'fields': 'campaign_id,effective_status,created_time,adset{end_time},campaign{stop_time},'
                   'creative{thumbnail_url,instagram_permalink_url}'},
         timeout=60, max_pages=5)
     por_camp, por_ad = {}, {}
@@ -465,6 +520,7 @@ def _fetch_anuncios(cfg, token, ids):
         fim = _terminou(agora, (a.get('adset') or {}).get('end_time'),
                         (a.get('campaign') or {}).get('stop_time'))
         info = {'thumb': cr.get('thumbnail_url'), 'link': cr.get('instagram_permalink_url'),
+                'criado': (a.get('created_time') or '')[:10] or None,
                 'ativo': ligado and not fim, 'encerrado': ligado and fim}
         por_ad[a.get('id')] = info
         c = por_camp.setdefault(a.get('campaign_id'),
@@ -669,16 +725,7 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
 
     etapa_de = {c['campaign_id']: c['etapa'] for c in campanhas.values()}
     info_ad = (anuncios or {}).get('por_ad') or {}
-    vids = []
-    for v in videos or []:
-        if v['gasto'] <= 0:
-            continue
-        info = info_ad.get(v['ad_id']) or {}
-        vids.append({**_fechar(dict(v)), 'etapa': etapa_de.get(v['campaign_id']),
-                     'thumb': info.get('thumb'), 'link': info.get('link'),
-                     'ativo': bool(info.get('ativo')),
-                     'encerrado': bool(info.get('encerrado'))})
-    vids.sort(key=lambda v: v['custo'], reverse=True)
+    vids = _montar_videos(videos, info_ad, etapa_de)
 
     total['anterior'] = total_ant
     return {'total': total, 'etapas': etapas, 'perfil_periodo': perfil,
@@ -718,6 +765,32 @@ def _data(txt, padrao):
         return datetime.strptime((txt or '')[:10], '%Y-%m-%d').date()
     except ValueError:
         return padrao
+
+
+@seguidores_bp.route('/api/dash/seguidores/<slug>/videos')
+def seguidores_videos(slug):
+    """Histórico de vídeos de C2 e C3. Só é pedido quando alguém abre o filtro."""
+    from modules.rate_limiter import check_rate_limit
+    check_rate_limit(f'seguidores-api:{slug}')
+    cfg = _cfg(slug)
+    if not cfg:
+        return jsonify({'success': False, 'error': 'Dashboard não encontrada'}), 404
+    from app import obter_token
+    token = obter_token(cfg['ad_account_id'])
+    if not token:
+        return jsonify({'success': False, 'error': 'Sistema não autenticado na Meta.'}), 502
+    from modules.meta_cache import TTL_CLOSED, TTL_LIVE, get_or_fetch
+    chave = f'seguidores:{slug}'
+    try:
+        videos = get_or_fetch((chave, 'videos_hist'), TTL_CLOSED,
+                              lambda: _fetch_videos_historico(cfg, token))
+        ids = sorted({v['campaign_id'] for v in videos})
+        info = get_or_fetch((chave, 'anuncios2', tuple(ids)), TTL_LIVE,
+                            lambda: _fetch_anuncios(cfg, token, ids)) if ids else {}
+    except Exception as e:
+        logger.error(f'[seguidores:{slug}] histórico de vídeos falhou: {e}')
+        return jsonify({'success': False, 'error': 'Histórico indisponível agora.'}), 502
+    return jsonify({'success': True, 'videos': _montar_videos(videos, info.get('por_ad') or {})})
 
 
 @seguidores_bp.route('/api/dash/seguidores/<slug>/data')
@@ -778,13 +851,13 @@ def seguidores_data(slug):
             logger.warning(f'[seguidores:{slug}] alcance falhou: {e}')
             avisos.append('Alcance indisponível agora.')
         try:
-            videos = get_or_fetch((chave, 'videos', s_since, s_until), ttl,
+            videos = get_or_fetch((chave, 'videos2', s_since, s_until), ttl,
                                   lambda: _fetch_videos(cfg, s_since, s_until, token, ids_video))
         except Exception as e:
             logger.warning(f'[seguidores:{slug}] vídeos falharam: {e}')
             avisos.append('Vídeos de C2 e C3 indisponíveis agora.')
         try:
-            anuncios = get_or_fetch((chave, 'anuncios', tuple(ids_todas)), TTL_LIVE,
+            anuncios = get_or_fetch((chave, 'anuncios2', tuple(ids_todas)), TTL_LIVE,
                                     lambda: _fetch_anuncios(cfg, token, ids_todas))
         except Exception as e:
             logger.warning(f'[seguidores:{slug}] anúncios falharam: {e}')
