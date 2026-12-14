@@ -408,3 +408,32 @@ def seguidores_data(slug):
         'diagnostico': {'action_types': sorted(set(fechadas['tipos']) | set(atual['tipos']))},
         'gerado_em': datetime.now(BR_TZ).isoformat(),
     })
+
+
+@seguidores_bp.route('/api/dash/seguidores/<slug>/sonda')
+def seguidores_sonda(slug):
+    """Diagnóstico (só logado): em que campo a Meta devolve os seguidores."""
+    from flask import session
+    if not session.get('user_id'):
+        return jsonify({'success': False}), 403
+    cfg = _cfg(slug)
+    from app import obter_token
+    from modules.meta_client import meta_get
+    token = obter_token(cfg['ad_account_id'])
+    hoje = _hoje()
+    tr = json.dumps({'since': (hoje - timedelta(days=7)).isoformat(),
+                     'until': (hoje - timedelta(days=1)).isoformat()},
+                    separators=(',', ':'))
+    saida = {}
+    candidatos = request.args.get('f', 'actions,results|instagram_profile_follows|'
+                                  'instagram_profile_follow|instagram_profile_follow_v2|'
+                                  'instagram_follows|instagram_profile_visits').split('|')
+    for campo in candidatos:
+        try:
+            r = meta_get(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
+                'access_token': token, 'level': 'account',
+                'fields': f'spend,{campo}', 'time_range': tr}, timeout=60)
+            saida[campo] = r.get('data')
+        except Exception as e:
+            saida[campo] = f'ERRO: {str(e)[:200]}'
+    return jsonify(saida)
