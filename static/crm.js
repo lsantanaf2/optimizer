@@ -750,6 +750,49 @@ const CRM = (() => {
         return texto ? `${base}?text=${encodeURIComponent(texto)}` : base;
     }
 
+    // Conversa na ficha. Busca à parte: a ficha abre sem esperar por ela.
+    const CONVERSA_MS = 20000;
+    let conversaDe = null;      // lead cuja conversa está na tela
+    let conversaVista = '';     // o que já foi desenhado: sem novidade, não mexe na rolagem
+    let conversaBuscando = null;
+
+    async function carregarConversa() {
+        const caixa = $('#ml-conversa');
+        if (!caixa || !leadAberto) return;
+        const id = leadAberto.lead.id;
+        if (conversaDe !== id) {
+            conversaDe = id;
+            conversaVista = '';
+            caixa.innerHTML = '<div class="vazia">Carregando…</div>';
+        }
+        if (conversaBuscando === id) return;
+        conversaBuscando = id;
+        let msgs = null;
+        let erro = '';
+        try {
+            msgs = (await api(`/api/crm/leads/${id}/conversa`)).mensagens || [];
+        } catch (e) {
+            erro = e.message;
+        } finally {
+            if (conversaBuscando === id) conversaBuscando = null;
+        }
+        // Trocou de lead enquanto buscava: esta resposta é de outra pessoa.
+        if (!leadAberto || leadAberto.lead.id !== id || conversaDe !== id) return;
+        if (!msgs) {
+            // Falha numa atualização não apaga o que já estava na tela.
+            if (!conversaVista) caixa.innerHTML = `<div class="vazia">${esc(erro)}</div>`;
+            return;
+        }
+        const assinatura = JSON.stringify(msgs);
+        if (assinatura === conversaVista) return;
+        const noFim = !conversaVista || caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 40;
+        conversaVista = assinatura;
+        caixa.innerHTML = msgs.map(m => `<div class="msg ${m.de_mim ? 'minha' : ''}">${esc(m.texto)}<span
+            class="quando">${m.de_mim ? 'Você · ' : ''}${fmtData(m.ts * 1000)}</span></div>`).join('')
+            || '<div class="vazia">Nenhuma mensagem desde 14/12/2026, quando a gravação foi ligada.</div>';
+        if (noFim) caixa.scrollTop = caixa.scrollHeight;
+    }
+
     // Envio pelo número business, sem sair do CRM. O lead fica preso na
     // abertura da janela: trocar de ficha no meio não muda o destinatário.
     let envioPara = null;
@@ -802,6 +845,7 @@ const CRM = (() => {
         if (data.lead) substituirLead(data.lead);
         render();
         await recarregarFicha(id);
+        carregarConversa();
     }
 
     function abrirMensagens() {
@@ -859,6 +903,7 @@ const CRM = (() => {
             renderFicha();
             $('#n-texto').value = '';
             $('#modal-lead').classList.add('open');
+            carregarConversa();
             document.body.style.overflow = 'hidden';
             // O endereço passa a apontar para o lead: dá para recarregar a
             // página ou mandar o link para alguém da equipe.
@@ -874,6 +919,7 @@ const CRM = (() => {
         document.body.style.overflow = '';
         leadAberto = null;
         painelAberto = null;
+        conversaDe = null;
         history.replaceState(null, '', location.pathname);
     }
 
@@ -2124,6 +2170,7 @@ const CRM = (() => {
         });
         poll();
         pollTimer = setInterval(poll, POLL_MS);
+        setInterval(() => { if (leadAberto && !document.hidden) carregarConversa(); }, CONVERSA_MS);
     }
 
     document.addEventListener('DOMContentLoaded', init);

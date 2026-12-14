@@ -21,6 +21,7 @@ Rotas:
   GET    /api/crm/leads/<id>                — ficha completa + histórico
   PATCH  /api/crm/leads/<id>                — qualificação/ficha
   POST   /api/crm/leads/<id>/mover          — etapa/status (+ valor e retorno)
+  GET    /api/crm/leads/<id>/conversa       — mensagens trocadas no número business
   POST   /api/crm/leads/<id>/whatsapp       — envia pelo número business e registra
   POST   /api/crm/leads/<id>/contato        — tentativa de contato (+ quando tentar de novo)
   POST   /api/crm/leads/<id>/call           — agenda ou remarca a call, com data e hora
@@ -47,6 +48,7 @@ from datetime import datetime, timedelta
 from functools import wraps
 from urllib.parse import urlparse
 
+import requests
 from flask import (
     Blueprint, abort, jsonify, make_response, redirect, render_template,
     request, session, url_for,
@@ -759,6 +761,24 @@ def api_registrar_contato(lead_id):
     if not lead:
         return jsonify({'error': 'lead não encontrado'}), 404
     return jsonify({'lead': _lead_json(lead)})
+
+
+@crm_bp.route('/api/crm/leads/<lead_id>/conversa')
+@_login_required
+def api_conversa(lead_id):
+    """Separada da ficha de propósito: o Evolution lento ou fora do ar não
+    pode segurar a abertura do lead."""
+    if not whatsapp_evo.habilitado():
+        return jsonify({'error': 'WhatsApp não está configurado no servidor.'}), 503
+    lead = core.obter_lead(lead_id)
+    if not lead:
+        return jsonify({'error': 'lead não encontrado'}), 404
+    try:
+        mensagens = whatsapp_evo.conversa(lead.get('whatsapp_e164'))
+    except (requests.RequestException, ValueError) as e:
+        logger.warning('[CRM] conversa indisponível lead=%s: %s', lead_id, type(e).__name__)
+        return jsonify({'error': 'Não consegui ler a conversa agora.'}), 502
+    return jsonify({'mensagens': mensagens})
 
 
 @crm_bp.route('/api/crm/leads/<lead_id>/whatsapp', methods=['POST'])

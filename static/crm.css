@@ -490,6 +490,20 @@
 .nota-compor { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 16px; }
 .nota-compor .crm-btn { flex: none; }
 
+.crm-conversa {
+    max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+    background: var(--card-bg); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm); padding: 11px;
+}
+.crm-conversa .vazia { font-size: 12.5px; color: var(--text-muted); }
+.crm-conversa .msg {
+    max-width: 82%; align-self: flex-start; padding: 7px 10px; border-radius: 10px;
+    background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.crm-conversa .msg.minha { align-self: flex-end; border-color: var(--border); }
+.crm-conversa .msg .quando { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
 .crm-timeline { list-style: none; margin: 0; padding: 0; }
 .crm-timeline li { display: flex; gap: 10px; padding: 0 0 13px; }
 .crm-timeline li:last-child { padding-bottom: 0; }

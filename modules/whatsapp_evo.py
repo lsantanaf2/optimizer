@@ -79,3 +79,110 @@ def enviar_texto(destino, texto):
         return True, ((r.json().get('key') or {}).get('id'))
     except ValueError:
         return True, None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Leitura de conversa
+# ─────────────────────────────────────────────────────────────────────────────
+# O Evolution só guarda mensagens desde 14/12/2026 (DATABASE_SAVE_* no compose
+# da stack). Mídia não é guardada: vem o tipo e a legenda, não o arquivo.
+
+TIMEOUT_LEITURA = 8
+
+
+def jids_do_telefone(telefone):
+    """Endereços possíveis de um número no WhatsApp.
+
+    Celular brasileiro pode estar registrado com ou sem o nono dígito,
+    conforme o DDD e a idade da conta. São a mesma pessoa.
+    """
+    n = ''.join(c for c in str(telefone or '') if c.isdigit())
+    if not n:
+        return []
+    numeros = [n]
+    if n.startswith('55') and len(n) == 13 and n[4] == '9':
+        numeros.append(n[:4] + n[5:])
+    elif n.startswith('55') and len(n) == 12 and n[4] in '6789':
+        numeros.append(n[:4] + '9' + n[4:])
+    return [f'{x}@s.whatsapp.net' for x in numeros]
+
+
+def _buscar(jid, limite):
+    # remoteJid E remoteJidAlt, sempre os dois: no Evolution a busca é um OU, e
+    # um campo ausente vira condição vazia, que casa com a conversa de todo mundo.
+    r = requests.post(
+        f'{_base()}/chat/findMessages/{instancia()}',
+        headers={'apikey': _chave(), 'Content-Type': 'application/json'},
+        json={'where': {'key': {'remoteJid': jid, 'remoteJidAlt': jid}},
+              'page': 1, 'offset': limite},
+        timeout=TIMEOUT_LEITURA,
+    )
+    r.raise_for_status()
+    return ((r.json().get('messages') or {}).get('records')) or []
+
+
+_MIDIA = {
+    'imageMessage': '📷 Foto', 'videoMessage': '🎥 Vídeo', 'audioMessage': '🎤 Áudio',
+    'documentMessage': '📄 Documento', 'stickerMessage': 'Figurinha',
+    'contactMessage': '👤 Contato', 'contactsArrayMessage': '👤 Contatos',
+    'locationMessage': '📍 Localização',
+}
+_IGNORAR = {'reactionMessage', 'protocolMessage', 'senderKeyDistributionMessage',
+            'pollUpdateMessage', 'editedMessage'}
+
+
+def _texto(registro):
+    """Texto legível da mensagem, ou None para o que não é conversa."""
+    tipo = registro.get('messageType')
+    if tipo in _IGNORAR:
+        return None
+    m = registro.get('message') or {}
+    if m.get('conversation'):
+        return m['conversation']
+    for chave, rotulo in _MIDIA.items():
+        if chave in m or tipo == chave:
+            c = m.get(chave) if isinstance(m.get(chave), dict) else {}
+            extra = c.get('caption') or (c.get('fileName') if chave == 'documentMessage' else None)
+            return f'{rotulo}: {extra}' if extra else rotulo
+    return 'Mensagem de um tipo que o CRM não mostra'
+
+
+def conversa(telefone, limite=50):
+    """Últimas mensagens trocadas com o número, da mais antiga para a mais nova.
+
+    Erro de rede ou HTTP sobe como requests.RequestException.
+    """
+    telefones = set(jids_do_telefone(telefone))
+    achadas = {}
+    lids = set()
+
+    def guardar(registros, permitidos):
+        for reg in registros:
+            key = reg.get('key') or {}
+            jid, alt = key.get('remoteJid') or '', key.get('remoteJidAlt') or ''
+            # Conferência própria, sem confiar no filtro do Evolution.
+            if jid not in permitidos and alt not in permitidos:
+                continue
+            if any(x.endswith('@g.us') for x in (jid, alt)):
+                continue
+            # Um telefone diferente no par quer dizer outra pessoa.
+            if any(x.endswith('@s.whatsapp.net') and x not in telefones for x in (jid, alt)):
+                continue
+            lids.update(x for x in (jid, alt) if x.endswith('@lid'))
+            achadas[key.get('id') or reg.get('id')] = reg
+
+    for jid in sorted(telefones):
+        guardar(_buscar(jid, limite), telefones)
+    # Parte das mensagens pode trazer só o código interno (@lid), sem o número.
+    for lid in sorted(lids)[:2]:
+        guardar(_buscar(lid, limite), {lid})
+
+    saida = []
+    for ident, reg in achadas.items():
+        texto = _texto(reg)
+        if texto is None:
+            continue
+        saida.append({'id': ident, 'de_mim': bool((reg.get('key') or {}).get('fromMe')),
+                      'texto': texto, 'ts': int(reg.get('messageTimestamp') or 0)})
+    saida.sort(key=lambda m: m['ts'])
+    return saida[-limite:]
