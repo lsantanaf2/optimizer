@@ -715,6 +715,13 @@ def dash_list():
         for slug, cfg in PERPETUOS.items()
     ]
     from modules.seguidores_dash import CONTAS as SEGUIDORES
+    from modules.dash_links import garantir_token, token_do_link
+    for slug in SEGUIDORES:
+        try:
+            if not token_do_link(f'seguidores:{slug}'):
+                garantir_token(f'seguidores:{slug}')
+        except Exception as e:
+            logger.warning(f'[dash] link de seguidores:{slug} não criado: {e}')
     seguidores = [
         {'slug': slug,
          'nome': cfg.get('nome', slug),

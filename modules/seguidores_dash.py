@@ -1,30 +1,38 @@
 """
-Dash de ganho de seguidores — etapa C1 (posts turbinados para o perfil).
+Dash de distribuição de conteúdo — funil C1 → C2 → C3 e ganho de seguidores.
 
-Reproduz a análise que era feita à mão: para cada post turbinado, quanto foi
-gasto na semana, quantos seguidores vieram dele e o custo por seguidor, contra a
-semana anterior. Serve para decidir quais posts manter e quais trocar.
+Substitui o relatório que era montado à mão (gerenciador + Social Blade):
+valor gasto com imposto, seguidores novos do perfil, custo por seguidor,
+alcance, melhores posts ativos e os vídeos de C2 e C3.
 
-Fontes:
-  1. Ads API, nível campanha, uma linha por campanha × semana (time_increment=7
-     a partir de uma segunda-feira). Cada post turbinado é uma campanha cujo
-     nome começa com "Post do Instagram:" (ou "DIST: Post do Instagram:").
-  2. Ads API, /ads: miniatura, link do post e status de veiculação.
-  3. IG Graph: total de seguidores hoje e novos seguidores por dia (últimos 30
-     dias — limite da Meta; exige instagram_manage_insights e degrada sem ele).
+Etapas, pelo nome da campanha:
+  C1 — posts turbinados ("Post do Instagram: ...", "DIST: Post do Instagram: ...")
+  C2 — campanha com [C2] no nome
+  C3 — campanha com [C3] no nome
 
-Peso na API (ver docs/auditoria-meta-api-2026-12-05.md): uma abertura com o
-cache vazio faz ~5 chamadas. As semanas fechadas ficam 6 h em cache e só a
-semana corrente volta à Meta a cada 10 min. Não há ?refresh= público.
+Dois números de seguidores, que NÃO são a mesma coisa:
+  * do perfil  — crescimento líquido do perfil no dia (entrou menos saiu, todas
+    as origens). É o do relatório. Vem da tabela ig_seguidores_dia: histórico
+    importado da planilha e, daí em diante, a diferença entre o total de um dia
+    e o do anterior, gravado sozinho perto da meia-noite.
+  * via anúncio — o que a Meta atribui a cada anúncio (campo
+    instagram_profile_follow dos insights; NÃO vem dentro de `actions`, o que
+    deixou a primeira versão desta tela zerada). É o que permite comparar posts.
+
+Peso na API (docs/auditoria-meta-api-2026-12-05.md): abertura com cache vazio
+faz ~9 chamadas; dias fechados ficam 6 h em cache, o dia de hoje 10 min. Período
+limitado a 92 dias. Não há ?refresh= público.
 
 Rotas:
   GET /dash/seguidores/<slug>            — página (login ou ?t=)
-  GET /api/dash/seguidores/<slug>/data   — JSON
+  GET /api/dash/seguidores/<slug>/data   — JSON (?since=&until=)
 """
 
 import json
 import logging
-from datetime import datetime, timedelta
+import threading
+import time
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, jsonify, render_template, request
@@ -36,35 +44,42 @@ logger = logging.getLogger(__name__)
 seguidores_bp = Blueprint('seguidores_dash', __name__)
 
 BR_TZ = ZoneInfo('America/Sao_Paulo')
-N_SEMANAS = 8   # semanas fechadas na tela, além da corrente
+MAX_DIAS = 92
 
 # O ID do perfil fica fixo: a conta de anúncios tem 18 perfis de Instagram
-# vinculados e o primeiro da lista NÃO é o do cliente (era o bug da aba
-# Instagram da dash de lançamento, que pega data[0]).
+# vinculados e o primeiro da lista NÃO é o do cliente.
 CONTAS = {
     'sorveteiro': {
         'nome': 'Sorveteiro Raiz',
         'ad_account_id': '741348911043132',
         'ig_user_id': '17841459165826420',
         'ig_username': 'sorveteiroraiz',
-        'campaign_patterns': ['post do instagram:', 'publicação do instagram:'],
-        # Avaliação de cada post na semana, contra a média de todos os posts
-        # turbinados na mesma semana (o custo por seguidor varia com a época,
-        # então uma meta fixa envelhece; a média anda junto).
-        'gasto_minimo_semana': 20.0,   # abaixo disso, pouco dado para julgar
-        'tolerancia': 1.3,             # até 30% acima da média = observar
+        'etapas': {
+            'c1': ['post do instagram:', 'publicação do instagram:'],
+            'c2': ['[c2]'],
+            'c3': ['[c3]'],
+        },
+        'cps_ideal': 1.00,            # custo por seguidor combinado com o cliente
+        'gasto_minimo': 20.0,         # abaixo disso, pouco dado para julgar o post
+        'tolerancia': 1.3,            # até 30% acima do ideal = observar
     },
 }
 
-# Rótulos que a Meta usa para "seguiu o perfil" nos actions. A ordem é de
-# confiança; nunca somar dois (seria a mesma pessoa contada duas vezes).
-FOLLOW_TYPES = (
-    'instagram_profile_follow_v2',
-    'onsite_conversion.ig_follow',
-    'onsite_conversion.follow',
-    'instagram_profile_follow',
-    'follow',
-)
+# Histórico de "AUMENTO SEGUIDORES DIARIOS" da planilha de métricas (Social
+# Blade, lançado à mão até 07/12/2026). Entra uma vez só no banco; o que já
+# existir lá não é sobrescrito.
+_HIST_INICIO = date(2026, 10, 1)
+_HIST = {
+    'sorveteiro': [
+        271, 271, 258, 268, 378, 350, 302, 334, 378, 375, 369, 549, 560, 304,
+        461, 473, 396, 412, 602, 418, 328, 333, 369, 264, 305, 365, 414, 274,
+        323, 342, 240,                                               # outubro
+        369, 385, 423, 278, 202, 333, 243, 136, 214, 144, 189, 180, 156, 146,
+        172, 225, 186, 132, 114, 135, 168, 140, 202, 194, 169, 177, 101, 111,
+        191, 217,                                                    # novembro
+        369, 253, 380, 283, 650, 400, 214,                           # 01–07/12
+    ],
+}
 
 
 def _cfg(slug):
@@ -80,9 +95,12 @@ def _hoje():
     return datetime.now(BR_TZ).date()
 
 
-def _eh_post(nome, cfg):
+def _etapa(nome, cfg):
     n = (nome or '').lower()
-    return any(p in n for p in cfg['campaign_patterns'])
+    for etapa, padroes in cfg['etapas'].items():
+        if any(p in n for p in padroes):
+            return etapa
+    return None
 
 
 def _titulo(nome):
@@ -96,210 +114,432 @@ def _titulo(nome):
     return n.strip().strip('“”"').strip() or nome
 
 
-def _seguidores_de(actions, tipos_vistos):
-    """Seguidores de uma linha de insights.
+def _int(v):
+    try:
+        return int(float(v or 0))
+    except (TypeError, ValueError):
+        return 0
 
-    Guarda em tipos_vistos todo action_type com 'follow' no nome — vai no JSON
-    como diagnóstico, porque a Meta já trocou esse rótulo antes.
-    """
+
+def _acao(lista, *tipos):
+    """Primeiro action_type da lista que existir (nunca soma dois)."""
     mapa = {}
-    for a in actions or []:
-        t = a.get('action_type') or ''
-        mapa[t] = mapa.get(t, 0) + int(float(a.get('value') or 0))
-        if 'follow' in t or 'visit' in t:
-            tipos_vistos.add(t)
-    for t in FOLLOW_TYPES:
+    for a in lista or []:
+        mapa[a.get('action_type')] = mapa.get(a.get('action_type'), 0) + _int(a.get('value'))
+    for t in tipos:
         if t in mapa:
             return mapa[t]
-    # Rótulo novo que ainda não está na lista: usa o primeiro que fale em
-    # follow (menos unfollow) em vez de mostrar zero.
-    outros = sorted(t for t in mapa if 'follow' in t and 'unfollow' not in t)
-    return mapa[outros[0]] if outros else 0
+    return 0
 
 
-# ── Busca ────────────────────────────────────────────────────────────────────
+def _com_imposto(v):
+    return round(v * (1 + META_TAX_RATE), 2)
 
-def _fetch_semanas(cfg, since, until, token):
-    """Linhas campanha × semana dos posts turbinados."""
-    from modules.meta_client import meta_get_insights_rows
-    params = {
-        'access_token': token,
-        'level': 'campaign',
-        'fields': 'campaign_id,campaign_name,spend,impressions,reach,actions',
-        'time_increment': 7,
-        'limit': 500,
-        'time_range': json.dumps({'since': since, 'until': until},
-                                 separators=(',', ':')),
+
+def _div(a, b):
+    return round(a / b, 2) if b else None
+
+
+def _tr(since, until):
+    return json.dumps({'since': since, 'until': until}, separators=(',', ':'))
+
+
+def _so_campanhas(ids):
+    return json.dumps([{'field': 'campaign.id', 'operator': 'IN', 'value': list(ids)}],
+                      separators=(',', ':'))
+
+
+# ── Histórico diário do perfil (banco) ───────────────────────────────────────
+
+_esquema_ok = False
+_esquema_lock = threading.Lock()
+
+
+def _garantir_esquema():
+    """Cria a tabela e importa o histórico da planilha. Uma vez por processo."""
+    global _esquema_ok
+    if _esquema_ok:
+        return
+    with _esquema_lock:
+        if _esquema_ok:
+            return
+        from modules.database import execute, ligar_rls
+        execute("""
+            CREATE TABLE IF NOT EXISTS ig_seguidores_dia (
+                slug          TEXT NOT NULL,
+                dia           DATE NOT NULL,
+                total         INTEGER,          -- seguidores do perfil no fim do dia
+                novos         INTEGER,          -- crescimento líquido lançado à mão
+                fonte         TEXT NOT NULL DEFAULT 'auto',
+                atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (slug, dia)
+            )""")
+        ligar_rls(['ig_seguidores_dia'])   # server-only: RLS e zero policies
+        for slug, valores in _HIST.items():
+            linhas = [(slug, (_HIST_INICIO + timedelta(days=i)).isoformat(), v)
+                      for i, v in enumerate(valores)]
+            marcas = ','.join(['(%s,%s,%s,\'planilha\')'] * len(linhas))
+            execute(f"INSERT INTO ig_seguidores_dia (slug, dia, novos, fonte) "
+                    f"VALUES {marcas} ON CONFLICT (slug, dia) DO NOTHING",
+                    [x for l in linhas for x in l])
+        _esquema_ok = True
+
+
+def _gravar_total(slug, total):
+    """Guarda o total de seguidores de hoje. O dia é o do banco, em Brasília."""
+    if total is None:
+        return
+    from modules.database import execute
+    execute("""
+        INSERT INTO ig_seguidores_dia (slug, dia, total, fonte)
+        VALUES (%s, (NOW() AT TIME ZONE 'America/Sao_Paulo')::date, %s, 'auto')
+        ON CONFLICT (slug, dia) DO UPDATE
+           SET total = EXCLUDED.total, atualizado_em = NOW()""", (slug, total))
+
+
+def _ler_dias(slug, since, until):
+    """{dia: {'novos', 'fonte', 'parcial'}} do período.
+
+    Valor lançado à mão vale como está. Sem ele, é o total do dia menos o do
+    dia anterior — só existe quando os dois foram gravados.
+    """
+    from modules.database import fetch_all
+    rows = fetch_all("""
+        SELECT dia, total, novos, fonte,
+               (dia = (NOW() AT TIME ZONE 'America/Sao_Paulo')::date) AS hoje
+          FROM ig_seguidores_dia
+         WHERE slug = %s AND dia BETWEEN %s::date - 1 AND %s::date
+         ORDER BY dia""", (slug, since, until))
+    por_dia = {r['dia'].isoformat(): r for r in rows}
+    saida = {}
+    for dia, r in por_dia.items():
+        if dia < since:
+            continue
+        if r['novos'] is not None:
+            saida[dia] = {'novos': r['novos'], 'fonte': r['fonte'], 'parcial': False}
+            continue
+        ontem = (datetime.strptime(dia, '%Y-%m-%d').date() - timedelta(days=1)).isoformat()
+        ant = por_dia.get(ontem)
+        if r['total'] is not None and ant and ant['total'] is not None:
+            saida[dia] = {'novos': r['total'] - ant['total'], 'fonte': 'auto',
+                          'parcial': bool(r['hoje'])}
+    return saida
+
+
+# Total do dia gravado sozinho perto da meia-noite, para o "novos do dia" não
+# depender de alguém abrir a dash. Uma thread por worker; o upsert é idempotente.
+_relogio_ok = False
+
+
+def _fotografar_todos():
+    from modules.meta_client import meta_get
+    from modules.robo_meta import token_da_conta
+    _garantir_esquema()
+    for slug, cfg in CONTAS.items():
+        try:
+            token = token_da_conta(cfg['ad_account_id'])
+            if not token:
+                continue
+            r = meta_get(f'{GRAPH_BASE}/{cfg["ig_user_id"]}',
+                         {'fields': 'followers_count', 'access_token': token}, timeout=30)
+            _gravar_total(slug, r.get('followers_count'))
+        except Exception as e:
+            logger.warning(f'[seguidores:{slug}] foto diária falhou: {e}')
+
+
+def _relogio():
+    while True:
+        agora = datetime.now(BR_TZ)
+        # 23:50 no relógio da aplicação (~100 s atrás do banco): ainda é o
+        # mesmo dia nos dois.
+        alvo = agora.replace(hour=23, minute=50, second=0, microsecond=0)
+        if alvo <= agora:
+            alvo += timedelta(days=1)
+        time.sleep(max(60, (alvo - agora).total_seconds()))
+        try:
+            _fotografar_todos()
+        except Exception as e:
+            logger.warning(f'[seguidores] relógio: {e}')
+
+
+@seguidores_bp.before_app_request
+def _ligar_relogio():
+    global _relogio_ok
+    if not _relogio_ok:
+        _relogio_ok = True
+        threading.Thread(target=_relogio, daemon=True, name='seguidores-relogio').start()
+
+
+# ── Meta ─────────────────────────────────────────────────────────────────────
+
+_CAMPOS = ('spend,impressions,reach,instagram_profile_follow,actions,'
+           'video_thruplay_watched_actions,video_p50_watched_actions')
+
+
+def _metricas(r):
+    acoes = r.get('actions')
+    return {
+        'gasto': float(r.get('spend') or 0),
+        'impressoes': _int(r.get('impressions')),
+        'alcance': _int(r.get('reach')),
+        'seguidores': _int(r.get('instagram_profile_follow')),
+        'thruplays': _acao(r.get('video_thruplay_watched_actions'), 'video_view'),
+        'views50': _acao(r.get('video_p50_watched_actions'), 'video_view'),
+        'salvos': _acao(acoes, 'onsite_conversion.post_save'),
+        'compart': _acao(acoes, 'post'),
     }
-    rows = meta_get_insights_rows(f'{GRAPH_BASE}/{_acct(cfg)}/insights',
-                                  params, timeout=60)
-    tipos = set()
+
+
+def _fetch_diario(cfg, since, until, token):
+    """Uma linha por campanha × dia, só das campanhas do funil."""
+    from modules.meta_client import meta_get_insights_rows
+    rows = meta_get_insights_rows(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
+        'access_token': token, 'level': 'campaign', 'time_increment': 1,
+        'fields': f'campaign_id,campaign_name,{_CAMPOS}', 'limit': 500,
+        'time_range': _tr(since, until)}, timeout=60)
     saida = []
     for r in rows:
-        if not _eh_post(r.get('campaign_name'), cfg):
-            continue
-        saida.append({
-            'campaign_id': r.get('campaign_id', ''),
-            'nome': r.get('campaign_name', ''),
-            'semana': r.get('date_start', ''),
-            'gasto': float(r.get('spend') or 0),
-            'impressoes': int(float(r.get('impressions') or 0)),
-            'alcance': int(float(r.get('reach') or 0)),
-            'seguidores': _seguidores_de(r.get('actions'), tipos),
-        })
-    return {'linhas': saida, 'tipos': sorted(tipos)}
+        etapa = _etapa(r.get('campaign_name'), cfg)
+        if etapa:
+            saida.append({'campaign_id': r.get('campaign_id', ''),
+                          'nome': r.get('campaign_name', ''), 'etapa': etapa,
+                          'dia': r.get('date_start', ''), **_metricas(r)})
+    return saida
 
 
-def _fetch_criativos(cfg, token):
-    """Miniatura, link do post e status, por campanha."""
+def _fetch_alcance(cfg, since, until, token, ids_c1, ids_todas):
+    """Alcance sem contar a mesma pessoa duas vezes.
+
+    Alcance não se soma entre campanhas nem entre dias; a Meta só desduplica
+    quando a consulta é uma só. Por campanha (C2 e C3 são uma cada), do C1
+    inteiro e do funil inteiro.
+    """
+    from modules.meta_client import meta_get, meta_get_paginated
+    base = f'{GRAPH_BASE}/{_acct(cfg)}/insights'
+    por_camp = {r['campaign_id']: _int(r.get('reach')) for r in meta_get_paginated(base, {
+        'access_token': token, 'level': 'campaign', 'fields': 'campaign_id,reach',
+        'filtering': _so_campanhas(ids_todas), 'time_range': _tr(since, until),
+        'limit': 500}, timeout=60)}
+
+    def _conta(ids):
+        if not ids:
+            return 0
+        d = meta_get(base, {'access_token': token, 'level': 'account', 'fields': 'reach',
+                            'filtering': _so_campanhas(ids),
+                            'time_range': _tr(since, until)}, timeout=60).get('data') or []
+        return _int(d[0].get('reach')) if d else 0
+
+    return {'por_campanha': por_camp, 'c1': _conta(ids_c1), 'total': _conta(ids_todas)}
+
+
+def _fetch_videos(cfg, since, until, token, ids):
+    """Vídeos de C2 e C3: uma linha por anúncio no período."""
+    if not ids:
+        return []
     from modules.meta_client import meta_get_paginated
-    params = {
-        'access_token': token,
-        'fields': ('campaign_id,effective_status,'
-                   'creative{thumbnail_url,instagram_permalink_url}'),
-        'filtering': json.dumps([{'field': 'campaign.name',
-                                  'operator': 'CONTAIN',
-                                  'value': 'Instagram'}],
-                                separators=(',', ':')),
-        'limit': 200,
-    }
-    ads = meta_get_paginated(f'{GRAPH_BASE}/{_acct(cfg)}/ads', params,
-                             timeout=60, max_pages=5)
-    por_camp = {}
+    rows = meta_get_paginated(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
+        'access_token': token, 'level': 'ad',
+        'fields': f'ad_id,ad_name,campaign_id,{_CAMPOS}', 'limit': 500,
+        'filtering': _so_campanhas(ids), 'time_range': _tr(since, until)}, timeout=60)
+    return [{'ad_id': r.get('ad_id', ''), 'nome': r.get('ad_name', ''),
+             'campaign_id': r.get('campaign_id', ''), **_metricas(r)} for r in rows]
+
+
+def _fetch_anuncios(cfg, token, ids):
+    """Miniatura, link do post e status; e a verba diária das campanhas ativas."""
+    from modules.meta_client import meta_get_paginated
+    acct = _acct(cfg)
+    ads = meta_get_paginated(f'{GRAPH_BASE}/{acct}/ads', {
+        'access_token': token, 'limit': 200, 'filtering': _so_campanhas(ids),
+        'fields': 'campaign_id,effective_status,'
+                  'creative{thumbnail_url,instagram_permalink_url}'},
+        timeout=60, max_pages=5)
+    por_camp, por_ad = {}, {}
     for a in ads:
-        cid = a.get('campaign_id')
-        if not cid:
-            continue
-        c = por_camp.setdefault(cid, {'thumb': None, 'link': None, 'ativo': False})
         cr = a.get('creative') or {}
-        c['thumb'] = c['thumb'] or cr.get('thumbnail_url')
-        c['link'] = c['link'] or cr.get('instagram_permalink_url')
-        if a.get('effective_status') == 'ACTIVE':
-            c['ativo'] = True
-    return por_camp
+        info = {'thumb': cr.get('thumbnail_url'), 'link': cr.get('instagram_permalink_url'),
+                'ativo': a.get('effective_status') == 'ACTIVE'}
+        por_ad[a.get('id')] = info
+        c = por_camp.setdefault(a.get('campaign_id'),
+                                {'thumb': None, 'link': None, 'ativo': False})
+        c['thumb'] = c['thumb'] or info['thumb']
+        c['link'] = c['link'] or info['link']
+        c['ativo'] = c['ativo'] or info['ativo']
+
+    # Verba: da campanha quando o orçamento é dela, senão dos conjuntos ativos.
+    conjuntos = meta_get_paginated(f'{GRAPH_BASE}/{acct}/adsets', {
+        'access_token': token, 'limit': 200, 'filtering': _so_campanhas(ids),
+        'fields': 'campaign_id,effective_status,daily_budget,campaign{daily_budget}'},
+        timeout=60, max_pages=5)
+    verba = {}
+    for s in conjuntos:
+        if s.get('effective_status') != 'ACTIVE':
+            continue
+        cid = s.get('campaign_id')
+        da_campanha = _int((s.get('campaign') or {}).get('daily_budget'))
+        if da_campanha:
+            verba[cid] = da_campanha / 100
+        else:
+            verba[cid] = verba.get(cid, 0) + _int(s.get('daily_budget')) / 100
+    return {'por_campanha': por_camp, 'por_ad': por_ad, 'verba': verba}
 
 
 def _fetch_perfil(cfg, token):
     from modules.meta_client import meta_get
     r = meta_get(f'{GRAPH_BASE}/{cfg["ig_user_id"]}',
-                 {'fields': 'username,followers_count', 'access_token': token},
-                 timeout=30)
+                 {'fields': 'username,followers_count', 'access_token': token}, timeout=30)
     return {'username': r.get('username') or cfg['ig_username'],
             'seguidores': r.get('followers_count')}
 
 
-def _fetch_novos_por_dia(cfg, token):
-    """Novos seguidores por dia no perfil (todas as origens), 30 dias.
-
-    O valor com end_time D 07/08:00 UTC fecha o dia anterior no fuso do
-    Pacífico, então a data do dado é end_time − 1 dia.
-    """
-    from modules.meta_client import meta_get
-    hoje = _hoje()
-    r = meta_get(f'{GRAPH_BASE}/{cfg["ig_user_id"]}/insights', {
-        'metric': 'follower_count',
-        'period': 'day',
-        'since': (hoje - timedelta(days=29)).isoformat(),
-        'until': hoje.isoformat(),
-        'access_token': token,
-    }, timeout=30)
-    dias = {}
-    for m in r.get('data') or []:
-        if m.get('name') != 'follower_count':
-            continue
-        for v in m.get('values') or []:
-            fim = (v.get('end_time') or '')[:10]
-            if not fim:
-                continue
-            d = datetime.strptime(fim, '%Y-%m-%d').date() - timedelta(days=1)
-            dias[d.isoformat()] = int(v.get('value') or 0)
-    return dias
-
-
 # ── Montagem ─────────────────────────────────────────────────────────────────
 
-def _cps(gasto, seg):
-    return round(gasto / seg, 2) if seg else None
+_SOMA = ('gasto', 'impressoes', 'seguidores', 'thruplays', 'views50', 'salvos', 'compart')
 
 
-def _selo(gasto, seg, media, cfg):
-    """manter / observar / trocar / pouco_dado, contra a média da semana."""
-    if gasto < cfg['gasto_minimo_semana']:
+def _zero():
+    return {k: 0 for k in _SOMA}
+
+
+def _somar(alvo, linha):
+    for k in _SOMA:
+        alvo[k] += linha[k]
+
+
+def _fechar(m):
+    """Arredonda e calcula os custos, sempre sobre o gasto com imposto."""
+    m['gasto'] = round(m['gasto'], 2)
+    m['custo'] = _com_imposto(m['gasto'])
+    m['cps'] = _div(m['custo'], m['seguidores'])
+    m['custo_thruplay'] = _div(m['custo'], m['thruplays'])
+    m['custo_view50'] = _div(m['custo'], m['views50'])
+    return m
+
+
+def _selo(custo, seguidores, cfg):
+    if custo < cfg['gasto_minimo']:
         return 'pouco_dado'
-    if not seg:
+    if not seguidores:
         return 'trocar'
-    cps = gasto / seg
-    if media is None or cps <= media:
+    cps = custo / seguidores
+    if cps <= cfg['cps_ideal']:
         return 'manter'
-    if cps <= media * cfg['tolerancia']:
-        return 'observar'
-    return 'trocar'
+    return 'observar' if cps <= cfg['cps_ideal'] * cfg['tolerancia'] else 'trocar'
 
 
-def montar(cfg, linhas, criativos, novos_dia, semanas_ini, hoje):
-    """Junta tudo no formato da tela. Separado das rotas para ser testável."""
-    semanas = []
-    for ini in semanas_ini:
-        d_ini = datetime.strptime(ini, '%Y-%m-%d').date()
-        fim = min(d_ini + timedelta(days=6), hoje)
-        semanas.append({'inicio': ini, 'fim': fim.isoformat(),
-                        'atual': fim == hoje and d_ini + timedelta(days=6) >= hoje,
-                        'gasto': 0.0, 'seguidores': 0, 'posts': 0})
-    idx = {s['inicio']: s for s in semanas}
+def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, anuncios):
+    """Junta tudo no formato da tela. Sem I/O, para ser testável."""
+    dias = []
+    d = datetime.strptime(since, '%Y-%m-%d').date()
+    fim = datetime.strptime(until, '%Y-%m-%d').date()
+    while d <= fim:
+        dias.append(d.isoformat())
+        d += timedelta(days=1)
 
-    posts = {}
+    etapas = {e: _zero() for e in cfg['etapas']}
+    anterior = {e: _zero() for e in cfg['etapas']}
+    por_dia = {x: {'gasto': 0.0, 'seguidores_ads': 0} for x in dias}
+    campanhas = {}
     for l in linhas:
-        s = idx.get(l['semana'])
-        if s is None:
+        atual = since <= l['dia'] <= until
+        if not atual and not (ant_since <= l['dia'] < since):
             continue
-        p = posts.setdefault(l['campaign_id'], {
-            'campaign_id': l['campaign_id'], 'nome': l['nome'],
-            'titulo': _titulo(l['nome']), 'semanas': {}})
-        w = p['semanas'].setdefault(l['semana'], {
-            'gasto': 0.0, 'seguidores': 0, 'impressoes': 0, 'alcance': 0})
-        w['gasto'] += l['gasto']
-        w['seguidores'] += l['seguidores']
-        w['impressoes'] += l['impressoes']
-        w['alcance'] += l['alcance']
-        s['gasto'] += l['gasto']
-        s['seguidores'] += l['seguidores']
+        _somar((etapas if atual else anterior)[l['etapa']], l)
+        c = campanhas.setdefault(l['campaign_id'], {
+            'campaign_id': l['campaign_id'], 'nome': l['nome'], 'etapa': l['etapa'],
+            'titulo': _titulo(l['nome']), 'atual': _zero(), 'anterior': _zero(),
+            'dias': {}})
+        _somar(c['atual' if atual else 'anterior'], l)
+        if atual:
+            por_dia[l['dia']]['gasto'] += l['gasto']
+            por_dia[l['dia']]['seguidores_ads'] += l['seguidores']
+            if l['etapa'] == 'c1':
+                c['dias'][l['dia']] = l['seguidores']
 
-    for s in semanas:
-        s['gasto'] = round(s['gasto'], 2)
-        s['gasto_com_imposto'] = round(s['gasto'] * (1 + META_TAX_RATE), 2)
-        s['custo_seguidor'] = _cps(s['gasto'], s['seguidores'])
-        s['posts'] = sum(1 for p in posts.values()
-                         if (p['semanas'].get(s['inicio']) or {}).get('gasto', 0) > 0)
-        # Perfil: só soma a semana se a Meta devolveu todos os dias dela
-        # (fora dos 30 dias, ou o dia de hoje, que ainda não fechou).
-        d_ini = datetime.strptime(s['inicio'], '%Y-%m-%d').date()
-        d_fim = datetime.strptime(s['fim'], '%Y-%m-%d').date()
-        dias = [(d_ini + timedelta(days=i)).isoformat()
-                for i in range((d_fim - d_ini).days + 1)]
-        tem = [d for d in dias if d in novos_dia]
-        s['perfil_novos'] = sum(novos_dia[d] for d in tem) if tem else None
-        s['perfil_dias'] = len(tem)
-        s['perfil_completo'] = bool(tem) and len(tem) == len(dias)
+    info_camp = (anuncios or {}).get('por_campanha') or {}
+    verbas = (anuncios or {}).get('verba') or {}
+    alc_camp = (alcance or {}).get('por_campanha') or {}
 
-    saida = []
-    for p in posts.values():
-        info = criativos.get(p['campaign_id']) or {}
-        p['thumb'] = info.get('thumb')
-        p['link'] = info.get('link')
-        p['ativo'] = bool(info.get('ativo'))
-        tot_g = tot_s = 0
-        for ini, w in p['semanas'].items():
-            w['gasto'] = round(w['gasto'], 2)
-            w['custo_seguidor'] = _cps(w['gasto'], w['seguidores'])
-            media = idx[ini]['custo_seguidor']
-            w['selo'] = _selo(w['gasto'], w['seguidores'], media, cfg)
-            tot_g += w['gasto']
-            tot_s += w['seguidores']
-        p['total'] = {'gasto': round(tot_g, 2), 'seguidores': tot_s,
-                      'custo_seguidor': _cps(tot_g, tot_s)}
-        saida.append(p)
-    saida.sort(key=lambda p: p['total']['gasto'], reverse=True)
-    return semanas, saida
+    for e, m in etapas.items():
+        _fechar(m)
+        _fechar(anterior[e])
+        ids = [c['campaign_id'] for c in campanhas.values() if c['etapa'] == e]
+        m['alcance'] = ((alcance or {}).get('c1') if e == 'c1'
+                        else sum(alc_camp.get(i, 0) for i in ids)) if alcance else None
+        m['verba_dia'] = _com_imposto(sum(verbas.get(i, 0) for i in ids))
+        m['anterior'] = anterior[e]
+
+    total = _zero()
+    total_ant = _zero()
+    for e in etapas:
+        _somar(total, etapas[e])
+        _somar(total_ant, anterior[e])
+    _fechar(total)
+    _fechar(total_ant)
+    total['alcance'] = (alcance or {}).get('total') if alcance else None
+    total['verba_dia'] = round(sum(m['verba_dia'] for m in etapas.values()), 2)
+    total['imposto'] = round(total['custo'] - total['gasto'], 2)
+
+    # Perfil. O custo por seguidor só usa o gasto dos dias que têm seguidor
+    # contado: dividir o gasto do mês por 7 dias de seguidores inflaria o custo.
+    serie = []
+    novos = gasto_coberto = 0
+    com_dado = []
+    for x in dias:
+        p = perfil_dias.get(x)
+        if p:
+            novos += p['novos']
+            gasto_coberto += por_dia[x]['gasto']
+            com_dado.append(x)
+        serie.append({'dia': x, 'novos': p['novos'] if p else None,
+                      'parcial': bool(p and p['parcial']),
+                      'fonte': p['fonte'] if p else None,
+                      'seguidores_ads': por_dia[x]['seguidores_ads'],
+                      'custo': _com_imposto(por_dia[x]['gasto'])})
+    perfil = {
+        'novos': novos if com_dado else None,
+        'dias_com_dado': len(com_dado), 'dias': len(dias),
+        'faltam': [x for x in dias if x not in perfil_dias],
+        'custo_coberto': _com_imposto(gasto_coberto),
+        'cps': _div(_com_imposto(gasto_coberto), novos) if novos > 0 else None,
+    }
+
+    posts = []
+    for c in campanhas.values():
+        if c['etapa'] != 'c1':
+            continue
+        _fechar(c['atual'])
+        _fechar(c['anterior'])
+        info = info_camp.get(c['campaign_id']) or {}
+        posts.append({
+            'campaign_id': c['campaign_id'], 'titulo': c['titulo'],
+            'thumb': info.get('thumb'), 'link': info.get('link'),
+            'ativo': bool(info.get('ativo')),
+            'alcance': alc_camp.get(c['campaign_id']),
+            **{k: c['atual'][k] for k in ('gasto', 'custo', 'seguidores', 'cps')},
+            'cps_anterior': c['anterior']['cps'],
+            'custo_anterior': c['anterior']['custo'],
+            'por_dia': [c['dias'].get(x, 0) for x in dias],
+            'selo': _selo(c['atual']['custo'], c['atual']['seguidores'], cfg),
+        })
+    posts = [p for p in posts if p['custo'] > 0 or p['custo_anterior'] > 0]
+    posts.sort(key=lambda p: (p['custo'] <= 0, p['cps'] if p['cps'] is not None else 9e9))
+
+    etapa_de = {c['campaign_id']: c['etapa'] for c in campanhas.values()}
+    info_ad = (anuncios or {}).get('por_ad') or {}
+    vids = []
+    for v in videos or []:
+        if v['gasto'] <= 0:
+            continue
+        info = info_ad.get(v['ad_id']) or {}
+        vids.append({**_fechar(dict(v)), 'etapa': etapa_de.get(v['campaign_id']),
+                     'thumb': info.get('thumb'), 'link': info.get('link'),
+                     'ativo': bool(info.get('ativo'))})
+    vids.sort(key=lambda v: v['custo'], reverse=True)
+
+    total['anterior'] = total_ant
+    return {'total': total, 'etapas': etapas, 'perfil_periodo': perfil,
+            'serie': serie, 'posts': posts, 'videos': vids}
 
 
 # ── Rotas ────────────────────────────────────────────────────────────────────
@@ -330,6 +570,13 @@ def seguidores_page(slug):
                            ig=cfg['ig_username'])
 
 
+def _data(txt, padrao):
+    try:
+        return datetime.strptime((txt or '')[:10], '%Y-%m-%d').date()
+    except ValueError:
+        return padrao
+
+
 @seguidores_bp.route('/api/dash/seguidores/<slug>/data')
 def seguidores_data(slug):
     from modules.rate_limiter import check_rate_limit
@@ -343,97 +590,92 @@ def seguidores_data(slug):
     if not token:
         return jsonify({'success': False, 'error': 'Sistema não autenticado na Meta.'}), 502
 
-    from modules.meta_cache import TTL_CLOSED, TTL_LIVE, get_or_fetch
+    from modules.meta_cache import TTL_CLOSED, TTL_LIVE, get_or_fetch, ttl_for_period
 
     hoje = _hoje()
-    seg_atual = hoje - timedelta(days=hoje.weekday())          # segunda-feira
-    ini_fechadas = seg_atual - timedelta(days=7 * N_SEMANAS)
-    fim_fechadas = seg_atual - timedelta(days=1)
-    semanas_ini = [(ini_fechadas + timedelta(days=7 * i)).isoformat()
-                   for i in range(N_SEMANAS + 1)]
+    until = min(_data(request.args.get('until'), hoje), hoje)
+    since = min(_data(request.args.get('since'), until.replace(day=1)), until)
+    if (until - since).days >= MAX_DIAS:
+        since = until - timedelta(days=MAX_DIAS - 1)
+    n = (until - since).days + 1
+    ant_since = since - timedelta(days=n)
+    s_since, s_until, s_ant = since.isoformat(), until.isoformat(), ant_since.isoformat()
     chave = f'seguidores:{slug}'
     avisos = []
 
+    # Dias fechados numa consulta (6 h de cache), hoje em outra (10 min).
     try:
-        fechadas = get_or_fetch(
-            (chave, 'semanas', ini_fechadas.isoformat(), fim_fechadas.isoformat()),
-            TTL_CLOSED,
-            lambda: _fetch_semanas(cfg, ini_fechadas.isoformat(),
-                                   fim_fechadas.isoformat(), token))
-        atual = get_or_fetch(
-            (chave, 'semanas', seg_atual.isoformat(), hoje.isoformat()),
-            TTL_LIVE,
-            lambda: _fetch_semanas(cfg, seg_atual.isoformat(), hoje.isoformat(), token))
+        linhas = []
+        ontem = hoje - timedelta(days=1)
+        if ant_since <= min(until, ontem):
+            f_until = min(until, ontem).isoformat()
+            linhas += get_or_fetch((chave, 'diario', s_ant, f_until), TTL_CLOSED,
+                                   lambda: _fetch_diario(cfg, s_ant, f_until, token))
+        if until == hoje:
+            h = hoje.isoformat()
+            linhas += get_or_fetch((chave, 'diario', h, h), TTL_LIVE,
+                                   lambda: _fetch_diario(cfg, h, h, token))
     except Exception as e:
         logger.error(f'[seguidores:{slug}] insights falharam: {e}')
         return jsonify({'success': False, 'error': f'Meta Ads: {e}'}), 502
 
-    criativos = {}
-    try:
-        criativos = get_or_fetch((chave, 'criativos'), TTL_LIVE,
-                                 lambda: _fetch_criativos(cfg, token))
-    except Exception as e:
-        logger.warning(f'[seguidores:{slug}] criativos falharam: {e}')
-        avisos.append('Miniaturas e status dos posts indisponíveis agora.')
+    do_periodo = [l for l in linhas if s_since <= l['dia'] <= s_until and l['gasto'] > 0]
+    ids_todas = sorted({l['campaign_id'] for l in do_periodo})
+    ids_c1 = sorted({l['campaign_id'] for l in do_periodo if l['etapa'] == 'c1'})
+    ids_video = sorted({l['campaign_id'] for l in do_periodo if l['etapa'] != 'c1'})
+    ttl = ttl_for_period(s_until)
 
-    perfil, novos_dia = None, {}
+    alcance = videos = anuncios = None
+    if ids_todas:
+        try:
+            alcance = get_or_fetch((chave, 'alcance', s_since, s_until), ttl,
+                                   lambda: _fetch_alcance(cfg, s_since, s_until, token,
+                                                          ids_c1, ids_todas))
+        except Exception as e:
+            logger.warning(f'[seguidores:{slug}] alcance falhou: {e}')
+            avisos.append('Alcance indisponível agora.')
+        try:
+            videos = get_or_fetch((chave, 'videos', s_since, s_until), ttl,
+                                  lambda: _fetch_videos(cfg, s_since, s_until, token, ids_video))
+        except Exception as e:
+            logger.warning(f'[seguidores:{slug}] vídeos falharam: {e}')
+            avisos.append('Vídeos de C2 e C3 indisponíveis agora.')
+        try:
+            anuncios = get_or_fetch((chave, 'anuncios', tuple(ids_todas)), TTL_LIVE,
+                                    lambda: _fetch_anuncios(cfg, token, ids_todas))
+        except Exception as e:
+            logger.warning(f'[seguidores:{slug}] anúncios falharam: {e}')
+            avisos.append('Miniaturas, status e verba indisponíveis agora.')
+
+    perfil = None
     try:
-        perfil = get_or_fetch((chave, 'perfil'), TTL_LIVE,
-                              lambda: _fetch_perfil(cfg, token))
+        perfil = get_or_fetch((chave, 'perfil'), TTL_LIVE, lambda: _fetch_perfil(cfg, token))
     except Exception as e:
         logger.warning(f'[seguidores:{slug}] perfil falhou: {e}')
+
+    perfil_dias = {}
     try:
-        novos_dia = get_or_fetch((chave, 'novos', hoje.isoformat()), TTL_LIVE,
-                                 lambda: _fetch_novos_por_dia(cfg, token))
+        _garantir_esquema()
+        if perfil:
+            _gravar_total(slug, perfil.get('seguidores'))
+        perfil_dias = _ler_dias(slug, s_since, s_until)
     except Exception as e:
-        logger.warning(f'[seguidores:{slug}] follower_count falhou: {e}')
-        avisos.append('Crescimento total do perfil indisponível (a Meta exige a '
-                      'permissão de métricas do Instagram). Os números de anúncio '
-                      'não dependem dela.')
+        logger.error(f'[seguidores:{slug}] histórico do perfil falhou: {e}')
+        avisos.append('Histórico de seguidores do perfil indisponível agora.')
 
-    linhas = fechadas['linhas'] + atual['linhas']
-    semanas, posts = montar(cfg, linhas, criativos, novos_dia, semanas_ini, hoje)
-
+    dados = montar(cfg, linhas, s_since, s_until, s_ant, perfil_dias,
+                   alcance, videos, anuncios)
     return jsonify({
         'success': True,
         'conta': {'nome': cfg['nome'], 'ig': cfg['ig_username'],
-                  'imposto': META_TAX_RATE,
-                  'gasto_minimo_semana': cfg['gasto_minimo_semana'],
-                  'tolerancia': cfg['tolerancia']},
+                  'imposto': META_TAX_RATE, 'cps_ideal': cfg['cps_ideal'],
+                  'gasto_minimo': cfg['gasto_minimo'], 'tolerancia': cfg['tolerancia']},
+        'periodo': {'since': s_since, 'until': s_until, 'dias': n,
+                    'anterior_since': s_ant,
+                    'anterior_until': (since - timedelta(days=1)).isoformat(),
+                    'inclui_hoje': until == hoje},
         'perfil': perfil,
-        'semanas': semanas,
-        'posts': posts,
-        'novos_por_dia': novos_dia,
+        **dados,
         'avisos': avisos,
-        'diagnostico': {'action_types': sorted(set(fechadas['tipos']) | set(atual['tipos']))},
         'gerado_em': datetime.now(BR_TZ).isoformat(),
     })
-
-
-@seguidores_bp.route('/api/dash/seguidores/<slug>/sonda')
-def seguidores_sonda(slug):
-    """Diagnóstico (só logado): em que campo a Meta devolve os seguidores."""
-    from flask import session
-    if not session.get('user_id'):
-        return jsonify({'success': False}), 403
-    cfg = _cfg(slug)
-    from app import obter_token
-    from modules.meta_client import meta_get
-    token = obter_token(cfg['ad_account_id'])
-    hoje = _hoje()
-    tr = json.dumps({'since': (hoje - timedelta(days=7)).isoformat(),
-                     'until': (hoje - timedelta(days=1)).isoformat()},
-                    separators=(',', ':'))
-    saida = {}
-    candidatos = request.args.get('f', 'actions,results|instagram_profile_follows|'
-                                  'instagram_profile_follow|instagram_profile_follow_v2|'
-                                  'instagram_follows|instagram_profile_visits').split('|')
-    for campo in candidatos:
-        try:
-            r = meta_get(f'{GRAPH_BASE}/{_acct(cfg)}/insights', {
-                'access_token': token, 'level': 'account',
-                'fields': f'spend,{campo}', 'time_range': tr}, timeout=60)
-            saida[campo] = r.get('data')
-        except Exception as e:
-            saida[campo] = f'ERRO: {str(e)[:200]}'
-    return jsonify(saida)

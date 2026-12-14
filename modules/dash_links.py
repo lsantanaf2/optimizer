@@ -50,6 +50,15 @@ def acesso_por_link(nome):
     return bool(esperado and hmac.compare_digest(t, esperado))
 
 
+def garantir_token(nome):
+    """Cria o token do link se ainda não existe. Só chamado de tela logada."""
+    import secrets
+    from modules.database import execute
+    execute("INSERT INTO dash_links_publicos (nome, token) VALUES (%s, %s) "
+            "ON CONFLICT (nome) DO NOTHING", (nome, secrets.token_urlsafe(24)))
+    _cache.pop(nome, None)
+
+
 def url_com_token(url, nome):
     """URL com ?t= para o /dash admin mostrar o link pronto para enviar."""
     try:
