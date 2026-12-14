@@ -355,8 +355,8 @@ function renderGrafico() {
   if (pp.faltam_saldo.length && pp.faltam_saldo.length < pp.dias)
     partes.push(`<b>Sem saldo em ${faixas(pp.faltam_saldo)}.</b>`);
   partes.push('Entraram = quem começou a seguir no dia. Saldo = quanto o perfil cresceu de fato (entraram menos saíram). Saíram = a diferença entre os dois, nos dias que têm ambos.');
-  if (D.periodo.since < '2026-12-01')
-    partes.push('Até 30/11/2026 os números de quem entrou vêm da planilha antiga e a fonte não está confirmada.');
+  if (D.periodo.since < '2026-11-30')
+    partes.push('Antes de 30/11/2026 só há quem entrou (Business Suite); saldo e saídas começam em 30/11.');
   if (s.some(x => x.parcial)) partes.push('* dia em andamento.');
   document.getElementById('nota-perfil').innerHTML = partes.join(' ');
 }

@@ -94,6 +94,26 @@ _SB = {
 }
 
 
+# "Seguidores" por dia do Instagram no Meta Business Suite (Insights →
+# Resultados), lido em 14/12/2026: quem começou a seguir, sem descontar quem
+# saiu. É o número oficial de "entraram" e substitui o da planilha, que na
+# prática era o saldo. O dia do painel é o do horário do Pacífico.
+_BS_INICIO = date(2026, 9, 15)
+_BS = {
+    'sorveteiro': [
+        203, 215, 185, 171, 167, 189, 196, 184, 247, 239, 229, 208, 276, 276,
+        267, 299,                                                    # 15–30/09
+        310, 305, 249, 404, 418, 369, 343, 398, 390, 387, 607, 536, 477, 534,
+        496, 471, 444, 559, 556, 415, 435, 407, 320, 328, 416, 530, 392, 345,
+        333, 322, 295,                                               # outubro
+        369, 385, 287, 315, 331, 281, 306, 264, 184, 231, 217, 197, 186, 215,
+        267, 215, 199, 160, 181, 222, 205, 263, 245, 210, 213, 179, 167, 217,
+        278, 233,                                                    # novembro
+        216, 210, 209, 215, 187, 231, 202, 202, 206, 232, 168, 165,  # 01–12/12
+    ],
+}
+
+
 def _cfg(slug):
     return CONTAS.get((slug or '').lower())
 
@@ -206,6 +226,19 @@ def _garantir_esquema():
                     f"saldo = COALESCE(t.saldo, EXCLUDED.saldo), "
                     f"total = COALESCE(t.total, EXCLUDED.total)",
                     [x for l in linhas for x in l])
+        # O que veio da planilha fica guardado em coluna própria antes de o
+        # número oficial do Business Suite ocupar "novos".
+        execute("ALTER TABLE ig_seguidores_dia ADD COLUMN IF NOT EXISTS planilha INTEGER")
+        execute("UPDATE ig_seguidores_dia SET planilha = novos "
+                "WHERE fonte = 'planilha' AND planilha IS NULL AND novos IS NOT NULL")
+        for slug, valores in _BS.items():
+            linhas = [(slug, (_BS_INICIO + timedelta(days=i)).isoformat(), v)
+                      for i, v in enumerate(valores)]
+            marcas = ','.join(['(%s,%s,%s,\'business_suite\')'] * len(linhas))
+            execute(f"INSERT INTO ig_seguidores_dia (slug, dia, novos, fonte) "
+                    f"VALUES {marcas} ON CONFLICT (slug, dia) DO UPDATE SET "
+                    f"novos = EXCLUDED.novos, fonte = EXCLUDED.fonte",
+                    [x for l in linhas for x in l])
         _esquema_ok = True
 
 
@@ -224,7 +257,7 @@ def _gravar_total(slug, total):
 def _ler_dias(slug, since, until):
     """{dia: {'entraram', 'saldo', 'parcial'}} do período; cada um pode faltar.
 
-    entraram — quem começou a seguir no dia (coluna `novos`, lançada à mão).
+    entraram — quem começou a seguir no dia (coluna `novos`, do Business Suite).
     saldo    — entrou menos saiu: o valor gravado ou, sem ele, o total do dia
                menos o do dia anterior (só quando os dois existem).
     """
@@ -540,7 +573,10 @@ def montar(cfg, linhas, since, until, ant_since, perfil_dias, alcance, videos, a
         if saiu is not None:
             sai += saiu
             d_sai += 1
-        serie.append({'dia': x, 'entraram': e, 'saldo': s_, 'sairam': saiu,
+        # As duas fontes fecham o dia em horas diferentes; num dia isolado a
+        # conta pode dar negativa. O total do período não sofre com isso.
+        serie.append({'dia': x, 'entraram': e, 'saldo': s_,
+                      'sairam': max(saiu, 0) if saiu is not None else None,
                       'parcial': bool(p.get('parcial')),
                       'seguidores_ads': por_dia[x]['seguidores_ads'],
                       'custo': _com_imposto(por_dia[x]['gasto'])})
