@@ -639,7 +639,7 @@ _TIPOS_RETORNO = ['recontato', 'follow_up', 'outro']
 
 
 def _encerrar_tarefas(cur, lead_id, *, tipos=None, cancelar=False, autor_id=None,
-                      porque=None):
+                      porque=None, ate_hoje=False):
     """Conclui (ou cancela) as tarefas pendentes do lead. Um evento por tarefa.
 
     Tarefa que ninguém fecha vira ruído: em dez/2026 as 13 tarefas do CRM
@@ -654,6 +654,10 @@ def _encerrar_tarefas(cur, lead_id, *, tipos=None, cancelar=False, autor_id=None
     if tipos:
         sql += ' AND tipo = ANY(%s)'
         params.append(list(tipos))
+    if ate_hoje:
+        # Vencidas e as de hoje (dia de Brasília, relógio do banco).
+        sql += (" AND due_at < ((NOW() AT TIME ZONE 'America/Sao_Paulo')::date + 1)::timestamp"
+                " AT TIME ZONE 'America/Sao_Paulo'")
     cur.execute(sql + ' RETURNING id, tipo', tuple(params))
     encerradas = cur.fetchall()
     for t in encerradas:
@@ -987,7 +991,7 @@ def _para_numero(bruto):
 
 
 def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=None,
-                      proximo_em=None, proximo_dias=None):
+                      proximo_em=None, proximo_dias=None, manter_retorno_futuro=False):
     """Registra uma tentativa de contato.
 
     QUALQUER tentativa fecha o SLA, inclusive "não atendeu": o SLA mede o
@@ -1001,6 +1005,9 @@ def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=No
     `proximo_em` / `proximo_dias` marcam quando tentar de novo. É o que impede
     o lead de morrer depois da primeira mensagem: em dez/2026, 31 de 43 leads
     tinham uma única tentativa e nenhum retorno marcado.
+
+    `manter_retorno_futuro`: conversar hoje não cumpre o retorno combinado
+    para a semana que vem; só fecha o que venceu ou é de hoje.
     """
     efetivo = resultado in ('atendeu', 'respondeu')
     with get_cursor() as cur:
@@ -1040,7 +1047,7 @@ def registrar_contato(lead_id, *, canal, resultado, autor_id=None, observacao=No
 
         # Falar com ele cumpre o retorno que estava marcado.
         _encerrar_tarefas(cur, lead_id, tipos=_TIPOS_RETORNO, autor_id=autor_id,
-                          porque='contato')
+                          porque='contato', ate_hoje=manter_retorno_futuro)
         if proximo_em is not None or proximo_dias is not None:
             _agendar_tarefa(cur, lead_id, tipo='follow_up', quando=proximo_em,
                             dias=proximo_dias,

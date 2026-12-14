@@ -148,13 +148,18 @@ def _texto(registro):
 
 
 def conversa(telefone, limite=50):
-    """Últimas mensagens trocadas com o número, da mais antiga para a mais nova.
+    """Últimas `limite` mensagens trocadas com o número, em ordem de chegada.
+
+    Devolve (mensagens, tem_mais).
 
     Erro de rede ou HTTP sobe como requests.RequestException.
     """
     telefones = set(jids_do_telefone(telefone))
     achadas = {}
     lids = set()
+    # Folga: reações e avisos internos vêm na busca e não são conversa.
+    pedir = limite + 15
+    cheia = False
 
     def guardar(registros, permitidos):
         for reg in registros:
@@ -172,10 +177,14 @@ def conversa(telefone, limite=50):
             achadas[key.get('id') or reg.get('id')] = reg
 
     for jid in sorted(telefones):
-        guardar(_buscar(jid, limite), telefones)
+        registros = _buscar(jid, pedir)
+        cheia = cheia or len(registros) >= pedir
+        guardar(registros, telefones)
     # Parte das mensagens pode trazer só o código interno (@lid), sem o número.
     for lid in sorted(lids)[:2]:
-        guardar(_buscar(lid, limite), {lid})
+        registros = _buscar(lid, pedir)
+        cheia = cheia or len(registros) >= pedir
+        guardar(registros, {lid})
 
     saida = []
     for ident, reg in achadas.items():
@@ -185,4 +194,4 @@ def conversa(telefone, limite=50):
         saida.append({'id': ident, 'de_mim': bool((reg.get('key') or {}).get('fromMe')),
                       'texto': texto, 'ts': int(reg.get('messageTimestamp') or 0)})
     saida.sort(key=lambda m: m['ts'])
-    return saida[-limite:]
+    return saida[-limite:], cheia or len(saida) > limite

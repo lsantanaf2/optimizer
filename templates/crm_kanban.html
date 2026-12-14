@@ -199,6 +199,12 @@
                 <div class="ficha-bloco">
                     <div class="bloco-titulo">Conversa no WhatsApp</div>
                     <div class="crm-conversa" id="ml-conversa" tabindex="0" aria-label="Conversa no WhatsApp"></div>
+                    <div class="nota-compor conversa-compor">
+                        <textarea class="crm-textarea" id="cv-texto" rows="2" maxlength="{{ whats_max }}"
+                                  placeholder="Escrever mensagem…" aria-label="Mensagem para o lead"></textarea>
+                        <button class="crm-btn primary" id="cv-enviar" onclick="CRM.enviarNaConversa()">Enviar</button>
+                    </div>
+                    <div class="conversa-dica">Enter envia pelo número business · Shift+Enter pula linha</div>
                 </div>
                 {% endif %}
 

@@ -86,6 +86,9 @@ CAPTURA_FORM_MAX, CAPTURA_FORM_WINDOW = 60, 3600
 WHATS_MAX_CARACTERES = 1500
 WHATS_ENVIO_MAX, WHATS_ENVIO_WINDOW = 10, 60
 WHATS_REPETIDO_JANELA = 120
+# Conversa pelo campo da ficha: várias mensagens seguidas são UMA tentativa.
+WHATS_SESSAO_HORAS = 6
+CONVERSA_PADRAO, CONVERSA_MAX = 5, 300
 
 # Nome do campo-armadilha. Fica invisível no HTML: humano não vê, não preenche;
 # bot que preenche o formulário todo cai aqui.
@@ -774,11 +777,12 @@ def api_conversa(lead_id):
     if not lead:
         return jsonify({'error': 'lead não encontrado'}), 404
     try:
-        mensagens = whatsapp_evo.conversa(lead.get('whatsapp_e164'))
+        limite = max(1, min(request.args.get('limite', CONVERSA_PADRAO, type=int), CONVERSA_MAX))
+        mensagens, tem_mais = whatsapp_evo.conversa(lead.get('whatsapp_e164'), limite)
     except (requests.RequestException, ValueError) as e:
         logger.warning('[CRM] conversa indisponível lead=%s: %s', lead_id, type(e).__name__)
         return jsonify({'error': 'Não consegui ler a conversa agora.'}), 502
-    return jsonify({'mensagens': mensagens})
+    return jsonify({'mensagens': mensagens, 'tem_mais': tem_mais and limite < CONVERSA_MAX})
 
 
 @crm_bp.route('/api/crm/leads/<lead_id>/whatsapp', methods=['POST'])
@@ -832,10 +836,23 @@ def api_enviar_whatsapp(lead_id):
 
     # Daqui em diante a mensagem JÁ SAIU: falha ao registrar não pode virar
     # erro de envio, senão a pessoa manda de novo.
+    em_conversa = dados.get('em_conversa') is True
     try:
+        if em_conversa and fetch_one(
+            """
+            SELECT 1 AS ja FROM crm_lead_events
+             WHERE lead_id = %s AND tipo = 'contato_tentado'
+               AND payload->>'canal' = 'whatsapp'
+               AND created_at > NOW() - make_interval(hours => %s)
+             LIMIT 1
+            """,
+            (lead_id, WHATS_SESSAO_HORAS),
+        ):
+            return jsonify({'enviado': True, 'registrado': True, 'lead': _lead_json(lead)})
         lead = core.registrar_contato(
             lead_id, canal='whatsapp', resultado='sem_resposta', autor_id=_autor(),
-            observacao=observacao, proximo_dias=proximo_dias)
+            observacao=observacao, proximo_dias=proximo_dias,
+            manter_retorno_futuro=em_conversa)
     except Exception:
         logger.exception('[CRM] WhatsApp enviado mas não registrado lead=%s', lead_id)
         return jsonify({'enviado': True, 'registrado': False})

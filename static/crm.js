@@ -751,10 +751,16 @@ const CRM = (() => {
     }
 
     // Conversa na ficha. Busca à parte: a ficha abre sem esperar por ela.
+    // Abre com as últimas 5; subir a rolagem (ou o link) traz as anteriores.
     const CONVERSA_MS = 20000;
+    const CONVERSA_INICIAL = 5;
+    const CONVERSA_PASSO = 20;
     let conversaDe = null;      // lead cuja conversa está na tela
     let conversaVista = '';     // o que já foi desenhado: sem novidade, não mexe na rolagem
-    let conversaBuscando = null;
+    let conversaLimite = CONVERSA_INICIAL;
+    let conversaTemMais = false;
+    let conversaPedido = 0;     // só a resposta do pedido mais novo vale
+    let conversaTopo = 0;
 
     async function carregarConversa() {
         const caixa = $('#ml-conversa');
@@ -763,34 +769,113 @@ const CRM = (() => {
         if (conversaDe !== id) {
             conversaDe = id;
             conversaVista = '';
+            conversaLimite = CONVERSA_INICIAL;
+            conversaTemMais = false;
             caixa.innerHTML = '<div class="vazia">Carregando…</div>';
+            // Rascunho de um lead não pode sobrar para o seguinte.
+            $('#cv-texto').value = '';
         }
-        if (conversaBuscando === id) return;
-        conversaBuscando = id;
-        let msgs = null;
+        const pedido = ++conversaPedido;
+        const limite = conversaLimite;
+        let data = null;
         let erro = '';
         try {
-            msgs = (await api(`/api/crm/leads/${id}/conversa`)).mensagens || [];
+            data = await api(`/api/crm/leads/${id}/conversa?limite=${limite}`);
         } catch (e) {
             erro = e.message;
-        } finally {
-            if (conversaBuscando === id) conversaBuscando = null;
         }
-        // Trocou de lead enquanto buscava: esta resposta é de outra pessoa.
-        if (!leadAberto || leadAberto.lead.id !== id || conversaDe !== id) return;
-        if (!msgs) {
+        // Trocou de lead, ou já há um pedido mais novo: esta resposta não vale.
+        if (!leadAberto || leadAberto.lead.id !== id || conversaDe !== id || pedido !== conversaPedido) return;
+        if (!data) {
             // Falha numa atualização não apaga o que já estava na tela.
             if (!conversaVista) caixa.innerHTML = `<div class="vazia">${esc(erro)}</div>`;
+            else conversaLimite = Math.max(CONVERSA_INICIAL, caixa.querySelectorAll('.msg').length);
             return;
         }
-        const assinatura = JSON.stringify(msgs);
+        const msgs = data.mensagens || [];
+        const assinatura = JSON.stringify([msgs, data.tem_mais]);
         if (assinatura === conversaVista) return;
-        const noFim = !conversaVista || caixa.scrollHeight - caixa.scrollTop - caixa.clientHeight < 40;
+        const doFim = caixa.scrollHeight - caixa.scrollTop;
+        const noFim = !conversaVista || doFim - caixa.clientHeight < 40;
+        const antes = caixa.querySelectorAll('.msg').length;
+        const maisAntigas = !!antes && limite > antes && msgs.length > antes + 1;
         conversaVista = assinatura;
-        caixa.innerHTML = msgs.map(m => `<div class="msg ${m.de_mim ? 'minha' : ''}">${esc(m.texto)}<span
+        conversaTemMais = !!data.tem_mais;
+        caixa.innerHTML = (conversaTemMais
+            ? '<button type="button" class="anteriores" onclick="CRM.conversaAnteriores()">Ver anteriores</button>' : '')
+            + (msgs.map(m => `<div class="msg ${m.de_mim ? 'minha' : ''}">${esc(m.texto)}<span
             class="quando">${m.de_mim ? 'Você · ' : ''}${fmtData(m.ts * 1000)}</span></div>`).join('')
-            || '<div class="vazia">Nenhuma mensagem desde 14/12/2026, quando a gravação foi ligada.</div>';
-        if (noFim) caixa.scrollTop = caixa.scrollHeight;
+            || '<div class="vazia">Nenhuma mensagem desde 14/12/2026, quando a gravação foi ligada.</div>');
+        // Anteriores entram por cima: mantém na tela o que a pessoa estava lendo.
+        caixa.scrollTop = noFim && !maisAntigas ? caixa.scrollHeight : caixa.scrollHeight - doFim;
+        conversaTopo = caixa.scrollTop;
+    }
+
+    function conversaAnteriores() {
+        if (!conversaTemMais) return;
+        conversaTemMais = false;        // até a resposta chegar, não pede de novo
+        conversaLimite += CONVERSA_PASSO;
+        const b = $('#ml-conversa .anteriores');
+        if (b) b.textContent = 'Carregando…';
+        carregarConversa().then(() => {
+            const r = $('#ml-conversa .anteriores');
+            if (r && r.textContent === 'Carregando…') { r.textContent = 'Ver anteriores'; conversaTemMais = true; }
+        });
+    }
+
+    function ligarConversa() {
+        const caixa = $('#ml-conversa');
+        if (!caixa) return;
+        caixa.addEventListener('scroll', () => {
+            const subindo = caixa.scrollTop < conversaTopo;
+            conversaTopo = caixa.scrollTop;
+            if (subindo && caixa.scrollTop < 30) conversaAnteriores();
+        });
+        // Com 5 mensagens curtas não há o que rolar: a roda para cima também vale.
+        caixa.addEventListener('wheel', e => {
+            if (e.deltaY < 0 && caixa.scrollHeight <= caixa.clientHeight) conversaAnteriores();
+        }, { passive: true });
+        $('#cv-texto').addEventListener('keydown', e => {
+            if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return;
+            e.preventDefault();
+            if (!e.repeat) enviarNaConversa();
+        });
+    }
+
+    async function enviarNaConversa() {
+        if (!leadAberto || enviandoWhats) return;
+        const campo = $('#cv-texto');
+        const btn = $('#cv-enviar');
+        const id = leadAberto.lead.id;
+        const texto = campo.value.trim();
+        if (!texto || conversaDe !== id) return;
+        enviandoWhats = true;
+        campo.readOnly = true;
+        btn.disabled = true;
+        btn.textContent = 'Enviando…';
+        let data = null;
+        try {
+            data = await api(`/api/crm/leads/${id}/whatsapp`, {
+                method: 'POST', body: JSON.stringify({ texto, em_conversa: true }),
+            });
+        } catch (e) {
+            mostrarToast('❌ ' + e.message);
+        } finally {
+            enviandoWhats = false;
+            campo.readOnly = false;
+            btn.disabled = false;
+            btn.textContent = 'Enviar';
+        }
+        if (!data) return;              // deu erro: o texto fica no campo
+        if (!data.registrado) mostrarToast('⚠️ A mensagem saiu, mas não ficou registrada. Não envie de novo.');
+        if (data.lead) substituirLead(data.lead);
+        render();
+        if (!leadAberto || leadAberto.lead.id !== id) return;
+        campo.value = '';
+        campo.focus();
+        $('#ml-conversa').scrollTop = $('#ml-conversa').scrollHeight;
+        carregarConversa();
+        recarregarFicha(id);
     }
 
     // Envio pelo número business, sem sair do CRM. O lead fica preso na
@@ -2130,6 +2215,7 @@ const CRM = (() => {
             th.addEventListener('click', () => ordenarLista(th.dataset.col)));
 
         // Ficha: cada campo salva ao sair dele.
+        ligarConversa();
         $('#modal-lead').addEventListener('change', e => {
             if (e.target.dataset && e.target.dataset.campo) salvarCampo(e.target);
         });
@@ -2182,7 +2268,7 @@ const CRM = (() => {
         confirmarProposta, confirmarFechou, confirmarEspera, confirmarPerdido,
         confirmarRetorno, retornoRapido, limparRetorno, reabrir, moverEtapa,
         concluirTarefa, arquivar, salvarNota,
-        abrirEnvio, fecharEnvio, confirmarEnvio,
+        abrirEnvio, fecharEnvio, confirmarEnvio, enviarNaConversa, conversaAnteriores,
         cliqueWhats, copiarFone, abrirMensagens, fecharMensagens, salvarMensagens, restaurarMensagens,
         abrirNovo, fecharNovo, salvarNovo,
         abrirExclusao, fecharExclusao, validarExclusao, confirmarExclusao,
