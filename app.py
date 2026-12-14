@@ -85,6 +85,9 @@ app.register_blueprint(seguidores_bp)
 from modules.ecommerce_dash import ecommerce_bp
 app.register_blueprint(ecommerce_bp)
 
+from modules.conversas_dash import conversas_bp
+app.register_blueprint(conversas_bp)
+
 from modules.biblioteca import biblioteca_bp
 app.register_blueprint(biblioteca_bp)
 
@@ -117,7 +120,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.107.1"
+VERSION = "v2.108.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),

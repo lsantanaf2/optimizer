@@ -730,7 +730,19 @@ def dash_list():
         for slug, cfg in SEGUIDORES.items()
     ]
     from modules.ecommerce_dash import ECOMMERCES
+    from modules.conversas_dash import CLIENTES as CONVERSAS
+    for slug in CONVERSAS:
+        try:
+            if not token_do_link(f'conversas:{slug}'):
+                garantir_token(f'conversas:{slug}')
+        except Exception as e:
+            logger.warning(f'[dash] link de conversas:{slug} não criado: {e}')
     fixas = [
+        {'nome': f'{cfg.get("nome", slug)} — WhatsApp por região',
+         'desc': 'Conversas qualificadas por região, criativos e ritmo do orçamento',
+         'url': url_com_token(f'/dash/conversas/{slug}', f'conversas:{slug}')}
+        for slug, cfg in CONVERSAS.items()
+    ] + [
         {'nome': f'{cfg.get("nome", slug)} — e-commerce e loja física',
          'desc': 'Funil do site até a compra, conversas da loja e ritmo do orçamento',
          'url': url_com_token(f'/dash/ecommerce/{slug}', f'ecommerce:{slug}')}

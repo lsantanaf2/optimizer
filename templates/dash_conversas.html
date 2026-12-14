@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>{{ nome }} — WhatsApp por região</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.js" integrity="sha384-FcQlsUOd0TJjROrBxhJdUhXTUgNJQxTMcxZe6nHbaEfFL1zjQ+bq/uRoBQxb0KMo" crossorigin="anonymous"></script>
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg-deep:#070718; --surface:#12123A; --surface-alt:#1A1A4A;
+    --stroke:#2A2A5E; --accent:#3D4FF5; --accent-soft:#8B93F8;
+    --text:#FFFFFF; --text-muted:#9AA0C7; --positive:#3DD68C; --negative:#F55E7A;
+    --warn:#F5C84E; --r-card:12px; --r-badge:10px;
+  }
+  body{background:var(--bg-deep);color:var(--text);
+    font-family:'Inter Tight',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    font-size:14px;min-height:100vh;-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(60rem 40rem at 0% -10%,rgba(30,20,80,.55),transparent 60%),
+      radial-gradient(55rem 38rem at 100% -5%,rgba(61,79,245,.18),transparent 60%);
+    background-attachment:fixed}
+  .num{font-family:'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+  .wrap{max-width:1320px;margin:0 auto;padding:20px 18px 70px}
+  .dim{color:var(--text-muted)}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+    padding:14px 18px;background:rgba(18,18,58,.85);backdrop-filter:blur(10px);
+    border:1px solid var(--stroke);border-radius:var(--r-card);position:sticky;top:12px;
+    z-index:60;margin-bottom:16px}
+  .brand{font-size:1.05rem;font-weight:600}
+  .ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .btn{padding:6px 12px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text-muted);font:inherit;font-size:12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent-soft);color:var(--text)}
+  .btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  input[type=date]{padding:5px 8px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:var(--r-badge);color:var(--text);font:inherit;font-size:12px;color-scheme:dark}
+
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+  .tabs .tab{display:flex;align-items:center;justify-content:center;gap:14px;padding:18px 20px;
+    background:rgba(18,18,58,.85);border:1px solid var(--stroke);border-radius:var(--r-card);
+    color:var(--text-muted);font:inherit;font-size:1.2rem;font-weight:700;cursor:pointer;
+    transition:border-color .15s,background .15s}
+  .tabs .tab:hover{border-color:var(--accent-soft);color:var(--text)}
+  .tabs .tab.on{background:linear-gradient(135deg,rgba(61,79,245,.35),rgba(61,79,245,.12));
+    border-color:var(--accent);color:#fff;box-shadow:0 6px 22px rgba(61,79,245,.25)}
+  .tabs .tab svg{width:34px;height:34px;flex:none}
+  .tabs .tab .tab-txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15}
+  .tabs .tab .tab-txt small{font-size:.74rem;font-weight:500;color:var(--text-muted);margin-top:3px}
+  .tabs .tab.on .tab-txt small{color:#C9CDF0}
+  @media(max-width:600px){.tabs .tab{font-size:1rem;padding:14px 10px;gap:9px}.tabs .tab svg{width:26px;height:26px}}
+  .tab{padding:10px 18px;background:none;border:0;border-bottom:2px solid transparent;
+    color:var(--text-muted);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+  .tab.on{color:var(--text);border-bottom-color:var(--accent)}
+  .tab small{font-weight:400;font-size:.72rem;margin-left:6px}
+
+  .card{background:rgba(18,18,58,.85);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:20px;backdrop-filter:blur(6px)}
+  .card-t{font-size:.72rem;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);
+    font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:7px;
+    justify-content:space-between;flex-wrap:wrap}
+  .mt{margin-top:14px}
+
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:14px}
+  .kpi-l{font-size:.66rem;text-transform:uppercase;letter-spacing:.09em;color:var(--text-muted);font-weight:600}
+  .kpi-v{font-size:1.9rem;font-weight:700;margin-top:7px;line-height:1.05}
+  .kpi-c{font-size:.72rem;color:var(--text-muted);margin-top:6px}
+  .up{color:var(--positive)} .down{color:var(--negative)}
+
+  /* Ritmo do orçamento */
+  .ritmo-top{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px}
+  .ritmo-top b{font-size:1.6rem}
+  .goal-bar{position:relative;height:12px;background:var(--bg-deep);border:1px solid var(--stroke);
+    border-radius:99px;overflow:visible;margin:12px 0 10px}
+  .goal-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-soft))}
+  .goal-fill.over{background:linear-gradient(90deg,#b4434f,var(--negative))}
+  .goal-mark{position:absolute;top:-5px;width:2px;height:20px;background:var(--warn)}
+  .ritmo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+  .ritmo-grid div{background:var(--bg-deep);border-radius:8px;padding:9px 11px}
+  .ritmo-grid small{display:block;color:var(--text-muted);font-size:.62rem;text-transform:uppercase;letter-spacing:.05em}
+  .ritmo-grid b{font-size:.95rem;font-weight:600}
+
+  .funil-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+  @media(max-width:900px){.funil-grid{grid-template-columns:1fr}}
+  .step{position:relative;background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:var(--r-card);padding:13px 16px;margin-bottom:24px}
+  .step:last-child{margin-bottom:0}
+  .step-l{font-size:.68rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em}
+  .step-v{font-size:1.5rem;font-weight:700;margin-top:4px}
+  .step-cost{position:absolute;right:14px;top:13px;text-align:right}
+  .step-cost small{display:block;font-size:.6rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em}
+  .step-cost b{font-size:.95rem;font-weight:600;color:var(--accent-soft)}
+  .rate{position:absolute;right:16px;bottom:-17px;z-index:2;background:var(--accent);color:#fff;
+    border-radius:var(--r-badge);padding:5px 11px;font-size:.72rem;font-weight:600;
+    box-shadow:0 4px 14px rgba(61,79,245,.35);display:flex;align-items:center;gap:6px}
+  .rate small{font-weight:400;opacity:.85;font-size:.64rem}
+  .rate.warn{background:#7c4a11;box-shadow:none}
+
+  .taxas{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+  .taxa-box{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);padding:12px 14px}
+  .taxa-l{font-size:.64rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.07em;display:flex;align-items:center}
+  .taxa-v{font-size:1.35rem;font-weight:700;margin-top:5px}
+  .taxa-c{font-size:.66rem;color:var(--text-muted);margin-top:3px}
+  .taxa-box.destaque{border-color:var(--accent);background:rgba(61,79,245,.12)}
+
+  .chart-wrap{position:relative;height:260px}
+
+  /* Criativos */
+  .cri-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+  .cri{background:var(--surface-alt);border:1px solid var(--stroke);border-radius:var(--r-card);display:flex;flex-direction:column}
+  .cri-img{border-radius:var(--r-card) var(--r-card) 0 0;overflow:hidden;aspect-ratio:1/1;background:var(--bg-deep) center/cover no-repeat;position:relative}
+  .cri-img .pos{position:absolute;top:8px;left:8px;background:rgba(7,7,24,.85);border-radius:6px;
+    padding:3px 8px;font-size:.7rem;font-weight:700}
+  .cri-img .st{position:absolute;top:8px;right:8px;border-radius:6px;padding:3px 8px;font-size:.64rem;font-weight:600}
+  .st.on{background:rgba(61,214,140,.9);color:#062}
+  .st.off{background:rgba(42,42,94,.95);color:var(--text-muted)}
+  .cri-b{padding:12px 14px;display:flex;flex-direction:column;gap:9px;flex:1}
+  .cri-n{font-size:.8rem;line-height:1.35;word-break:break-word}
+  .cri-n a{color:#AEB6FF;font-weight:600;text-decoration:underline;text-underline-offset:3px;
+    text-decoration-thickness:1px}
+  .cri-n a:hover{color:#fff}
+  a.cri-img{display:block;cursor:pointer}
+  a.cri-img::after{content:'Ver anúncio ↗';position:absolute;left:0;right:0;bottom:0;padding:8px;
+    background:linear-gradient(transparent,rgba(7,7,24,.9));font-size:.72rem;font-weight:600;
+    text-align:center;opacity:0;transition:opacity .15s}
+  a.cri-img:hover::after{opacity:1}
+  .cri-img{image-rendering:auto}
+  thead th{cursor:pointer;user-select:none}
+  thead th:hover{color:var(--text)}
+  thead th[data-ord]{color:var(--text)}
+  thead th[data-ord="desc"]::after{content:' ▼';font-size:.7em}
+  thead th[data-ord="asc"]::after{content:' ▲';font-size:.7em}
+  a.tbl-link{color:#AEB6FF;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  a.tbl-link:hover{color:#fff}
+  .cri-hero{display:flex;align-items:baseline;gap:8px}
+  .cri-hero b{font-size:1.3rem}
+  .cri-hero span{font-size:.7rem;color:var(--text-muted)}
+  .cri-m{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:.7rem}
+  .cri-m div{background:var(--bg-deep);border-radius:7px;padding:6px 8px}
+  .cri-m small{display:block;color:var(--text-muted);font-size:.58rem;text-transform:uppercase;letter-spacing:.04em}
+  .cri-m b{font-size:.82rem;font-weight:600}
+
+  .tbl-wrap{overflow:auto;max-height:440px;border-radius:var(--r-card)}
+  table{width:100%;border-collapse:collapse;font-family:'IBM Plex Mono',monospace;font-size:12px;font-variant-numeric:tabular-nums}
+  thead th{position:sticky;top:0;background:var(--surface);color:var(--text-muted);font-size:11px;
+    text-transform:uppercase;letter-spacing:.05em;font-weight:500;padding:9px 10px;text-align:right;
+    border-bottom:1px solid var(--stroke);white-space:nowrap}
+  thead th:first-child{text-align:left}
+  tbody td{padding:8px 10px;text-align:right;border-bottom:1px solid rgba(42,42,94,.5);white-space:nowrap}
+  tbody td:first-child{text-align:left;color:var(--text-muted);max-width:330px;overflow:hidden;text-overflow:ellipsis}
+  tbody tr:nth-child(even){background:rgba(26,26,74,.4)}
+
+  .dica{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;
+    border-radius:50%;border:1px solid var(--stroke);color:var(--text-muted);font-size:9px;
+    font-weight:700;margin-left:5px;cursor:help;position:relative;vertical-align:middle}
+  .dica::after{content:attr(data-dica);position:absolute;top:calc(100% + 7px);left:50%;
+    transform:translateX(-50%);background:var(--surface-alt);border:1px solid var(--stroke);
+    border-radius:8px;padding:9px 11px;width:220px;font-size:11px;line-height:1.5;color:var(--text);
+    text-align:left;white-space:normal;text-transform:none;letter-spacing:0;font-weight:400;
+    font-family:'Inter Tight',sans-serif;opacity:0;visibility:hidden;transition:opacity .12s;
+    z-index:300;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .dica:hover::after{opacity:1;visibility:visible}
+
+  #loading{text-align:center;padding:70px 0;color:var(--text-muted)}
+  .sp{display:inline-block;width:22px;height:22px;border:2px solid var(--stroke);border-top-color:var(--accent);
+    border-radius:50%;animation:spin .8s linear infinite;vertical-align:middle;margin-right:10px}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .warnbox{background:rgba(124,74,17,.18);border:1px solid #7c4a11;color:#fbbf24;
+    border-radius:var(--r-badge);padding:9px 13px;font-size:.74rem;margin-bottom:14px;line-height:1.5}
+  .note{font-size:.7rem;color:var(--text-muted);line-height:1.6;margin-top:18px;padding-top:14px;border-top:1px solid var(--stroke)}
+  .vazio{padding:30px 20px;text-align:center;color:var(--text-muted);font-size:.84rem}
+  @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  /* ── Específico da dash de conversas ── */
+  :root{--c-conv:#4F5FE8;--c-qual:#1FA97A}
+  .duas{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+  @media(max-width:900px){.duas{grid-template-columns:1fr}}
+  .kpi-dest{border-color:var(--c-qual);background:rgba(31,169,122,.12)}
+  .leg{display:flex;gap:14px;flex-wrap:wrap;font-size:.72rem;text-transform:none;letter-spacing:0;font-weight:400}
+  .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .podio{display:flex;align-items:center;gap:18px;flex-wrap:wrap;border-color:var(--c-qual);
+    background:linear-gradient(120deg,rgba(31,169,122,.2),rgba(18,18,58,.85) 60%)}
+  .podio .tro{font-size:2.3rem;line-height:1}
+  .podio .quem{font-size:1.7rem;font-weight:700;line-height:1.1}
+  .podio .fatos{display:flex;gap:26px;margin-left:auto;flex-wrap:wrap}
+  .podio .fatos small{display:block;font-size:.66rem;color:var(--text-muted);margin-bottom:2px}
+  .podio .fatos b{font-size:1.25rem}
+  .reg{display:grid;grid-template-columns:200px minmax(0,1fr) 170px;gap:16px;align-items:center;
+    padding:13px 0;border-top:1px solid rgba(42,42,94,.6)}
+  .reg:first-of-type{border-top:0}
+  .reg-n{font-weight:600;font-size:.92rem}
+  .reg-n small{display:block;font-weight:400;color:var(--text-muted);font-size:.68rem;line-height:1.4;margin-top:2px}
+  .barra{display:flex;gap:2px;height:20px;background:rgba(42,42,94,.35);border-radius:4px;cursor:default}
+  .barra span{display:block;height:100%;min-width:3px}
+  .barra span:last-child{border-radius:0 4px 4px 0}
+  .reg-t{font-size:.74rem;color:var(--text-muted);margin-top:5px}
+  .reg-t b{color:var(--text)}
+  .reg-c{text-align:right}
+  .reg-c b{font-size:1.15rem}
+  .reg-c small{display:block;color:var(--text-muted);font-size:.68rem}
+  .selo{display:inline-block;font-size:.64rem;font-weight:600;border-radius:6px;padding:2px 7px;margin-top:4px;
+    background:rgba(42,42,94,.8);color:var(--text-muted)}
+  .selo.bom{background:rgba(31,169,122,.25);color:#8FE3C2}
+  .selo.ruim{background:rgba(245,94,122,.2);color:#FFB0BF}
+  @media(max-width:700px){.reg{grid-template-columns:1fr auto}.reg>div:nth-child(2){grid-column:1/-1;grid-row:2}
+    .podio .fatos{margin-left:0}}
+  .chips{display:flex;gap:5px;flex-wrap:wrap}
+  .chips span{font-size:.64rem;background:var(--bg-deep);border-radius:6px;padding:3px 7px;color:var(--text-muted)}
+  .chips b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <div class="brand">{{ nome }} · WhatsApp por região</div>
+      <div class="dim" id="periodo-txt" style="font-size:.74rem">&nbsp;</div>
+    </div>
+    <div class="ctrl">
+      <button class="btn" data-preset="mes">Mês atual</button>
+      <button class="btn" data-preset="7">7 dias</button>
+      <button class="btn" data-preset="30">30 dias</button>
+      <input type="date" id="dt-since" aria-label="Data inicial">
+      <input type="date" id="dt-until" aria-label="Data final">
+      <button class="btn" onclick="load(false)">Aplicar</button>
+      <button class="btn" onclick="load(true)" title="Busca de novo na Meta">Atualizar</button>
+    </div>
+  </div>
+  <div id="loading"><span class="sp"></span>Carregando…</div>
+  <div id="err"></div>
+  <div id="content" style="display:none"></div>
+</div>
+
+<script>
+const SLUG = {{ slug|tojson }};
+const brl = (v, d = 2) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d});
+const num = v => v == null ? '—' : Math.round(Number(v)).toLocaleString('pt-BR');
+const pct = (v, d = 0) => v == null ? '—' : Number(v).toLocaleString('pt-BR', {minimumFractionDigits: d, maximumFractionDigits: d}) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const dataBR = s => s ? s.slice(8, 10) + '/' + s.slice(5, 7) : '—';
+const dica = t => `<span class="dica" data-dica="${esc(t)}">?</span>`;
+const urlSeguro = u => /^https:\/\//.test(u || '') ? u.replace(/['"()\\\s]/g, encodeURIComponent) : '';
+const plural = (n, um, varios) => `${num(n)} ${Math.round(n) === 1 ? um : varios}`;
+const CONV = '#4F5FE8', QUAL = '#1FA97A', TINTA = '#9AA0C7', GRADE = 'rgba(42,42,94,.5)';
+const EXPLICA_Q = 'A pessoa mandou 3 ou mais mensagens no WhatsApp depois de clicar no anúncio. Separa quem só deu um oi de quem conversou de verdade.';
+const LEGENDA = `<span class="leg"><span><i style="background:${QUAL}"></i>Qualificadas (3+ mensagens)</span><span><i style="background:${CONV}"></i>Outras conversas</span></span>`;
+let D = null, graficos = [];
+
+function delta(atual, antes, menorMelhor) {
+  if (atual == null || !antes) return '';
+  const v = (atual - antes) / antes * 100;
+  if (Math.abs(v) < 0.5) return '<span class="dim">igual ao período anterior</span>';
+  const bom = menorMelhor ? v < 0 : v > 0;
+  return `<span class="${bom ? 'up' : 'down'}">${v > 0 ? '▲' : '▼'} ${Math.abs(v).toFixed(0)}%</span> <span class="dim">vs período anterior</span>`;
+}
+const card = (l, v, c, explica, dest) => `<div class="card ${dest ? 'kpi-dest' : ''}"><div class="kpi-l">${l}${explica ? dica(explica) : ''}</div>
+  <div class="kpi-v num">${v}</div><div class="kpi-c">${c || ''}</div></div>`;
+const caixa = (l, v, c) => `<div><small>${l}</small><b class="num">${v}</b>${c ? ` <span class="dim" style="font-size:.7rem">${c}</span>` : ''}</div>`;
+
+function setPreset(p) {
+  const agora = new Date(), loc = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000);
+  const iso = d => d.toISOString().slice(0, 10);
+  let s = iso(loc).slice(0, 8) + '01';
+  if (p !== 'mes') { const d = new Date(loc); d.setUTCDate(d.getUTCDate() - (Number(p) - 1)); s = iso(d); }
+  document.getElementById('dt-since').value = s;
+  document.getElementById('dt-until').value = iso(loc);
+  load(false);
+}
+document.querySelectorAll('[data-preset]').forEach(b => b.onclick = () => setPreset(b.dataset.preset));
+
+async function load(refresh) {
+  const l = document.getElementById('loading'), c = document.getElementById('content'), e = document.getElementById('err');
+  l.style.display = 'block'; c.style.display = 'none'; e.innerHTML = '';
+  const p = new URLSearchParams(location.search);   // preserva o ?t= do link
+  const s = document.getElementById('dt-since').value, u = document.getElementById('dt-until').value;
+  if (s) p.set('since', s);
+  if (u) p.set('until', u);
+  if (refresh) p.set('refresh', '1'); else p.delete('refresh');
+  try {
+    const r = await fetch(`/api/dash/conversas/${SLUG}/data?` + p.toString());
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || 'falha ao carregar');
+    D = d;
+    document.getElementById('dt-since').value = d.periodo.since;
+    document.getElementById('dt-until').value = d.periodo.until;
+    document.getElementById('periodo-txt').textContent = `${dataBR(d.periodo.since)} a ${dataBR(d.periodo.until)} · valores com imposto da Meta`;
+    l.style.display = 'none'; c.style.display = 'block';
+    render();
+  } catch (err) {
+    l.style.display = 'none';
+    e.innerHTML = `<div class="warnbox">Não foi possível carregar: ${esc(err.message)}</div>`;
+  }
+}
+
+function render() {
+  graficos.forEach(g => g.destroy()); graficos = [];
+  const t = D.totais, a = D.anterior || {};
+  const avisos = (D.avisos || []).length ? `<div class="warnbox">${D.avisos.map(esc).join('<br>')}</div>` : '';
+  const kpis = [
+    card('💸 Investido no WhatsApp', brl(t.custo), delta(t.custo, a.custo), 'Só as campanhas de WhatsApp, com os 12,15% de imposto da Meta.'),
+    card('💬 Conversas', num(t.conversas), delta(t.conversas, a.conversas), 'Conversas iniciadas no WhatsApp a partir dos anúncios.'),
+    card('⭐ Qualificadas', num(t.conversa_3), t.conversas ? `${pct(t.taxa_qualificada)} das conversas` : '', EXPLICA_Q, true),
+    card('🎯 Custo por qualificada', brl(t.custo_conversa_3), delta(t.custo_conversa_3, a.custo_conversa_3, true), 'Investido no WhatsApp ÷ conversas qualificadas.', true),
+    card('🪙 Custo por conversa', brl(t.custo_conversa), delta(t.custo_conversa, a.custo_conversa, true), 'Investido no WhatsApp ÷ conversas iniciadas.'),
+    card('👁️ Pessoas alcançadas', num(t.alcance), t.frequencia ? `viram ${Number(t.frequencia).toLocaleString('pt-BR', {maximumFractionDigits: 1})}x cada` : '', 'Soma das regiões. Quem foi alcançado em duas regiões conta duas vezes.'),
+  ].join('');
+  document.getElementById('content').innerHTML = avisos + htmlRitmo(D.ritmo) +
+    `<div class="kpis mt">${kpis}</div>` + htmlPodio() + htmlRegioes() +
+    `<div class="card mt"><div class="card-t"><span>Conversas por dia</span>${LEGENDA}</div><div class="chart-wrap"><canvas id="g-dia"></canvas></div></div>
+    <div class="funil-grid mt">
+      <div class="card"><div class="card-t"><span>Do anúncio à conversa qualificada</span></div>${htmlFunil(t)}</div>
+      <div><div class="card"><div class="card-t"><span>Quem chama no WhatsApp, por idade</span>${LEGENDA}</div><div class="chart-wrap" style="height:230px"><canvas id="g-idade"></canvas></div><div class="dim" id="genero" style="font-size:.76rem;margin-top:10px"></div></div>
+      <div class="card mt"><div class="card-t"><span>Onde o anúncio apareceu</span></div>${htmlPlataformas()}</div></div>
+    </div>` + htmlCriativos() + htmlTabelas() +
+    `<div class="note">Os valores já têm os ${pct(D.config.imposto * 100, 2)} de imposto da Meta; o Gerenciador mostra sem imposto. Conversa qualificada é aquela em que a pessoa mandou 3 ou mais mensagens. O resultado dos últimos dias ainda pode subir, porque a Meta atualiza as conversas com atraso.</div>`;
+  desenhar();
+}
+
+function htmlRitmo(r) {
+  if (!r) return '';
+  const fill = Math.min(r.pct || 0, 100), marca = Math.min(r.ideal_ate_hoje / r.orcamento * 100, 100);
+  const perto = Math.abs(r.desvio) < r.orcamento * 0.05;
+  const falta = r.orcamento - r.projecao, noAlvo = Math.abs(falta) < r.orcamento * 0.05;
+  const leitura = noAlvo ? 'No ritmo de hoje, o mês fecha dentro do orçamento.'
+    : falta > 0 ? `No ritmo de hoje, o mês fecha com ${brl(falta, 0)} sem usar.` : `No ritmo de hoje, o mês passa ${brl(-falta, 0)} do orçamento.`;
+  return `<div class="card"><div class="card-t"><span>Orçamento do mês · ${esc(r.mes)}</span><span class="dim">dia ${r.dia} de ${r.dias_mes} · conta inteira</span></div>
+    <div class="duas"><div>
+      <div class="ritmo-top"><div><b class="num">${brl(r.gasto_mes)}</b> <span class="dim">de ${brl(r.orcamento)} (${pct(r.pct, 1)})</span></div>
+        <div class="dim">${perto ? 'no ritmo' : r.desvio < 0 ? `${brl(-r.desvio)} abaixo do ritmo` : `${brl(r.desvio)} acima do ritmo`}</div></div>
+      <div class="goal-bar"><div class="goal-fill ${r.pct > 100 ? 'over' : ''}" style="width:${fill}%"></div><div class="goal-mark" style="left:${marca}%" title="onde deveria estar hoje"></div></div>
+      <div style="font-size:.84rem;margin-top:12px">${leitura}</div>
+      <div class="ritmo-grid">
+        ${caixa('Ideal até hoje', brl(r.ideal_ate_hoje))}
+        ${caixa(`Projeção do mês ${dica(r.projecao_pela_verba ? 'O que já foi gasto mais a verba diária ligada hoje, até o último dia do mês.' : 'Média diária do mês até hoje, levada até o último dia.')}`, brl(r.projecao))}
+        ${caixa('Saldo', brl(r.saldo))}
+        ${r.verba_dia != null ? caixa(`Verba diária hoje ${dica('Soma do orçamento diário ligado na Meta. Ao lado, o valor que está no Gerenciador, sem imposto.')}`, brl(r.verba_dia_imposto), `${brl(r.verba_dia)} no Gerenciador`) : ''}
+        ${caixa(`Por dia para usar tudo ${dica('Quanto gastar por dia, de hoje até o fim do mês, para usar todo o orçamento. Ao lado, o valor sem imposto, para colocar no Gerenciador.')}`, brl(r.diario_ideal), `${brl(r.diario_ideal_meta)} no Gerenciador`)}
+      </div></div>
+      <div><div class="chart-wrap" style="height:250px"><canvas id="g-ritmo"></canvas></div></div></div></div>`;
+}
+
+function htmlPodio() {
+  const r = D.regioes[0];
+  if (!r || !r.conversa_3) return '';
+  // Só compara custo entre quem tem ao menos 3 qualificadas.
+  const comparaveis = D.regioes.filter(x => x.conversa_3 >= 3).sort((x, y) => x.custo_conversa_3 - y.custo_conversa_3);
+  const barata = comparaveis[0];
+  const extra = comparaveis.length < 2 ? 'Ainda são poucas conversas para comparar o custo entre as regiões.'
+    : barata.nome !== r.nome ? `A mais barata é <b>${esc(barata.nome)}</b>, a ${brl(barata.custo_conversa_3)} cada.` : 'Traz mais e também é a mais barata.';
+  return `<div class="card podio mt"><div class="tro">🏆</div><div>
+      <div class="dim" style="font-size:.74rem">Região que mais trouxe conversa qualificada</div>
+      <div class="quem num">${esc(r.nome)}</div>
+      <div class="dim" style="font-size:.78rem;margin-top:5px">${extra}</div></div>
+    <div class="fatos"><div><small>Qualificadas</small><b class="num">${num(r.conversa_3)}</b></div>
+      <div><small>Conversas</small><b class="num">${num(r.conversas)}</b></div>
+      <div><small>Custo por qualificada</small><b class="num">${brl(r.custo_conversa_3)}</b></div></div></div>`;
+}
+
+function barra(x, max) {
+  const q = x.conversa_3, o = Math.max(x.conversas - q, 0);
+  return `<div class="barra" title="${esc(`${num(q)} qualificadas de ${num(x.conversas)} conversas`)}">
+    ${q ? `<span style="width:${q / max * 100}%;background:${QUAL}"></span>` : ''}${o ? `<span style="width:${o / max * 100}%;background:${CONV}"></span>` : ''}</div>`;
+}
+
+function htmlRegioes() {
+  const rs = D.regioes;
+  if (!rs.length) return '<div class="card mt"><div class="vazio">Nenhuma campanha de WhatsApp rodou neste período.</div></div>';
+  const max = Math.max(...rs.map(r => Math.max(r.conversas, r.conversa_3)), 1);
+  const linhas = rs.map(r => {
+    // Compara a fatia do resultado com a fatia da verba. Só com gasto que diga algo.
+    let selo = '';
+    if (r.pct_custo != null && r.pct_custo < 5) selo = '<span class="selo">pouca verba para avaliar</span>';
+    else if (r.pct_qualificadas != null && r.pct_qualificadas >= r.pct_custo * 1.2) selo = '<span class="selo bom">▲ rende mais que a verba</span>';
+    else if (r.pct_qualificadas != null && r.pct_qualificadas <= r.pct_custo * 0.8) selo = '<span class="selo ruim">▼ rende menos que a verba</span>';
+    const locais = r.locais.length > 3 ? `${r.locais.slice(0, 3).map(esc).join(', ')} e mais ${r.locais.length - 3}` : r.locais.map(esc).join(', ');
+    return `<div class="reg"><div class="reg-n" title="${esc(r.locais.join(', '))}">${esc(r.nome)}${r.ativo === false ? ' <span class="selo">pausada</span>' : ''}<small>${locais}</small></div>
+      <div>${barra(r, max)}<div class="reg-t"><b>${num(r.conversa_3)}</b> de ${plural(r.conversas, 'conversa', 'conversas')} · usou <b>${pct(r.pct_custo)}</b> da verba e trouxe <b>${pct(r.pct_qualificadas)}</b> das qualificadas</div></div>
+      <div class="reg-c"><b class="num">${brl(r.custo_conversa_3)}</b><small>por qualificada</small>${selo}</div></div>`;
+  }).join('');
+  return `<div class="card mt"><div class="card-t"><span>Resultado por região</span>${LEGENDA}</div>${linhas}</div>`;
+}
+
+function htmlFunil(t) {
+  const et = [
+    ['Impressões', t.impressoes, 'por mil', t.cpm, t.ctr, 'clicaram'],
+    ['Cliques', t.cliques, 'por clique', t.cpc, t.conversa_clique, 'chamaram no WhatsApp'],
+    ['Conversas', t.conversas, 'por conversa', t.custo_conversa, t.taxa_qualificada, 'viraram qualificadas'],
+    ['Qualificadas (3+ mensagens)', t.conversa_3, 'por qualificada', t.custo_conversa_3]];
+  return et.map(([l, v, cl, c, tx, tl], i) => `<div class="step" style="width:${100 - i * 7}%"><div class="step-l">${l}</div><div class="step-v num">${num(v)}</div>
+    ${c != null ? `<div class="step-cost"><small>${cl}</small><b class="num">${brl(c)}</b></div>` : ''}
+    ${tl && tx != null ? `<div class="rate">${pct(tx, i ? 0 : 2)} <small>${tl}</small></div>` : ''}</div>`).join('');
+}
+
+const PLAT = {instagram: 'Instagram', facebook: 'Facebook', audience_network: 'Audience Network', messenger: 'Messenger', threads: 'Threads', whatsapp: 'WhatsApp'};
+function htmlPlataformas() {
+  const ps = D.plataformas.filter(p => p.impressoes);
+  if (!ps.length) return '<div class="vazio">Sem dado no período.</div>';
+  const max = Math.max(...ps.map(p => Math.max(p.conversas, p.conversa_3)), 1);
+  return ps.map(p => `<div style="margin-bottom:13px"><div style="display:flex;justify-content:space-between;font-size:.82rem;margin-bottom:5px"><b>${esc(PLAT[p.nome] || p.nome)}</b><span class="dim">${brl(p.custo)} investidos</span></div>
+    ${barra(p, max)}<div class="reg-t"><b>${num(p.conversa_3)}</b> de ${plural(p.conversas, 'conversa', 'conversas')} · ${brl(p.custo_conversa_3)} por qualificada</div></div>`).join('');
+}
+
+function nomeLink(c) {
+  const link = urlSeguro(c.link);
+  return link ? `<a class="tbl-link" href="${esc(link)}" target="_blank" rel="noopener">${esc(c.nome)} ↗</a>` : esc(c.nome);
+}
+
+function htmlCriativos() {
+  const top = D.criativos.filter(c => c.conversas > 0).slice(0, 8);
+  if (!top.length) return '';
+  return `<div class="card mt"><div class="card-t"><span>Criativos que mais trouxeram qualificadas</span><span class="dim">${top.length} de ${D.criativos.length}</span></div><div class="cri-grid">${top.map((c, i) => {
+    const thumb = urlSeguro(c.thumb), link = urlSeguro(c.link), tag = link ? 'a' : 'div';
+    const regs = c.regioes.filter(r => r.conversas > 0);
+    return `<div class="cri"><${tag} ${link ? `href="${esc(link)}" target="_blank" rel="noopener"` : ''} class="cri-img" style="${thumb ? `background-image:url('${esc(thumb)}')` : ''}">
+        <span class="pos">#${i + 1}</span>${c.ativo != null ? `<span class="st ${c.ativo ? 'on' : 'off'}">${c.ativo ? 'ativo' : 'pausado'}</span>` : ''}</${tag}>
+      <div class="cri-b"><div class="cri-n">${nomeLink(c)}</div>
+        <div class="cri-hero"><b class="num">${num(c.conversa_3)}</b><span>${Math.round(c.conversa_3) === 1 ? 'qualificada' : 'qualificadas'} de ${plural(c.conversas, 'conversa', 'conversas')}</span></div>
+        <div class="cri-m"><div><small>Investido</small><b class="num">${brl(c.custo)}</b></div><div><small>Por qualif.</small><b class="num">${brl(c.custo_conversa_3)}</b></div><div><small>CTR</small><b class="num">${pct(c.ctr, 2)}</b></div></div>
+        <div class="chips">${regs.map(r => `<span title="${num(r.conversa_3)} qualificadas">${esc(r.nome)} <b>${num(r.conversas)}</b></span>`).join('')}</div></div></div>`;
+  }).join('')}</div><div class="dim" style="font-size:.72rem;margin-top:12px">Embaixo de cada criativo: de quais regiões vieram as conversas.</div></div>`;
+}
+
+function tabela(titulo, primeira, lista, nome) {
+  if (!lista.length) return '';
+  return `<div class="card mt" style="padding:0"><div class="card-t" style="padding:20px 20px 0;margin-bottom:10px"><span>${titulo}</span><span class="dim">${lista.length}</span></div><div class="tbl-wrap"><table>
+    <thead><tr><th>${primeira}</th><th>Investido</th><th>Impressões</th><th>CPM</th><th>CTR</th><th>Conversas</th><th>Custo/conversa</th><th>Qualificadas</th><th>% qualif.</th><th>Custo/qualif.</th></tr></thead>
+    <tbody>${lista.map(c => `<tr><td title="${esc(c.nome)}">${nome ? nome(c) : esc(c.nome)}</td><td>${brl(c.custo)}</td><td>${num(c.impressoes)}</td><td>${brl(c.cpm)}</td><td>${pct(c.ctr, 2)}</td><td>${num(c.conversas)}</td><td>${brl(c.custo_conversa)}</td><td>${num(c.conversa_3)}</td><td>${pct(c.taxa_qualificada)}</td><td>${brl(c.custo_conversa_3)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function htmlTabelas() {
+  const outras = D.outras.length ? `<div class="card mt"><div class="card-t"><span>Outras campanhas do período</span><span class="dim">contam no orçamento, não no resultado do WhatsApp</span></div><div class="ritmo-grid" style="margin-top:0">${D.outras.map(o =>
+    `<div><small>${esc(o.nome)}</small><b class="num">${brl(o.custo)}</b> <span class="dim" style="font-size:.74rem">${o.alcance ? num(o.alcance) + ' pessoas alcançadas' : ''}</span></div>`).join('')}</div></div>` : '';
+  return tabela('Regiões em detalhe', 'Região', D.regioes) + tabela('Campanhas', 'Campanha', D.campanhas) +
+    tabela('Todos os criativos', 'Criativo', D.criativos, nomeLink) + outras;
+}
+
+// ── Gráficos (um eixo só em cada um; o investido do dia vai no balão) ──
+const eixos = (extra = {}) => ({
+  x: {stacked: !!extra.empilha, ticks: {color: TINTA, maxRotation: 0, autoSkip: true}, grid: {display: false}},
+  y: {stacked: !!extra.empilha, beginAtZero: true, ticks: {color: TINTA, precision: 0, ...(extra.fmt ? {callback: extra.fmt} : {})}, grid: {color: GRADE}, border: {display: false}}});
+
+function empilhado(id, rotulos, linhas) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (!linhas.length) { el.parentNode.innerHTML = '<div class="vazio">Sem conversa neste período.</div>'; return; }
+  const base = {borderColor: '#12123A', borderWidth: {top: 2}, maxBarThickness: 34, borderRadius: {topLeft: 4, topRight: 4}};
+  graficos.push(new Chart(el, {type: 'bar', data: {labels: rotulos, datasets: [
+    {...base, label: 'Qualificadas', data: linhas.map(l => l.conversa_3), backgroundColor: QUAL},
+    {...base, label: 'Outras conversas', data: linhas.map(l => Math.max(l.conversas - l.conversa_3, 0)), backgroundColor: CONV}]},
+    options: {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {display: false}, tooltip: {callbacks: {
+        label: c => `${c.dataset.label}: ${num(c.raw)}`,
+        afterBody: i => [`Total: ${num(linhas[i[0].dataIndex].conversas)}`, `Investido: ${brl(linhas[i[0].dataIndex].custo)}`]}}},
+      scales: eixos({empilha: true})}}));
+}
+
+function desenhar() {
+  empilhado('g-dia', D.diario.map(d => dataBR(d.data)), D.diario);
+  const idades = {}, gen = {female: 0, male: 0, unknown: 0};
+  D.publico.forEach(p => {
+    const e = idades[p.idade] = idades[p.idade] || {conversas: 0, conversa_3: 0, custo: 0};
+    ['conversas', 'conversa_3', 'custo'].forEach(k => e[k] += p[k]);
+    gen[p.genero] = (gen[p.genero] || 0) + p.conversas;
+  });
+  const ks = Object.keys(idades).filter(k => k && k.toLowerCase() !== 'unknown').sort();
+  empilhado('g-idade', ks, ks.map(k => idades[k]));
+  const tot = gen.female + gen.male + gen.unknown;
+  if (tot) document.getElementById('genero').innerHTML = `Das conversas, <b style="color:var(--text)">${pct(gen.female / tot * 100)}</b> são de mulheres e <b style="color:var(--text)">${pct(gen.male / tot * 100)}</b> de homens.`;
+  const r = D.ritmo, el = document.getElementById('g-ritmo');
+  if (r && el) graficos.push(new Chart(el, {type: 'line', data: {labels: r.curva.map(c => dataBR(c.data)), datasets: [
+    {label: 'Gasto acumulado', data: r.curva.map(c => c.gasto), borderColor: CONV, backgroundColor: 'rgba(79,95,232,.18)', fill: true, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, tension: 0},
+    {label: 'Ritmo ideal', data: r.curva.map(c => c.ideal), borderColor: '#F5C84E', borderDash: [5, 5], borderWidth: 2, pointRadius: 0, pointHoverRadius: 4}]},
+    options: {responsive: true, maintainAspectRatio: false, interaction: {mode: 'index', intersect: false},
+      plugins: {legend: {labels: {color: TINTA, boxWidth: 16, boxHeight: 2}}, tooltip: {callbacks: {
+        label: c => `${c.dataset.label}: ${brl(c.raw)}`,
+        afterBody: i => { const d = r.curva[i[0].dataIndex].dia; return d == null ? '' : `Gasto no dia: ${brl(d)}`; }}}},
+      scales: eixos({fmt: v => 'R$ ' + v})}}));
+}
+
+// Clique no cabeçalho ordena a tabela; "—" vai sempre para o fim.
+function valorCelula(td) {
+  const t = td.textContent.replace('↗', '').trim();
+  if (!t || t === '—') return null;
+  const n = t.replace(/R\$|%/g, '').replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
+  return /^-?\d+(\.\d+)?$/.test(n) ? parseFloat(n) : t.toLowerCase();
+}
+document.addEventListener('click', ev => {
+  const th = ev.target.closest('thead th');
+  if (!th) return;
+  const corpo = th.closest('table').tBodies[0], col = th.cellIndex;
+  const dir = th.dataset.ord === 'desc' ? 'asc' : th.dataset.ord === 'asc' ? 'desc' : (col ? 'desc' : 'asc');
+  th.parentNode.querySelectorAll('th').forEach(h => { delete h.dataset.ord; });
+  th.dataset.ord = dir;
+  Array.from(corpo.rows).sort((a, b) => {
+    const x = valorCelula(a.cells[col]), y = valorCelula(b.cells[col]);
+    if (x === null || y === null) return (x === null) - (y === null);
+    const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'pt-BR');
+    return dir === 'asc' ? r : -r;
+  }).forEach(l => corpo.appendChild(l));
+});
+document.addEventListener('DOMContentLoaded', () => load(false));
+</script>
+</body>
+</html>
