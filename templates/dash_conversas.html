@@ -393,7 +393,7 @@ function htmlFunil(t) {
     ['Impressões', t.impressoes, 'por mil', t.cpm, t.ctr, 'clicaram'],
     ['Cliques', t.cliques, 'por clique', t.cpc, t.conversa_clique, 'chamaram no WhatsApp'],
     ['Conversas', t.conversas, 'por conversa', t.custo_conversa, t.taxa_qualificada, 'viraram qualificadas'],
-    ['Qualificadas (3+ mensagens)', t.conversa_3, 'por qualificada', t.custo_conversa_3]];
+    ['Qualificadas', t.conversa_3, 'por qualificada', t.custo_conversa_3]];
   return et.map(([l, v, cl, c, tx, tl], i) => `<div class="step" style="width:${100 - i * 7}%"><div class="step-l">${l}</div><div class="step-v num">${num(v)}</div>
     ${c != null ? `<div class="step-cost"><small>${cl}</small><b class="num">${brl(c)}</b></div>` : ''}
     ${tl && tx != null ? `<div class="rate">${pct(tx, i ? 0 : 2)} <small>${tl}</small></div>` : ''}</div>`).join('');
