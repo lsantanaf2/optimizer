@@ -7,6 +7,7 @@ Tabela dash_links_publicos (nome PK, token). Nomes em uso:
   'perpetuo:<slug>'        → /dash/perpetuo/<slug>
   'seguidores:<slug>'      → /dash/seguidores/<slug>
   'conversas:<slug>'       → /dash/conversas/<slug>
+  'leads:<slug>'           → /dash/leads/<slug>
 
 Acesso = logado no sistema OU ?t= igual ao token do nome. Revogar um link é
 um UPDATE do token. Os tokens nunca vão para o repositório (que é público).
