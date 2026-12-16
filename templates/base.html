@@ -304,6 +304,13 @@
                 const metaData = await metaResp.json();
                 const metaAccounts = metaData.accounts || [];
 
+                // A do banco guarda o nome de quando foi usada; conta renomeada
+                // na Meta não seria achada na busca pelo nome novo.
+                metaAccounts.filter(acc => _renderedIds.has(acc.account_id)).forEach(acc => {
+                    const item = list.querySelector(`[data-id="${acc.account_id}"]`);
+                    if (item) item.outerHTML = _accountItemHtml(acc);
+                });
+
                 // Adicionar apenas contas novas (não duplicar as do banco)
                 const novas = metaAccounts.filter(acc => !_renderedIds.has(acc.account_id));
 
@@ -316,8 +323,8 @@
                         _renderedIds.add(acc.account_id);
                         list.insertAdjacentHTML('beforeend', _accountItemHtml(acc));
                     });
-                    filtrarContasDoModal();
                 }
+                filtrarContasDoModal();
 
                 if (list.querySelector('.account-modal-item') === null) {
                     list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);">Nenhuma conta encontrada.</div>';
