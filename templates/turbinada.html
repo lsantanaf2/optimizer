@@ -672,7 +672,16 @@
         str = String(str).trim();
         // Se tem vírgula como decimal (padrão BR): remove pontos de milhar, troca vírgula por ponto
         if (str.includes(',')) return parseFloat(str.replace(/\./g, '').replace(',', '.'));
+        // "1.000" aqui é mil, não um real
+        if (/^\d{1,3}(\.\d{3})+$/.test(str)) return parseFloat(str.replace(/\./g, ''));
         return parseFloat(str);
+    }
+
+    // Os centavos da verba marcam o dia da mudança: no dia 16, R$ 170 vira 170,16.
+    // Arredonda para o real mais próximo (50 centavos ou mais sobe).
+    function comCentavosDoDia(valor) {
+        const dia = Number(new Date().toLocaleDateString('en-US', { day: 'numeric', timeZone: 'America/Sao_Paulo' }));
+        return Math.round(Math.round(valor * 100) / 100) + dia / 100;
     }
 
     const ACCOUNT_ID = "{{ account_id }}";
@@ -1382,7 +1391,7 @@
                 const budget = item.daily_budget != null ? formatBRL(item.daily_budget) : '—';
                 rows += `<td>
                 <div class="budget-cell">
-                    <input type="text" class="budget-input" value="${budget}" data-original="${budget}" data-id="${item.id}" data-type="${currentLevel}" oninput="onBudgetEdit(this)">
+                    <input type="text" class="budget-input" value="${budget}" data-original="${budget}" data-id="${item.id}" data-type="${currentLevel}" oninput="onBudgetEdit(this)" onchange="completarCentavos(this)">
                     <div class="budget-fatores">
                         ${[['1.2', 'Aumentar 20%'], ['1.3', 'Aumentar 30%'], ['0.8', 'Reduzir 20%'], ['0.7', 'Reduzir 30%']].map(([f, dica]) =>
                             `<button class="btn-multiply${f < 1 ? ' reduz' : ''}" title="${dica}" onclick="multiplicarVerba(this, ${f})">${f}×</button>`).join('')}
@@ -1634,11 +1643,19 @@
         }
     }
 
+    // Verba digitada sem centavos também leva o dia; com centavos, fica como foi digitada
+    function completarCentavos(input) {
+        const val = parseBRL(input.value);
+        if (input.value === input.dataset.original || input.value.includes(',') || !Number.isInteger(val) || val <= 0) return;
+        input.value = formatBRL(comCentavosDoDia(val));
+        onBudgetEdit(input);
+    }
+
     function multiplicarVerba(btn, fator) {
         const input = btn.closest('.budget-cell').querySelector('.budget-input');
         const val = parseBRL(input.value);
         if (!isNaN(val)) {
-            input.value = formatBRL(val * fator);
+            input.value = formatBRL(comCentavosDoDia(val * fator));
             onBudgetEdit(input);
         }
     }

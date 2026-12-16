@@ -542,7 +542,7 @@ class MetaUploader:
         Altera o orçamento diário de uma campanha ou adset.
         daily_budget: valor em reais (ex: 50.00). A Meta API espera centavos.
         """
-        budget_cents = int(float(daily_budget) * 100)
+        budget_cents = round(float(daily_budget) * 100)
 
         url = f"{GRAPH_BASE}/{entity_id}"
         payload = {
@@ -591,7 +591,7 @@ class MetaUploader:
 
             batch_payload = []
             for ch in chunk:
-                budget_cents = int(float(ch['daily_budget']) * 100)
+                budget_cents = round(float(ch['daily_budget']) * 100)
                 batch_payload.append({
                     'method': 'POST',
                     'relative_url': str(ch['entity_id']),
