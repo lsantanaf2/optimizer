@@ -9,9 +9,9 @@
 {% block content %}
 <style>
     .container {
-        width: 90% !important;
+        width: 96% !important;
         max-width: 1800px !important;
-        padding: 0 20px !important;
+        padding: 0 8px !important;
         margin: 16px auto !important;
     }
 
@@ -171,7 +171,7 @@
     }
     .ads-table thead th {
         position: sticky; top: 0; z-index: 10;
-        padding: 10px 12px; text-align: left;
+        padding: 10px 8px; text-align: left;
         background: var(--bg-deep, #0e0e10);
         color: var(--text-muted); font-weight: 700;
         text-transform: uppercase; letter-spacing: 0.5px;
@@ -186,12 +186,12 @@
     }
     .ads-table tbody tr:hover { background: rgba(255,255,255,0.025); }
     .ads-table tbody td {
-        padding: 9px 12px; color: var(--text-secondary);
-        vertical-align: middle;
+        padding: 9px 8px; color: var(--text-secondary);
+        vertical-align: middle; white-space: nowrap;
     }
     .ads-table tbody td.td-name {
         color: var(--text-primary); font-weight: 500;
-        max-width: 360px; overflow: hidden;
+        max-width: 320px; overflow: hidden;
         text-overflow: ellipsis; white-space: nowrap;
     }
     /* CPA condicional */
@@ -203,7 +203,6 @@
     .sit-ativo   { color: #22c55e; font-weight: 700; }
     .sit-pausado { color: var(--text-muted); }
     .sit-outro   { color: #f59e0b; }
-    .ads-table td.td-sit { white-space: nowrap; }
     .btn-analisar {
         padding: 4px 12px; border: 1px solid var(--accent);
         border-radius: var(--radius-sm); background: transparent;
