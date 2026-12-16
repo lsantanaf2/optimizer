@@ -160,7 +160,10 @@
                     </div>
                 </div>
 
-                {% if session.get('account_id') and not client_mode %}
+                {# Só nas telas que usam a conta escolhida; nas outras ele confunde (ex.: Subir criativos tem o próprio) #}
+                {% if session.get('account_id') and not client_mode
+                    and request.blueprint not in ['biblioteca', 'instagram_dl', 'crm', 'wa', 'visitor_api', 'licitacoes']
+                    and request.endpoint not in ['auth.account_presets', 'auth.account_history'] %}
                 <div class="topbar-account-selector" onclick="openAccountModal()" style="cursor:pointer; display: flex; align-items: center; background: var(--bg-deep); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 12px; font-size: 13px; transition: border-color 0.2s;">
                     <span
                         style="background: #e27d75; color: white; padding: 2px 6px; border-radius: 4px; font-weight: bold; margin-right: 8px; font-size: 11px;">B</span>

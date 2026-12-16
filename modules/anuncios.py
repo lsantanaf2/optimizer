@@ -112,7 +112,8 @@ def anuncios_page(account_id):
     token = obter_token()
     if not token:
         return redirect(url_for('pagina_login'))
-    session['account_id'] = account_id
+    from modules.account_settings import usar_conta
+    usar_conta(account_id)
 
     # Buscar CPA alvo salvo no banco
     cac_max = 150  # fallback padrão
@@ -165,7 +166,7 @@ def _anuncios_live(account_id, token, _date_params):
     # ── PASSO 1: Insights core ─────────────────────────────────────────────
     core_params = {
         'level':        'ad',
-        'fields':       'ad_id,ad_name,spend,impressions,clicks,ctr,actions',
+        'fields':       'ad_id,ad_name,adset_name,campaign_name,spend,impressions,clicks,ctr,actions',
         'limit':        500,
         'access_token': token,
         **_date_params(),
@@ -219,6 +220,8 @@ def _anuncios_live(account_id, token, _date_params):
         result.append({
             'ad_id':            ad_id,
             'ad_name':          item.get('ad_name', ''),
+            'adset_name':       item.get('adset_name', ''),
+            'campaign_name':    item.get('campaign_name', ''),
             'spend':            apply_meta_tax(item.get('spend', 0)),
             'impressions':      int(item.get('impressions', 0) or 0),
             'clicks':           int(item.get('clicks', 0) or 0),

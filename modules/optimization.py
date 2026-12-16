@@ -32,7 +32,8 @@ def otimizar_campanhas(account_id):
     token = obter_token()
     if not token:
         return redirect(url_for('pagina_login'))
-    session['account_id'] = account_id
+    from modules.account_settings import usar_conta
+    usar_conta(account_id)
     return render_template('optimizer.html', account_id=account_id)
 
 # ======================== DATA ENDPOINTS ========================
@@ -219,7 +220,8 @@ def turbinada_page(account_id):
     token = obter_token()
     if not token:
         return redirect(url_for('pagina_login'))
-    session['account_id'] = account_id
+    from modules.account_settings import usar_conta
+    usar_conta(account_id)
 
     # Buscar CAC máximo salvo no banco
     cac_max = 150  # fallback padrão

@@ -122,7 +122,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.111.2"
+VERSION = "v2.112.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -676,7 +676,8 @@ def listar_campanhas(account_id):
     access_token = obter_token()
     if not access_token:
         return redirect(url_for('index'))
-    session['account_id'] = account_id
+    from modules.account_settings import usar_conta
+    usar_conta(account_id)
     return render_template('campaigns.html', campaigns=[], account_id=account_id)
 
 @app.route('/api/conta/<account_id>/campanhas')

@@ -38,6 +38,30 @@ def list_imported_accounts(user_id):
         return []
 
 
+def usar_conta(meta_account_id):
+    """Conta aberta pelo endereço vira a conta em uso, com o nome dela no topo.
+
+    Só o ID deixava no seletor o nome da conta anterior. Sem nome salvo, fica
+    vazio: a tela mostra só o ID.
+    """
+    from flask import session
+    if session.get('account_id') == meta_account_id:
+        return
+    session['account_id'] = meta_account_id
+    session.pop('account_name', None)
+    if not _db_ok():
+        return
+    try:
+        row = fetch_one(
+            "SELECT account_name FROM imported_ad_accounts WHERE user_id = %s AND meta_account_id = %s",
+            (session.get('user_id'), str(meta_account_id).replace('act_', '')))
+    except Exception as e:
+        logger.error(f"[account_settings] nome da conta não lido: {e}")
+        return
+    if row and row['account_name']:
+        session['account_name'] = row['account_name']
+
+
 def get_or_create_imported_account(user_id, meta_account_id, account_name=None):
     """
     Retorna o UUID interno de uma conta importada, criando se necessário.
