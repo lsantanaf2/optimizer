@@ -31,8 +31,9 @@
             {% endif %}
             <nav class="sidebar-nav">
                 <!-- Upload Flow -->
-                <a href="{{ url_for('listar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
-                    class="nav-item {% if request.endpoint in ['listar_campanhas', 'setup_campanha'] or (request.endpoint == 'listar_contas' and request.args.get('next') != 'optimize') %}active{% endif %}"
+                <a href="{{ url_for('listar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas', next='criativos') }}"
+                    {% if not session.get('account_id') %}data-pede-conta="criativos" data-nome="Criativos"{% endif %}
+                    class="nav-item {% if request.endpoint in ['listar_campanhas', 'setup_campanha'] or destino == 'criativos' %}active{% endif %}"
                     title="Subir Criativos">
                     <span class="nav-icon">📤</span>
                     <span class="nav-label">Criativos</span>
@@ -47,16 +48,18 @@
                 </a>
 
                 <!-- Optimize Flow -->
-                <a href="{{ url_for('optimization.otimizar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
-                    class="nav-item {% if request.endpoint in ['optimization.otimizar_campanhas', 'optimization.api_insights'] or (request.endpoint == 'listar_contas' and request.args.get('next') == 'optimize') %}active{% endif %}"
+                <a href="{{ url_for('optimization.otimizar_campanhas', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas', next='otimizar') }}"
+                    {% if not session.get('account_id') %}data-pede-conta="otimizar" data-nome="Otimizar"{% endif %}
+                    class="nav-item {% if request.endpoint in ['optimization.otimizar_campanhas', 'optimization.api_insights'] or destino == 'otimizar' %}active{% endif %}"
                     title="Otimizar">
                     <span class="nav-icon">📊</span>
                     <span class="nav-label">Otimizar</span>
                 </a>
 
                 <!-- Turbinada Flow -->
-                <a href="{{ url_for('optimization.turbinada_page', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
-                    class="nav-item {% if request.endpoint == 'optimization.turbinada_page' %}active{% endif %}"
+                <a href="{{ url_for('optimization.turbinada_page', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas', next='turbinada') }}"
+                    {% if not session.get('account_id') %}data-pede-conta="turbinada" data-nome="Turbinada"{% endif %}
+                    class="nav-item {% if request.endpoint == 'optimization.turbinada_page' or destino == 'turbinada' %}active{% endif %}"
                     title="Turbinada">
                     <span class="nav-icon">🚀</span>
                     <span class="nav-label">Turbinada</span>
@@ -71,8 +74,9 @@
                 </a>
 
                 <!-- Anúncios -->
-                <a href="{{ url_for('anuncios.anuncios_page', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas') }}"
-                    class="nav-item {% if request.endpoint == 'anuncios.anuncios_page' %}active{% endif %}"
+                <a href="{{ url_for('anuncios.anuncios_page', account_id=session.get('account_id')) if session.get('account_id') else url_for('listar_contas', next='anuncios') }}"
+                    {% if not session.get('account_id') %}data-pede-conta="anuncios" data-nome="Anúncios"{% endif %}
+                    class="nav-item {% if request.endpoint == 'anuncios.anuncios_page' or destino == 'anuncios' %}active{% endif %}"
                     title="Anúncios">
                     <span class="nav-icon">📣</span>
                     <span class="nav-label">Anúncios</span>
@@ -181,6 +185,7 @@
                 <h2>📂 Selecionar Conta</h2>
                 <button class="account-modal-close" onclick="closeAccountModal()">&times;</button>
             </div>
+            <div class="account-modal-destino" id="account-modal-destino" hidden></div>
             <input type="text" id="modal-account-search" placeholder="Buscar conta por nome ou ID..."
                 class="account-modal-search">
             <div class="account-modal-list" id="modal-account-list">
@@ -206,7 +211,22 @@
         // Account modal
         let modalAccountsLoaded = false;
 
-        function openAccountModal() {
+        // Telas que dependem da conta: onde cada uma abre
+        const TELAS_DA_CONTA = {
+            criativos: id => `/conta/${id}`,
+            otimizar: id => `/account/${id}/otimizar`,
+            turbinada: id => `/account/${id}/turbinada`,
+            anuncios: id => `/account/${id}/anuncios`,
+        };
+        // Link do menu clicado sem conta escolhida; null = só trocar de conta
+        let _linkPedido = null;
+
+        function openAccountModal(link) {
+            _linkPedido = link || null;
+            const aviso = document.getElementById('account-modal-destino');
+            aviso.hidden = !_linkPedido;
+            aviso.innerHTML = _linkPedido ? `Escolha a conta de anúncios para abrir <strong>${_escHtml(_linkPedido.dataset.nome)}</strong>` : '';
+            document.getElementById('modal-account-search').value = '';
             const modal = document.getElementById('account-modal');
             modal.style.display = 'flex';
             document.body.style.overflow = 'hidden';
@@ -220,6 +240,15 @@
             document.getElementById('account-modal').style.display = 'none';
             document.body.style.overflow = '';
         }
+
+        // Sem conta escolhida, o menu pede a conta aqui mesmo em vez de trocar de página
+        document.querySelectorAll('[data-pede-conta]').forEach(link => {
+            link.addEventListener('click', e => {
+                if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+                e.preventDefault();
+                openAccountModal(link);
+            });
+        });
 
         // Map de contas já renderizadas: account_id → elemento DOM
         let _renderedIds = new Set();
@@ -255,6 +284,7 @@
                         _renderedIds.add(acc.account_id);
                         return _accountItemHtml(acc);
                     }).join('');
+                    filtrarContasDoModal();
                 } else {
                     list.innerHTML = '<div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px;">Buscando contas...</div>';
                 }
@@ -265,6 +295,12 @@
             // Fase 2: contas da Meta API — em background, sem bloquear
             try {
                 const metaResp = await fetch('/api/accounts/json');
+                if (metaResp.status === 401 && _linkPedido) {
+                    // Sem Meta conectada: a página de contas leva ao login
+                    window.location.href = _linkPedido.href;
+                    return;
+                }
+                if (!metaResp.ok) throw new Error('HTTP ' + metaResp.status);
                 const metaData = await metaResp.json();
                 const metaAccounts = metaData.accounts || [];
 
@@ -280,6 +316,7 @@
                         _renderedIds.add(acc.account_id);
                         list.insertAdjacentHTML('beforeend', _accountItemHtml(acc));
                     });
+                    filtrarContasDoModal();
                 }
 
                 if (list.querySelector('.account-modal-item') === null) {
@@ -307,7 +344,9 @@
                     // Redireciona para a mesma seção mas com a nova conta
                     const fullId = accountId.startsWith('act_') ? accountId : 'act_' + accountId;
                     const path = window.location.pathname;
-                    if (path.includes('/account/') && path.includes('/turbinada')) {
+                    if (_linkPedido) {
+                        window.location.href = TELAS_DA_CONTA[_linkPedido.dataset.pedeConta](fullId);
+                    } else if (path.includes('/account/') && path.includes('/turbinada')) {
                         window.location.href = `/account/${fullId}/turbinada`;
                     } else if (path.includes('/account/') && path.includes('/otimizar')) {
                         window.location.href = `/account/${fullId}/otimizar`;
@@ -327,14 +366,16 @@
             }
         }
 
-        document.getElementById('modal-account-search')?.addEventListener('input', function(e) {
-            const term = e.target.value.toLowerCase();
+        // Também roda quando a lista chega: dá para digitar antes de ela carregar
+        function filtrarContasDoModal() {
+            const term = document.getElementById('modal-account-search').value.toLowerCase();
             document.querySelectorAll('.account-modal-item').forEach(item => {
                 const name = item.getAttribute('data-name');
                 const id = item.getAttribute('data-id');
                 item.style.display = (name.includes(term) || id.includes(term)) ? 'flex' : 'none';
             });
-        });
+        }
+        document.getElementById('modal-account-search')?.addEventListener('input', filtrarContasDoModal);
 
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape') closeAccountModal();

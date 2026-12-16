@@ -16,7 +16,7 @@ Contas
             Sair</a>
     </div>
     <div class="card-desc" style="display: flex; align-items: center; justify-content: space-between;">
-        Selecione a conta de anúncios que deseja acessar. Esta conta será usada para todas as operações do sistema.
+        <span>Escolha a conta de anúncios para abrir <strong style="color: var(--accent);">{{ destino_nome }}</strong>. Ela vale para todo o sistema até você trocar.</span>
         <button onclick="consultarPortfolios()" class="btn-secondary" style="padding: 6px 12px; font-size: 11px;">🏢
             Consultar IDs de Portfólio</button>
     </div>
@@ -39,13 +39,13 @@ Contas
 
     <!-- Search Box -->
     <div style="margin-bottom: 20px;">
-        <input type="text" id="account-search" placeholder="🔍 Buscar conta por nome ou ID..."
+        <input type="text" id="account-search" autofocus placeholder="🔍 Buscar conta por nome ou ID..."
             style="width: 100%; padding: 12px; border: 1px solid var(--border); background: var(--bg-deep); color: var(--text-primary); border-radius: 8px;">
     </div>
 
     <div class="queue-list" id="account-list">
         {% for account in accounts %}
-        <a href="/set_account/{{ account.account_id }}" style="text-decoration: none; color: inherit;"
+        <a href="{{ url_for('set_account', account_id=account.account_id, next=destino) }}" style="text-decoration: none; color: inherit;"
             class="account-item" data-name="{{ account.name|lower }}" data-id="{{ account.account_id }}">
             <div class="queue-list-item"
                 style="cursor: pointer; display: flex; align-items: center; padding: 12px; border-bottom: 1px solid var(--border); transition: background 0.2s;">

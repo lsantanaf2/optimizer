@@ -122,7 +122,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.111.0"
+VERSION = "v2.111.1"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -470,9 +470,30 @@ def callback():
 def logout():
     return redirect(url_for('auth.logout'))
 
+# Telas que precisam de uma conta de anúncios: ?next= → (endpoint, nome no menu).
+DESTINOS_DA_CONTA = {
+    'criativos': ('listar_campanhas', 'Criativos'),
+    'otimizar': ('optimization.otimizar_campanhas', 'Otimizar'),
+    'turbinada': ('optimization.turbinada_page', 'Turbinada'),
+    'anuncios': ('anuncios.anuncios_page', 'Anúncios'),
+}
+
+
+def _destino_da_conta():
+    """Tela pedida antes de escolher a conta; sem ?next= válido, Criativos."""
+    destino = request.args.get('next')
+    return destino if destino in DESTINOS_DA_CONTA else 'criativos'
+
+
+def _pagina_de_contas(contas):
+    destino = _destino_da_conta()
+    return render_template('accounts.html', accounts=contas, destino=destino,
+                           destino_nome=DESTINOS_DA_CONTA[destino][1])
+
+
 @app.route('/set_account/<account_id>')
 def set_account(account_id):
-    """Define a conta globalmente na sessão e redireciona para a página de campanhas."""
+    """Define a conta globalmente na sessão e abre a tela pedida em ?next=."""
     access_token = obter_token()
     if not access_token:
         return redirect(url_for('auth.login_page'))
@@ -501,10 +522,8 @@ def set_account(account_id):
     if request.headers.get('X-Requested-With') == 'XMLHttpRequest':
         return jsonify({'success': True, 'account_id': account_id, 'account_name': session['account_name']})
 
-    next_page = request.args.get('next', 'upload')
-    if next_page == 'optimize':
-        return redirect(url_for('optimization.turbinada_page', account_id=account_id))
-    return redirect(url_for('listar_campanhas', account_id=account_id))
+    endpoint = DESTINOS_DA_CONTA[_destino_da_conta()][0]
+    return redirect(url_for(endpoint, account_id=account_id))
 
 def _com_contas_do_robo(contas, origem=None):
     """Soma às contas ativas do token pessoal as do robô que faltam nela."""
@@ -529,7 +548,7 @@ def listar_contas():
     # Check cache to prevent slow navigation (holds for 1 hour)
     if token in ACCOUNTS_CACHE:
         if time.time() - ACCOUNTS_CACHE[token]['time'] < 3600:
-            return render_template('accounts.html', accounts=ACCOUNTS_CACHE[token]['accounts'])
+            return _pagina_de_contas(ACCOUNTS_CACHE[token]['accounts'])
 
     try:
         api = inicializar_api(token)
@@ -567,7 +586,7 @@ def listar_contas():
             'accounts': contas
         }
 
-        return render_template('accounts.html', accounts=contas)
+        return _pagina_de_contas(contas)
 
     except Exception as e:
         print(f"❌ Error listing accounts: {e}")
