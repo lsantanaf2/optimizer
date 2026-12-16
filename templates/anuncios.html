@@ -592,7 +592,7 @@
     let rawData = [];   // dados brutos da API (array por ad_id)
     let sortKey = 'spend';
     let sortAsc = false;
-    const abertos = new Set();          // nomes com o detalhe por conjunto aberto
+    let nomeAberto = null;              // criativo com o detalhe por conjunto aberto (um por vez)
     const pausadosAgora = new Map();    // ad_id → quando foi pausado por esta tela
 
     // ── Consolidação por ad_name ──────────────────────────────────────────────
@@ -694,7 +694,7 @@
 
         // Filtro "Com ativo atual". O que está aberto fica, senão sumiria da
         // tela ao pausar o último ativo no meio da análise.
-        if (onlyActive) data = data.filter(d => d.ativos || abertos.has(d.ad_name));
+        if (onlyActive) data = data.filter(d => d.ativos || d.ad_name === nomeAberto);
 
         data.sort(comparar(sortKey));
 
@@ -728,7 +728,7 @@
         let html = '';
         for (const row of data) {
             const nome = _escHtml(row.ad_name);
-            const aberto = abertos.has(row.ad_name);
+            const aberto = row.ad_name === nomeAberto;
             html += `<tr class="${aberto ? 'linha-aberta' : ''}">
                 <td class="td-name" title="${nome}">${nome}</td>
                 <td class="td-sit">${situacaoDoGrupo(row)}</td>
@@ -787,10 +787,16 @@
         const analisar = e.target.closest('.btn-analisar');
         if (analisar) {
             const nome = analisar.dataset.nome;
-            if (!abertos.delete(nome)) abertos.add(nome);
+            const altura = analisar.getBoundingClientRect().top;
+            nomeAberto = nomeAberto === nome ? null : nome;
             renderTable();
-            // A tabela é refeita: devolve o foco ao mesmo botão
-            [...document.querySelectorAll('.btn-analisar')].find(b => b.dataset.nome === nome)?.focus({ preventScroll: true });
+            // A tabela é refeita: devolve o foco ao mesmo botão e o mantém no
+            // lugar, porque fechar um criativo acima puxaria a linha para cima
+            const botao = [...document.querySelectorAll('.btn-analisar')].find(b => b.dataset.nome === nome);
+            if (botao) {
+                botao.focus({ preventScroll: true });
+                document.getElementById('ads-table-wrap').scrollTop += botao.getBoundingClientRect().top - altura;
+            }
             return;
         }
         const pausar = e.target.closest('.btn-kill');
