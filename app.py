@@ -122,7 +122,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.109.0"
+VERSION = "v2.110.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -506,6 +506,20 @@ def set_account(account_id):
         return redirect(url_for('optimization.turbinada_page', account_id=account_id))
     return redirect(url_for('listar_campanhas', account_id=account_id))
 
+def _com_contas_do_robo(contas, origem=None):
+    """Soma às contas ativas do token pessoal as do robô que faltam nela."""
+    from modules.robo_meta import contas_do_robo
+    ids = {c['account_id'] for c in contas}
+    for c in contas_do_robo('name,account_id,currency,account_status,business_name'):
+        if c.get('account_status') == 1 and c['account_id'] not in ids:
+            item = {'name': c.get('name'), 'account_id': c['account_id'], 'currency': c.get('currency'),
+                    'business_name': c.get('business_name') or 'Robô da agência'}
+            if origem:
+                item['source'] = origem
+            contas.append(item)
+    return contas
+
+
 @app.route('/api/accounts')
 def listar_contas():
     token = obter_token()
@@ -544,6 +558,8 @@ def listar_contas():
                     'currency': conta.get('currency'),
                     'business_name': conta.get('business_name') or 'Conta Pessoal'
                 })
+
+        _com_contas_do_robo(contas)
 
         # Save to memory cache
         ACCOUNTS_CACHE[token] = {
@@ -605,6 +621,7 @@ def api_accounts_json():
                     'business_name': conta.get('business_name') or 'Conta Pessoal',
                     'source': 'meta'
                 })
+        _com_contas_do_robo(contas, 'meta')
         ACCOUNTS_CACHE[token] = {'time': time.time(), 'accounts': contas}
         return jsonify({'accounts': contas})
     except Exception as e:

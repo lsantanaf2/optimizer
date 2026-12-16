@@ -161,6 +161,9 @@ def contas():
         return _erro(str(e), 429, pausa=e.seconds)
     except Exception as e:
         return _erro(str(e), 502)
+    from modules.robo_meta import contas_do_robo
+    ids = {c['account_id'] for c in lista}
+    lista += [c for c in contas_do_robo() if c['account_id'] not in ids]
     return jsonify({'contas': [{'id': c['account_id'], 'nome': c.get('name') or c['account_id'],
                                 'ativa': c.get('account_status') == 1} for c in lista]})
 

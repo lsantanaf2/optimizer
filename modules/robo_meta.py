@@ -68,6 +68,24 @@ def token_da_conta(conta):
     return dados['token'] if dados and conta in dados['contas'] else None
 
 
+def contas_do_robo(campos='name,account_id,account_status'):
+    """Contas do robô lidas da Meta agora, para somar às listas do token pessoal.
+
+    Conta que só o robô enxerga (cliente que entrou só pela SK) não vem no
+    /me/adaccounts da pessoa. Sem robô ou com a Meta falhando, devolve [] e a
+    lista segue só com as contas da pessoa.
+    """
+    dados = _carregar()
+    if not dados:
+        return []
+    try:
+        return meta_get_paginated(f'{GRAPH_BASE}/me/adaccounts', {
+            'fields': campos, 'limit': 200, 'access_token': dados['token']})
+    except Exception as e:
+        logger.warning(f'[robo] contas não lidas para a lista: {e}')
+        return []
+
+
 def _contas_do_token(token):
     lista = meta_get_paginated(f'{GRAPH_BASE}/me/adaccounts', {
         'fields': 'name,account_id', 'limit': 200, 'access_token': token})
