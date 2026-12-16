@@ -17,6 +17,10 @@
         border-radius: var(--radius-sm); padding: 8px 10px; font-family: inherit; font-size: 13px; max-width: 320px;
     }
     .sc-sel.vazio { border-color: var(--danger); }
+    input.sc-sel { min-width: 260px; }
+    .sc-drops { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    .sc-drops .sc-drop { margin-bottom: 0; }
+    @media (max-width: 700px) { .sc-drops { grid-template-columns: 1fr; } }
     .sc-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-primary); cursor: pointer; }
     .sc-check input { accent-color: var(--accent); width: 16px; height: 16px; }
     .sc-regras { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 18px; }
@@ -62,7 +66,7 @@
 <div class="card">
     <div class="sc-topo">
         <label class="sc-campo">Conta de anúncio
-            <select class="sc-sel" id="conta"><option value="">Carregando contas…</option></select>
+            <input class="sc-sel" id="conta" placeholder="Carregando contas…" disabled>
         </label>
         <label class="sc-check">
             <input type="checkbox" id="separar"> Separar pelo final do nome do arquivo
@@ -70,12 +74,19 @@
     </div>
     <div class="sc-regras" id="regras" hidden></div>
     <p class="sc-aviso" id="aviso-contas" role="alert"></p>
+    <datalist id="contas-lista"></datalist>
 </div>
 
-<label class="sc-drop" id="drop">
-    <input type="file" id="arquivos" multiple accept="video/*,.mp4,.mov,.m4v,.avi,.mkv,.webm">
-    <strong>Arraste os vídeos aqui</strong> ou clique para escolher
-</label>
+<div class="sc-drops">
+    <label class="sc-drop" id="drop">
+        <input type="file" id="arquivos" multiple accept="video/*,.mp4,.mov,.m4v,.avi,.mkv,.webm">
+        <strong>Arraste os vídeos aqui</strong> ou clique para escolher
+    </label>
+    <label class="sc-drop" id="drop-img">
+        <input type="file" id="imagens" multiple accept=".jpg,.jpeg,.png,.gif,.bmp,.tif,.tiff">
+        <strong>Arraste as imagens aqui</strong> ou clique para escolher
+    </label>
+</div>
 
 <div class="card" id="card-lista" hidden>
     <div class="sc-linha">
@@ -105,7 +116,7 @@
     </div>
     <div class="sc-rolagem">
         <table class="sc-tab">
-            <thead><tr><th>Conta</th><th>Arquivo</th><th>ID do vídeo</th><th>Status</th></tr></thead>
+            <thead><tr><th>Conta</th><th>Arquivo</th><th>ID do vídeo / hash da imagem</th><th>Status</th></tr></thead>
             <tbody id="fim"></tbody>
         </table>
     </div>

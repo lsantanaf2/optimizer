@@ -1,7 +1,8 @@
 """
-Página "Subir criativos": vídeos do computador para a biblioteca de mídia.
+Página "Subir criativos": vídeos e imagens do computador para a biblioteca de mídia.
 
-Só sobe vídeo — não cria campanha, conjunto nem anúncio.
+Só sobe mídia — não cria campanha, conjunto nem anúncio. Imagem usa o mesmo
+caminho até a VPS; na Meta é uma chamada só (/adimages), que devolve o hash.
 
 O arquivo passa pela VPS porque o token da Meta não pode ir para o navegador.
 Para não esperar o arquivo inteiro chegar, são duas filas ao mesmo tempo:
@@ -25,8 +26,9 @@ from contextlib import contextmanager
 from flask import Blueprint, jsonify, render_template, request, session
 
 from modules.auth import meta_required
-from modules.meta_client import GRAPH_BASE, meta_get_paginated
-from modules.meta_guard import MetaRateLimited
+from modules import meta_guard
+from modules.meta_client import GRAPH_BASE, meta_get_paginated, meta_request
+from modules.meta_guard import MetaRateLimited, is_rate_limit_error
 from modules.video_upload import EnvioVideo, ErroUpload
 
 try:
@@ -38,6 +40,8 @@ biblioteca_bp = Blueprint('biblioteca', __name__)
 
 PASTA = os.path.join(tempfile.gettempdir(), 'optimizer_biblioteca')
 EXTENSOES = {'.mp4', '.mov', '.m4v', '.avi', '.mkv', '.webm'}
+EXTENSOES_IMAGEM = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff'}
+IMAGEM_MAX = 30 * 1024 ** 2          # limite da Meta para imagem de anúncio
 PARTE_MAX = 16 * 1024 * 1024
 ARQUIVO_MAX = 4 * 1024 ** 3
 ESPACO_LIVRE_MIN = 5 * 1024 ** 3
@@ -112,6 +116,12 @@ def _chave(nome):
     return unicodedata.normalize('NFC', nome or '').strip().casefold()
 
 
+def _tipo(nome):
+    """'video', 'imagem' ou None, pela extensão."""
+    ext = os.path.splitext(nome or '')[1].lower()
+    return 'video' if ext in EXTENSOES else 'imagem' if ext in EXTENSOES_IMAGEM else None
+
+
 def _ja_na_conta(nomes, videos):
     """{nome do arquivo: id} dos que já estão na conta, com ou sem extensão."""
     por_titulo = {}
@@ -127,6 +137,57 @@ def _ja_na_conta(nomes, videos):
         if vid:
             achados[nome] = vid
     return achados
+
+
+def _imagens_na_conta(nomes, imagens):
+    """{nome do arquivo: hash} das imagens que já estão na conta, pelo nome."""
+    return _ja_na_conta(nomes, [{'title': i.get('name'), 'id': i.get('hash')}
+                                for i in imagens if i.get('status') != 'DELETED'])
+
+
+ESPERAS_IMAGEM = (2, 5, 10)
+
+
+def _enviar_imagem(conta, token, nome, caminho):
+    """Manda a imagem para /adimages e devolve o hash.
+
+    Repetir é seguro: a Meta identifica a imagem pelo conteúdo e devolve o
+    mesmo hash. Limite da Meta vira MetaRateLimited na hora, sem repetir.
+    """
+    motivo = ''
+    for tentativa in range(len(ESPERAS_IMAGEM) + 1):
+        try:
+            with open(caminho, 'rb') as f:
+                resp = meta_request('POST', f'{GRAPH_BASE}/act_{conta}/adimages', account=conta,
+                                    data={'access_token': token}, files={'filename': (nome, f)},
+                                    timeout=120)
+        except MetaRateLimited:
+            raise
+        except Exception as e:              # rede: meta_request já tira o token da mensagem
+            motivo = str(e)
+        else:
+            try:
+                corpo = resp.json()
+            except ValueError:
+                corpo = None
+            erro = corpo.get('error') if isinstance(corpo, dict) else None
+            imagens = (corpo or {}).get('images') if isinstance(corpo, dict) else None
+            if resp.ok and not erro and imagens:
+                return next(iter(imagens.values())).get('hash')
+            if erro:
+                if is_rate_limit_error(erro.get('code'), erro.get('message')):
+                    raise MetaRateLimited(meta_guard.blocked_for(conta) or meta_guard.STOP_SECONDS, conta)
+                motivo = erro.get('error_user_msg') or erro.get('message') or 'erro sem detalhe'
+                if not (erro.get('is_transient') or erro.get('code') in (1, 2)):
+                    raise ErroUpload(f"Meta: {motivo} (code={erro.get('code')}, "
+                                     f"subcode={erro.get('error_subcode')})")
+            else:
+                motivo = f'HTTP {resp.status_code}'
+                if resp.status_code < 500:
+                    raise ErroUpload(f'Meta: {motivo}')
+        if tentativa < len(ESPERAS_IMAGEM):
+            time.sleep(ESPERAS_IMAGEM[tentativa])
+    raise ErroUpload(f'Falhou após {len(ESPERAS_IMAGEM) + 1} tentativas: {motivo}')
 
 
 # ── Rotas ────────────────────────────────────────────────────────────────────
@@ -177,14 +238,22 @@ def existentes():
         return _erro('Sua sessão terminou. Entre de novo.', 401)
     if not conta.isdigit() or not isinstance(nomes, list):
         return _erro('Pedido inválido.', 400)
+    nomes = [str(n) for n in nomes]
     try:
-        videos = meta_get_paginated(f'{GRAPH_BASE}/act_{conta}/advideos', {
-            'fields': 'id,title,status', 'limit': 200, 'access_token': token}, timeout=60)
+        achados = {}
+        if any(_tipo(n) != 'imagem' for n in nomes):
+            videos = meta_get_paginated(f'{GRAPH_BASE}/act_{conta}/advideos', {
+                'fields': 'id,title,status', 'limit': 200, 'access_token': token}, timeout=60)
+            achados.update(_ja_na_conta([n for n in nomes if _tipo(n) != 'imagem'], videos))
+        if any(_tipo(n) == 'imagem' for n in nomes):
+            imagens = meta_get_paginated(f'{GRAPH_BASE}/act_{conta}/adimages', {
+                'fields': 'hash,name,status', 'limit': 500, 'access_token': token}, timeout=60)
+            achados.update(_imagens_na_conta([n for n in nomes if _tipo(n) == 'imagem'], imagens))
     except MetaRateLimited as e:
         return _erro(str(e), 429, pausa=e.seconds)
     except Exception as e:
         return _erro(str(e), 502)
-    return jsonify({'existentes': _ja_na_conta([str(n) for n in nomes], videos)})
+    return jsonify({'existentes': achados})
 
 
 @biblioteca_bp.route('/api/subir-criativos/iniciar', methods=['POST'])
@@ -195,8 +264,11 @@ def iniciar():
     conta, nome, tamanho = str(corpo.get('conta') or ''), corpo.get('nome'), corpo.get('tamanho')
     if not conta.isdigit() or not isinstance(nome, str) or not isinstance(tamanho, int):
         return _erro('Pedido inválido.', 400)
-    if os.path.splitext(nome)[1].lower() not in EXTENSOES:
-        return _erro('Formato de vídeo não aceito.', 400)
+    tipo = _tipo(nome)
+    if not tipo:
+        return _erro('Formato de arquivo não aceito.', 400)
+    if tipo == 'imagem' and not 0 < tamanho <= IMAGEM_MAX:
+        return _erro('Imagem vazia ou maior que 30 MB.', 400)
     if not 0 < tamanho <= ARQUIVO_MAX:
         return _erro('Arquivo vazio ou maior que 4 GB.', 400)
     os.makedirs(PASTA, exist_ok=True)
@@ -206,7 +278,7 @@ def iniciar():
     envio = uuid.uuid4().hex
     open(_caminho(envio, 'bin'), 'wb').close()
     _gravar(envio, {'user_id': str(session['user_id']), 'conta': conta, 'nome': nome,
-                    'tamanho': tamanho, 'meta': {}})
+                    'tamanho': tamanho, 'tipo': tipo, 'meta': {}})
     return jsonify({'envio': envio})
 
 
@@ -259,6 +331,8 @@ def avancar(envio):
             return _erro('Envio não encontrado no servidor.', 410)
         if dados.get('pronto'):
             return jsonify({'video_id': dados['pronto'], 'enviado': dados['tamanho']})
+        if dados.get('tipo') == 'imagem':
+            return _avancar_imagem(envio, dados, token)
         video = EnvioVideo(dados['conta'], token, dados['nome'], dados['tamanho'], dados['meta'])
         arquivo = _caminho(envio, 'bin')
         limite = time.monotonic() + TEMPO_AVANCAR
@@ -288,6 +362,29 @@ def avancar(envio):
             _apagar(envio, 'bin', 'bin.lock', 'json')
             return _erro(str(e), 422)
         return jsonify({'enviado': video.enviado})
+
+
+def _avancar_imagem(envio, dados, token):
+    """Imagem vai inteira, numa chamada só, quando terminou de chegar."""
+    arquivo = _caminho(envio, 'bin')
+    limite = time.monotonic() + TEMPO_AVANCAR
+    try:
+        while os.path.getsize(arquivo) < dados['tamanho']:
+            if time.monotonic() > limite:
+                return jsonify({'enviado': 0})
+            time.sleep(0.3)             # o navegador ainda está mandando
+        dados['pronto'] = _enviar_imagem(dados['conta'], token, dados['nome'], arquivo)
+    except MetaRateLimited as e:
+        return jsonify({'enviado': 0, 'pausa': e.seconds})
+    except FileNotFoundError:
+        return _erro('Envio não encontrado no servidor.', 410)
+    except ErroUpload as e:
+        print(f"❌ [biblioteca] {dados['nome']} → act_{dados['conta']}: {e}")
+        _apagar(envio, 'bin', 'bin.lock', 'json')
+        return _erro(str(e), 422)
+    _gravar(envio, dados)
+    _apagar(envio, 'bin', 'bin.lock')
+    return jsonify({'video_id': dados['pronto'], 'enviado': dados['tamanho']})
 
 
 @biblioteca_bp.route('/api/subir-criativos/<envio>/cancelar', methods=['POST'])

@@ -1,5 +1,6 @@
 /**
- * Subir criativos — vídeos do computador para a biblioteca de mídia.
+ * Subir criativos — vídeos e imagens do computador para a biblioteca de mídia.
+ * Imagem segue o mesmo caminho; na Meta vai numa chamada só e volta com o hash.
  *
  * Duas filas em paralelo: o navegador manda pedaços para o servidor (um arquivo
  * à frente, no máximo) enquanto o servidor repassa à Meta um vídeo de cada vez.
@@ -11,6 +12,8 @@
     const PARTE = 4 * 1024 * 1024;
     const REGRAS = { PT: 11, ES: 12, EN: 32, FR: 15, DE: 33 };
     const EXT = /\.(mp4|mov|m4v|avi|mkv|webm)$/i;
+    const EXT_IMG = /\.(jpe?g|png|gif|bmp|tiff?)$/i;
+    const IMG_MAX = 30 * 1024 * 1024;
     const ESPERAS = [2, 4, 8, 15, 30, 30];      // s: cobre um deploy no meio do envio
     const FINAIS = ['enviado', 'pulado', 'falhou'];
 
@@ -71,16 +74,35 @@
 
     // ── Contas e regras ─────────────────────────────────────────────────────
     const conta = id => contas.find(c => c.id === id);
+    const rotulos = new Map();                  // texto do campo (minúsculo) → id
 
-    function opcoes(sel, valor, vazio) {
-        sel.replaceChildren(new Option(vazio, ''));
-        for (const c of contas) {
-            const o = new Option(c.nome + (c.ativa ? '' : ' (desativada)'), c.id);
-            o.disabled = !c.ativa;
-            sel.add(o);
-        }
-        sel.value = valor || '';
-        sel.classList.toggle('vazio', !sel.value);
+    // Nome repetido entre portfólios leva o número junto, para não confundir.
+    const rotulo = c => c.nome + (contas.filter(x => x.nome === c.nome).length > 1 ? ` (${c.id})` : '');
+    const idDe = campo => campo.dataset.id || '';
+
+    function montarLista() {
+        const ativas = contas.filter(c => c.ativa);
+        $('contas-lista').replaceChildren(...ativas.map(c => new Option(rotulo(c))));
+        rotulos.clear();
+        ativas.forEach(c => rotulos.set(rotulo(c).toLowerCase(), c.id));
+    }
+
+    // Campo de conta: digita parte do nome e escolhe na lista que aparece.
+    function campoConta(campo, valor, vazio, aoMudar) {
+        const c = conta(valor);
+        campo.setAttribute('list', 'contas-lista');
+        campo.autocomplete = 'off';
+        campo.placeholder = vazio;
+        campo.value = c ? rotulo(c) : '';
+        campo.dataset.id = c ? c.id : '';
+        campo.classList.toggle('vazio', !campo.dataset.id);
+        campo.oninput = () => {
+            const id = rotulos.get(campo.value.trim().toLowerCase()) || '';
+            campo.classList.toggle('vazio', !id);
+            if (id !== campo.dataset.id) { campo.dataset.id = id; if (aoMudar) aoMudar(id); }
+        };
+        campo.onfocus = () => campo.select();
+        return campo;
     }
 
     function contaDoNumero(numero) {
@@ -94,11 +116,10 @@
             const campo = document.createElement('label');
             campo.className = 'sc-campo';
             campo.append(`Termina em -${sufixo} → CA${numero}`);
-            const sel = document.createElement('select');
+            const sel = document.createElement('input');
             sel.className = 'sc-sel';
             sel.id = 'regra-' + sufixo;
-            opcoes(sel, contaDoNumero(numero), `CA${numero} não encontrada — escolha`);
-            sel.onchange = () => { sel.classList.toggle('vazio', !sel.value); distribuir(); };
+            campoConta(sel, contaDoNumero(numero), `CA${numero} não encontrada — digite`, () => distribuir());
             campo.append(sel);
             return campo;
         }));
@@ -111,11 +132,11 @@
         for (const it of itens) {
             if (it.manual || FINAIS.includes(it.status)) continue;
             if (separar) {
-                const m = it.arquivo.name.replace(EXT, '').trim().match(/-([a-z]{2})$/i);
+                const m = it.arquivo.name.replace(/\.[^.]+$/, '').trim().match(/-([a-z]{2})$/i);
                 const sel = m && $('regra-' + m[1].toUpperCase());
-                it.conta = sel ? sel.value : '';
+                it.conta = sel ? idDe(sel) : '';
             } else {
-                it.conta = $('conta').value;
+                it.conta = idDe($('conta'));
             }
         }
         desenhar();
@@ -124,13 +145,17 @@
     // ── Lista ───────────────────────────────────────────────────────────────
     function adicionar(arquivos) {
         if (rodando) return;
-        let recusados = 0, repetidos = 0;
+        let recusados = 0, grandes = 0, repetidos = 0;
         for (const arquivo of arquivos) {
-            if (!EXT.test(arquivo.name) || !arquivo.size) { recusados++; continue; }
+            // Vale pela extensão, seja qual for a área onde o arquivo caiu.
+            const tipo = EXT.test(arquivo.name) ? 'video' : EXT_IMG.test(arquivo.name) ? 'imagem' : null;
+            if (!tipo || !arquivo.size) { recusados++; continue; }
+            if (tipo === 'imagem' && arquivo.size > IMG_MAX) { grandes++; continue; }
             if (itens.some(i => i.arquivo.name.toLowerCase() === arquivo.name.toLowerCase())) { repetidos++; continue; }
-            itens.push({ arquivo, conta: '', manual: false, status: 'espera', recebido: 0, enviado: 0 });
+            itens.push({ arquivo, tipo, conta: '', manual: false, status: 'espera', recebido: 0, enviado: 0 });
         }
-        if (recusados) mostrarToast(`${recusados} arquivo(s) ignorado(s): não são vídeos aceitos`);
+        if (recusados) mostrarToast(`${recusados} arquivo(s) ignorado(s): formato não aceito (vídeo ou JPG, PNG, GIF, BMP, TIFF)`);
+        else if (grandes) mostrarToast(`${grandes} imagem(ns) ignorada(s): maiores que 30 MB`);
         else if (repetidos) mostrarToast(`${repetidos} arquivo(s) já estavam na lista`);
         distribuir();
     }
@@ -150,19 +175,25 @@
         const semConta = fila.length - prontos.length;
         const nContas = new Set(prontos.map(i => i.conta)).size;
         $('card-lista').hidden = !itens.length;
-        $('resumo').textContent = `${itens.length} vídeo(s) · ${mb(itens.reduce((s, i) => s + i.arquivo.size, 0))}`;
+        const nImg = itens.filter(i => i.tipo === 'imagem').length;
+        const partes = [];
+        if (itens.length - nImg) partes.push(`${itens.length - nImg} vídeo(s)`);
+        if (nImg) partes.push(`${nImg} imagem(ns)`);
+        $('resumo').textContent = `${partes.join(' · ')} · ${mb(itens.reduce((s, i) => s + i.arquivo.size, 0))}`;
         $('aviso-envio').textContent = semConta && !rodando
-            ? `${semConta} vídeo(s) sem conta de destino: escolha a conta na linha ou eles não serão enviados.` : '';
+            ? `${semConta} arquivo(s) sem conta de destino: escolha a conta na linha ou eles não serão enviados.` : '';
         $('enviar').textContent = rodando ? 'Enviando… deixe esta aba aberta'
-            : `Enviar ${prontos.length} vídeo(s) para ${nContas} conta(s)`;
+            : `Enviar ${prontos.length} arquivo(s) para ${nContas} conta(s)`;
         $('enviar').disabled = rodando || !prontos.length;
         $('parar').hidden = !rodando;
         $('limpar').hidden = rodando;
         $('drop').classList.toggle('travado', rodando);
+        $('drop-img').classList.toggle('travado', rodando);
         $('arquivos').disabled = rodando;
+        $('imagens').disabled = rodando;
         $('separar').disabled = rodando;
         $('conta').disabled = rodando || $('separar').checked;
-        $('regras').querySelectorAll('select').forEach(s => { s.disabled = rodando; });
+        $('regras').querySelectorAll('input').forEach(s => { s.disabled = rodando; });
     }
 
     function linha(it) {
@@ -172,12 +203,11 @@
         nome.textContent = it.arquivo.name;
         tr.insertCell().textContent = mb(it.arquivo.size);
 
-        const sel = document.createElement('select');
+        const sel = document.createElement('input');
         sel.className = 'sc-sel';
         sel.setAttribute('aria-label', 'Conta de ' + it.arquivo.name);
-        opcoes(sel, it.conta, 'Sem conta — escolha');
+        campoConta(sel, it.conta, 'Sem conta — digite', id => { it.conta = id; it.manual = !!id; desenhar(); });
         sel.disabled = rodando || FINAIS.includes(it.status);
-        sel.onchange = () => { it.conta = sel.value; it.manual = !!sel.value; desenhar(); };
         tr.insertCell().append(sel);
 
         const andamento = tr.insertCell();
@@ -215,7 +245,8 @@
         it.elStatus.className = 'sc-st ' + (it.aviso ? 'pausa' : it.status);
         it.elStatus.textContent = it.aviso || {
             espera: it.recebido ? `Na fila · ${Math.floor(pct(it.recebido))}% no servidor` : 'Aguardando',
-            enviando: it.enviado >= it.arquivo.size ? 'Finalizando na Meta…' : `Enviando ${p}%`,
+            enviando: it.tipo === 'imagem' ? (it.recebido < it.arquivo.size ? 'Chegando ao servidor…' : 'Enviando para a Meta…')
+                : it.enviado >= it.arquivo.size ? 'Finalizando na Meta…' : `Enviando ${p}%`,
             enviado: 'Enviado',
             pulado: 'Pulado: já existe na conta',
             falhou: 'Falhou: ' + it.erro,
@@ -370,7 +401,7 @@
     }
 
     async function copiar() {
-        const texto = [['Conta', 'Arquivo', 'ID do vídeo', 'Status'],
+        const texto = [['Conta', 'Arquivo', 'ID do vídeo / hash da imagem', 'Status'],
             ...linhasDoResultado().map(([c, n, id, s, m]) => [c, n, id, m ? `${s}: ${m}` : s])]
             .map(l => l.join('\t')).join('\n');
         try {
@@ -382,13 +413,15 @@
     }
 
     // ── Eventos ─────────────────────────────────────────────────────────────
-    $('arquivos').onchange = e => { adicionar([...e.target.files]); e.target.value = ''; };
-    const drop = $('drop');
+    for (const id of ['arquivos', 'imagens']) {
+        $(id).onchange = e => { adicionar([...e.target.files]); e.target.value = ''; };
+    }
     for (const ev of ['dragover', 'drop']) window.addEventListener(ev, e => e.preventDefault());
-    drop.addEventListener('dragover', () => drop.classList.add('sobre'));
-    drop.addEventListener('dragleave', () => drop.classList.remove('sobre'));
-    drop.addEventListener('drop', e => { drop.classList.remove('sobre'); adicionar([...e.dataTransfer.files]); });
-    $('conta').onchange = distribuir;
+    for (const drop of [$('drop'), $('drop-img')]) {
+        drop.addEventListener('dragover', () => drop.classList.add('sobre'));
+        drop.addEventListener('dragleave', () => drop.classList.remove('sobre'));
+        drop.addEventListener('drop', e => { drop.classList.remove('sobre'); adicionar([...e.dataTransfer.files]); });
+    }
     $('separar').onchange = distribuir;
     $('enviar').onclick = enviarTudo;
     $('parar').onclick = () => { parar = true; $('parar').hidden = true; };
@@ -406,11 +439,12 @@
         try {
             contas = (await chamar('/contas')).contas
                 .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-            opcoes($('conta'), '', 'Escolha a conta');
+            montarLista();
+            campoConta($('conta'), '', 'Digite o nome da conta', () => distribuir());
             $('conta').classList.remove('vazio');
             montarRegras();
         } catch (e) {
-            $('conta').replaceChildren(new Option('Não carregou', ''));
+            $('conta').placeholder = 'Não carregou';
             $('aviso-contas').textContent = 'Não deu para carregar as contas. ' + e.message;
         }
         distribuir();
