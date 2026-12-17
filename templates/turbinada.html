@@ -158,6 +158,16 @@
         color: var(--accent);
     }
 
+    /* Sugestão ainda não escolhida: esmaecida até passar o mouse */
+    .period-pill.sugestao {
+        opacity: .4;
+        border-style: dashed;
+    }
+
+    .period-pill.sugestao:hover {
+        opacity: 1;
+    }
+
     .period-pill-actions {
         display: flex;
         gap: 4px;
@@ -570,6 +580,7 @@
             </div>
         </div>
     </div>
+    <div id="period-sugestoes" style="display:flex; gap:6px; align-items:center;"></div>
     <div class="period-pill-actions">
         <button class="btn-period-action" onclick="resetPeriods()" title="Restaurar padrão">↺ Reset</button>
         <button class="btn-period-action danger" onclick="clearPeriods()" title="Remover todos">✕ Limpar</button>
@@ -708,7 +719,11 @@
         'p7d': { label: '7 DIAS', days: 7 },
         'p14d': { label: '14 DIAS', days: 14 },
         'p30d': { label: '30 DIAS', days: 30 },
+        'hoje_ontem': { label: 'HOJE + ONTEM', days: 1, comHoje: true },
+        'hoje_2d': { label: 'HOJE + 2 DIAS', days: 2, comHoje: true },
     };
+    // Ficam esmaecidos depois do "+ Adicionar"; um clique vira coluna
+    const SUGESTOES = ['hoje_ontem', 'hoje_2d'];
 
     // Array dinâmico de colunas de período ativas
     // Cada item: { id, type: 'preset'|'custom', key, label, since, until }
@@ -725,7 +740,7 @@
         if (def.isToday) return { since: fmt(today), until: fmt(today) };
         if (def.isYesterday) return { since: fmt(yesterday), until: fmt(yesterday) };
         const start = new Date(today); start.setDate(today.getDate() - def.days);
-        return { since: fmt(start), until: fmt(yesterday) };
+        return { since: fmt(start), until: fmt(def.comHoje ? today : yesterday) };
     }
 
     // Inicializar com padrões
@@ -769,6 +784,10 @@
                 <span onclick="event.stopPropagation(); removePeriod(${p.id})" style="position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:10px; cursor:pointer; opacity:0.6; font-weight:700;">✕</span>
             </button>`;
         }).join('');
+        document.getElementById('period-sugestoes').innerHTML = SUGESTOES
+            .filter(k => !columnPeriods.some(p => p.key === k))
+            .map(k => `<button class="period-pill sugestao" onclick="addPresetPeriod('${k}')" title="Adicionar coluna">${PRESET_DEFS[k].label}</button>`)
+            .join('');
     }
 
     // Adicionar preset

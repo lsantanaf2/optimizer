@@ -299,6 +299,10 @@ class MetaUploader:
                 periods['hoje'] = {'since': today.isoformat(), 'until': today.isoformat()}
             if 'ontem' in periods:
                 periods['ontem'] = {'since': yesterday.isoformat(), 'until': yesterday.isoformat()}
+            if 'hoje_ontem' in periods:
+                periods['hoje_ontem'] = {'since': yesterday.isoformat(), 'until': today.isoformat()}
+            if 'hoje_2d' in periods:
+                periods['hoje_2d'] = {'since': (today - timedelta(days=2)).isoformat(), 'until': today.isoformat()}
 
         # Determinar quais statuses incluir
         if status_filter and status_filter.upper() == 'ACTIVE':
