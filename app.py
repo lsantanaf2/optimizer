@@ -122,7 +122,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.118.0"
+VERSION = "v2.119.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -418,7 +418,8 @@ def obter_token(conta=None):
 
     Conta atendida pelo robô da agência usa o token dele (modules/robo_meta).
     `conta` é a de anúncios que vai ser consultada; sem ela, vale a da URL.
-    Logado: o do usuário no banco, senão o do arquivo, senão o mais recente.
+    Logado: o do usuário no banco, senão o do arquivo, senão o mais recente,
+    senão o do robô (Facebook conectado é opcional desde a v2.119.0).
     Anônimo: só nas rotas públicas acima.
     Nunca vai para a sessão: o cookie do Flask é assinado, não cifrado — quem
     pegasse o cookie leria o token, que funciona fora daqui por 60 dias.
@@ -432,9 +433,11 @@ def obter_token(conta=None):
     robo = token_da_conta(conta or (request.view_args or {}).get('account_id'))
     if robo:
         return robo
+    from modules.robo_meta import token_geral
     if not uid:
-        return carregar_token() or _token_from_db()
-    return token_meta_do_usuario(uid) or carregar_token() or _token_from_db()
+        return carregar_token() or _token_from_db() or token_geral()
+    # Facebook conectado é opcional: sem ele, vale o robô (só as contas dele)
+    return token_meta_do_usuario(uid) or carregar_token() or _token_from_db() or token_geral()
 
 def inicializar_api(access_token):
     """Inicializa a API do Facebook com o token fornecido e a devolve.
@@ -975,6 +978,9 @@ def google_ads_callback():
     code = request.args.get('code')
     error = request.args.get('error')
 
+    if oauth_state_confere('login', request.args.get('state', '')) is not None:
+        from modules.auth import google_login_callback
+        return google_login_callback(code, error)
     if session.get('user_id') and oauth_state_confere('drive', request.args.get('state', '')) is not None:
         return _google_drive_callback(code, error)
 

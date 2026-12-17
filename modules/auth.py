@@ -363,12 +363,17 @@ def login_required(f):
 
 
 def meta_required(f):
-    """Decorator que exige login do app + Meta conectado."""
+    """Decorator que exige login do app + algum acesso à Meta.
+
+    O Facebook da pessoa é opcional: com o robô da agência configurado, as
+    contas dele funcionam sem conectar. Só sem nenhum dos dois manda conectar.
+    """
     @wraps(f)
     def decorated(*args, **kwargs):
         if not session.get('user_id'):
             return redirect(url_for('auth.login_page'))
-        if not token_meta_do_usuario(session['user_id']):
+        from app import obter_token
+        if not obter_token():
             return redirect(url_for('auth.connect_meta_page'))
         return f(*args, **kwargs)
     return decorated
@@ -431,6 +436,52 @@ def login_submit():
     return redirect(url_for('auth.configurar_segundo_fator'))
 
 
+@auth_bp.route('/google', methods=['GET'])
+def google_login():
+    """Entrar com Google: o Google confirma o e-mail no lugar da senha."""
+    from modules import google_login as gl
+    if session.get('user_id'):
+        return redirect(url_for('index'))
+    if not gl.configurado():
+        return render_template('auth/login.html', error='Entrar com Google não está configurado.')
+    return redirect(gl.url_de_login(oauth_state('login')))
+
+
+def google_login_callback(code, error):
+    """Volta do Google (chamada pelo /callback/google-ads, que é o endereço cadastrado).
+
+    Igual ao login com senha depois de conferir a senha: abre só o pré-login
+    e manda para o segundo fator.
+    """
+    from modules import google_login as gl
+    from modules.rate_limiter import _client_ip, is_allowed
+    if error or not code:
+        return render_template('auth/login.html', error='A entrada com Google foi cancelada.')
+    if not is_allowed(f'login-ip|{_client_ip()}', 10, 300):
+        return render_template('auth/login.html',
+                               error='Muitas tentativas. Aguarde alguns minutos.'), 429
+    try:
+        email = gl.email_confirmado(code)
+    except gl.ErroGoogle as e:
+        return render_template('auth/login.html', error=str(e))
+    except Exception:
+        return render_template('auth/login.html', error='O Google não respondeu. Tente de novo.')
+    user = fetch_one("SELECT id, email, totp_segredo IS NOT NULL AS tem_2fa "
+                     "FROM app_users WHERE email = %s", (email,))
+    if not user:
+        logger.warning("Login com Google recusado: e-mail sem usuário.")
+        return render_template('auth/login.html',
+                               error=f'O e-mail {email} não tem conta no Optimizer.'), 403
+    if not acesso_liberado(user['id']):
+        return render_template('auth/login.html',
+                               error='Acesso ainda não liberado. Fale com o administrador.'), 403
+    session.clear()
+    session['pre_2fa'] = {'uid': str(user['id']), 'email': user['email'], 'em': int(time.time())}
+    if user.get('tem_2fa'):
+        return redirect(url_for('auth.segundo_fator'))
+    return redirect(url_for('auth.configurar_segundo_fator'))
+
+
 def _destino_pos_login(user_id):
     """Para onde vai quem acabou de entrar: painel, ou reconectar a Meta.
 
@@ -453,7 +504,7 @@ def _destino_pos_login(user_id):
                 execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user_id,))
             except Exception as e:
                 logger.error(f"Falha ao remover token expirado: {e}")
-            return url_for('auth.connect_meta_page')
+            return url_for('index')     # sem Facebook, segue pelo robô (index decide)
         if token_row:
             stored = token_row['access_token']
             # Re-criptografa tokens legados em plaintext encontrados no banco
@@ -476,10 +527,10 @@ def _destino_pos_login(user_id):
             execute("DELETE FROM user_meta_tokens WHERE user_id = %s", (user_id,))
         except Exception as ee:
             logger.error(f"Falha ao remover token problemático: {ee}")
-        return url_for('auth.connect_meta_page')
+        return url_for('index')
 
-    # Sem Meta conectado — redirecionar para conectar
-    return url_for('auth.connect_meta_page')
+    # Sem Facebook conectado: o index usa o robô, ou manda conectar se não houver
+    return url_for('index')
 
 
 # --- Segundo fator (Google Authenticator) ---

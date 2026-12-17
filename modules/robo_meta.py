@@ -68,6 +68,16 @@ def token_da_conta(conta):
     return dados['token'] if dados and conta in dados['contas'] else None
 
 
+def token_geral():
+    """Token do robô para o que não é de uma conta só (listas de contas e páginas).
+
+    Vale para quem não conectou o Facebook: o Optimizer funciona só com as
+    contas do robô.
+    """
+    dados = _carregar()
+    return dados['token'] if dados else None
+
+
 def contas_do_robo(campos='name,account_id,account_status'):
     """Contas do robô lidas da Meta agora, para somar às listas do token pessoal.
 
