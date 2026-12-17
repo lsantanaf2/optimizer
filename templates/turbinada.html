@@ -323,6 +323,14 @@
         border-left: 1px solid var(--border-light, #2a2a2a);
     }
 
+    /* Divisão entre períodos: linha azul do cabeçalho ao total */
+    .turb-table th.group-header,
+    .turb-table th.sub-header.period-start,
+    .turb-table td.period-start,
+    .turb-table tfoot td.period-start {
+        border-left: 2px solid rgba(0, 242, 255, 0.6);
+    }
+
     /* Period group coloring */
     .cac-green td.p-group {
         background: rgba(34, 197, 94, 0.15) !important;
@@ -1381,8 +1389,7 @@
                 const sKey = `${p.key}.${m.field}`;
                 const isActive = currentSort.key === sKey;
                 const arrow = isActive ? (currentSort.asc ? '▲' : '▼') : '▲▼';
-                const borderStyle = (pi === 0 && mi === 0) ? 'border-left:2px solid var(--border);' : '';
-                h2 += `<th class="sub-header${isActive ? ' sort-active' : ''}" style="${borderStyle}" onclick="sortTable('${sKey}')">${m.label}<span class="sort-arrow">${arrow}</span></th>`;
+                h2 += `<th class="sub-header${mi === 0 ? ' period-start' : ''}${isActive ? ' sort-active' : ''}" onclick="sortTable('${sKey}')">${m.label}<span class="sort-arrow">${arrow}</span></th>`;
             });
         });
         h2 += `</tr>`;
@@ -1447,7 +1454,7 @@
                 const purch = pend ? '…' : pd.purchases > 0 ? pd.purchases : '—';
                 const cac = pend ? '…' : pd.cac !== null ? `R$ ${formatBRL(pd.cac)}` : '—';
 
-                rows += `<td class="metric period-cell${pi === 0 ? ' period-start' : ''} ${colorClass}" data-period="${p.key}">${spend}</td>`;
+                rows += `<td class="metric period-cell period-start ${colorClass}" data-period="${p.key}">${spend}</td>`;
                 rows += `<td class="metric period-cell ${colorClass}" data-period="${p.key}">${purch}</td>`;
                 rows += `<td class="metric period-cell ${colorClass}" data-period="${p.key}">${cac}</td>`;
             });
@@ -1479,7 +1486,7 @@
             const spendStr = pend ? '…' : totalSpend > 0 ? `R$ ${formatBRL(totalSpend)}` : '—';
             const purchStr = pend ? '…' : totalPurch > 0 ? totalPurch : '—';
             const cacStr = pend ? '…' : totalCac !== null ? `R$ ${formatBRL(totalCac)}` : '—';
-            foot += `<td class="metric period-cell${pi === 0 ? ' period-start' : ''}" data-period="${p.key}">${spendStr}</td>`;
+            foot += `<td class="metric period-cell period-start" data-period="${p.key}">${spendStr}</td>`;
             foot += `<td class="metric period-cell" data-period="${p.key}">${purchStr}</td>`;
             foot += `<td class="metric period-cell" data-period="${p.key}">${cacStr}</td>`;
         });
