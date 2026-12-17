@@ -51,6 +51,7 @@
             if (r && r.ok) return d;
             if (r && r.status === 401) throw new SemSessao(d.error);
             if (r && r.status === 410) throw new Perdido();
+            if (r && r.status === 409 && d.drive_desconectado) { driveFora(d.error); throw new SemSessao(d.error); }
             if (r && r.status === 429 && d.pausa) {
                 await pausar(d.pausa, aoPausar);
                 continue;
@@ -143,6 +144,7 @@
     }
 
     // ── Lista ───────────────────────────────────────────────────────────────
+    // `arquivos`: File do computador ou { name, size, drive } de uma pasta do Drive.
     function adicionar(arquivos) {
         if (rodando) return;
         let recusados = 0, grandes = 0, repetidos = 0;
@@ -152,7 +154,8 @@
             if (!tipo || !arquivo.size) { recusados++; continue; }
             if (tipo === 'imagem' && arquivo.size > IMG_MAX) { grandes++; continue; }
             if (itens.some(i => i.arquivo.name.toLowerCase() === arquivo.name.toLowerCase())) { repetidos++; continue; }
-            itens.push({ arquivo, tipo, conta: '', manual: false, status: 'espera', recebido: 0, enviado: 0 });
+            itens.push({ arquivo, tipo, drive: arquivo.drive || null, conta: '', manual: false,
+                status: 'espera', recebido: 0, enviado: 0 });
         }
         if (recusados) mostrarToast(`${recusados} arquivo(s) ignorado(s): formato não aceito (vídeo ou JPG, PNG, GIF, BMP, TIFF)`);
         else if (grandes) mostrarToast(`${grandes} imagem(ns) ignorada(s): maiores que 30 MB`);
@@ -278,11 +281,24 @@
     }
 
     async function estagiar(it) {
+        if (it.drive) return estagiarDoDrive(it);
         const { envio } = await chamar('/iniciar', { conta: it.conta, nome: it.arquivo.name, tamanho: it.arquivo.size });
         it.envio = envio;
         while (it.recebido < it.arquivo.size) {
             const pedaco = it.arquivo.slice(it.recebido, it.recebido + PARTE);
             const r = await chamar(`/${envio}/parte?inicio=${it.recebido}`, pedaco);
+            it.recebido = r.recebido;
+            pintar(it);
+        }
+    }
+
+    // Do Drive: a VPS puxa direto do Google, um trecho por chamada.
+    async function estagiarDoDrive(it) {
+        const r0 = await chamar('/iniciar', { conta: it.conta, drive_id: it.drive });
+        if (r0.tamanho !== it.arquivo.size) throw new Error('o arquivo mudou no Drive. Abra a pasta de novo.');
+        it.envio = r0.envio;
+        while (it.recebido < it.arquivo.size) {
+            const r = await chamar(`/${it.envio}/drive`, {});
             it.recebido = r.recebido;
             pintar(it);
         }
@@ -412,6 +428,83 @@
         }
     }
 
+    // ── Google Drive ────────────────────────────────────────────────────────
+    let pastas = [];                            // [{ caminho, arquivos }]
+
+    function driveFora(aviso) {
+        $('card-drive').hidden = false;
+        $('drive-fora').hidden = false;
+        $('drive-dentro').hidden = true;
+        $('drive-conta').hidden = true;
+        $('aviso-drive').textContent = aviso || '';
+    }
+
+    function driveDentro(email) {
+        $('card-drive').hidden = false;
+        $('drive-fora').hidden = true;
+        $('drive-dentro').hidden = false;
+        $('drive-conta').hidden = false;
+        $('drive-email').textContent = email ? 'Conectado como ' + email : 'Conectado';
+    }
+
+    async function abrirPasta(e) {
+        e.preventDefault();
+        const link = $('drive-link').value.trim();
+        if (!link) return;
+        $('aviso-drive').textContent = '';
+        $('drive-pastas').replaceChildren();
+        $('drive-acoes').hidden = true;
+        $('drive-abrir').disabled = true;
+        $('drive-abrir').textContent = 'Abrindo…';
+        try {
+            const r = await chamar('/drive/pasta?link=' + encodeURIComponent(link));
+            const porCaminho = new Map();
+            for (const f of r.arquivos) {
+                if (!EXT.test(f.nome) && !EXT_IMG.test(f.nome)) continue;
+                const c = f.caminho || '';
+                if (!porCaminho.has(c)) porCaminho.set(c, []);
+                porCaminho.get(c).push(f);
+            }
+            pastas = [...porCaminho].map(([caminho, arquivos]) => ({ caminho, arquivos }))
+                .sort((a, b) => a.caminho.localeCompare(b.caminho, 'pt-BR', { numeric: true }));
+            if (!pastas.length) {
+                $('aviso-drive').textContent = `Nenhum vídeo ou imagem em "${r.nome}" nem nas subpastas.`;
+                return;
+            }
+            $('drive-pastas').replaceChildren(...pastas.map((p, n) => {
+                const linha = document.createElement('label');
+                linha.className = 'sc-check sc-pasta';
+                const cx = document.createElement('input');
+                cx.type = 'checkbox';
+                cx.dataset.n = n;
+                cx.checked = pastas.length === 1;
+                const nome = document.createElement('span');
+                nome.textContent = [r.nome, ...(p.caminho ? p.caminho.split('/') : [])].join(' / ');
+                nome.style.flex = '1';
+                const nv = p.arquivos.filter(f => EXT.test(f.nome)).length, ni = p.arquivos.length - nv;
+                const info = document.createElement('span');
+                info.className = 'info';
+                info.textContent = [nv && `${nv} vídeo(s)`, ni && `${ni} imagem(ns)`].filter(Boolean).join(' · ')
+                    + ' · ' + mb(p.arquivos.reduce((s, f) => s + f.tamanho, 0));
+                linha.append(cx, nome, info);
+                return linha;
+            }));
+            $('drive-acoes').hidden = false;
+        } catch (err) {
+            if (!(err instanceof SemSessao)) $('aviso-drive').textContent = err.message;
+        } finally {
+            $('drive-abrir').disabled = false;
+            $('drive-abrir').textContent = 'Abrir pasta';
+        }
+    }
+
+    function adicionarDoDrive() {
+        const marcadas = [...$('drive-pastas').querySelectorAll('input:checked')].map(c => pastas[c.dataset.n]);
+        if (!marcadas.length) { mostrarToast('Marque pelo menos uma pasta'); return; }
+        adicionar(marcadas.flatMap(p => p.arquivos.map(f => ({ name: f.nome, size: f.tamanho, drive: f.id }))));
+        $('card-lista').scrollIntoView({ behavior: 'smooth' });
+    }
+
     // ── Eventos ─────────────────────────────────────────────────────────────
     for (const id of ['arquivos', 'imagens']) {
         $(id).onchange = e => { adicionar([...e.target.files]); e.target.value = ''; };
@@ -427,6 +520,17 @@
     $('parar').onclick = () => { parar = true; $('parar').hidden = true; };
     $('limpar').onclick = () => { itens = []; $('card-fim').hidden = true; desenhar(); };
     $('copiar').onclick = copiar;
+    $('drive-form').onsubmit = abrirPasta;
+    $('drive-adicionar').onclick = adicionarDoDrive;
+    $('drive-todas').onclick = () => $('drive-pastas').querySelectorAll('input').forEach(c => { c.checked = true; });
+    $('drive-sair').onclick = async () => {
+        if (rodando) { mostrarToast('Espere o envio terminar'); return; }
+        await chamar('/drive/desconectar', {}).catch(() => {});
+        pastas = [];
+        $('drive-pastas').replaceChildren();
+        $('drive-acoes').hidden = true;
+        driveFora();
+    };
     $('repetir').onclick = () => {
         for (const i of itens) {
             if (i.status === 'falhou') Object.assign(i, { status: 'espera', erro: '', recebido: 0, enviado: 0, envio: null });
@@ -434,6 +538,17 @@
         enviarTudo();
     };
     window.addEventListener('beforeunload', e => { if (rodando) { e.preventDefault(); e.returnValue = ''; } });
+
+;(async () => {
+        const volta = new URLSearchParams(location.search).get('drive');
+        if (volta) history.replaceState(null, '', location.pathname);
+        try {
+            const d = await chamar('/drive');
+            if (d.configurado) d.conectado ? driveDentro(d.email) : driveFora();
+            if (volta === 'conectado') mostrarToast('Google Drive conectado');
+            if (volta === 'cancelado') $('aviso-drive').textContent = 'A conexão com o Google foi cancelada.';
+        } catch (_) { /* sem Drive, o resto da página segue */ }
+    })();
 
     (async () => {
         try {

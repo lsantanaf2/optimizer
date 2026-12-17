@@ -122,7 +122,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.117.1"
+VERSION = "v2.118.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -256,6 +256,19 @@ def ensure_db():
             execute("ALTER TABLE meta_robo ENABLE ROW LEVEL SECURITY")
         except Exception as e:
             print(f"⚠️ Migração idempotente falhou (não-fatal): {e}")
+        # Acesso de leitura ao Google Drive (Subir criativos). Server-only: RLS sem policies.
+        # Ver database/migrations/2026-12-17-google-drive.sql.
+        try:
+            execute("""
+                CREATE TABLE IF NOT EXISTS google_drive_tokens (
+                    user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+                    refresh_token TEXT NOT NULL,
+                    email TEXT,
+                    conectado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                )""")
+            execute("ALTER TABLE google_drive_tokens ENABLE ROW LEVEL SECURITY")
+        except Exception as e:
+            print(f"⚠️ Migração do Google Drive falhou (não-fatal): {e}")
         # WhatsApp oficial (tabelas wa_*). Ver database/migrations/2026-12-12-whatsapp.sql.
         try:
             from modules.wa import esquema as wa_esquema
@@ -923,9 +936,36 @@ def google_ads_auth():
     return redirect(url)
 
 
+@app.route('/auth/google-drive')
+def google_drive_auth():
+    """Conecta o Google Drive (só leitura) para Subir criativos."""
+    from modules import google_drive
+    from modules.auth import oauth_state
+    if not session.get('user_id'):
+        return redirect(url_for('auth.login_page'))
+    if not google_drive.configurado():
+        return "Login do Google não configurado no servidor.", 400
+    return redirect(google_drive.url_de_login(oauth_state('drive')))
+
+
+def _google_drive_callback(code, error):
+    """Volta do login do Drive. Usa o mesmo endereço do Google Ads (já cadastrado no Google)."""
+    from modules import google_drive
+    if error or not code:
+        return redirect('/subir-criativos?drive=cancelado')
+    try:
+        google_drive.concluir_login(session['user_id'], code)
+    except google_drive.ErroDrive as e:
+        from html import escape as _h
+        return (f"<p>{_h(str(e))}</p><p><a href='/subir-criativos'>← voltar</a></p>"), 400
+    return redirect('/subir-criativos?drive=conectado')
+
+
 @app.route('/callback/google-ads')
 def google_ads_callback():
-    """Callback OAuth do Google Ads — troca code por tokens e salva."""
+    """Callback OAuth do Google Ads — troca code por tokens e salva.
+
+    Também recebe a volta do login do Google Drive: o state diz qual dos dois."""
     from modules.google_ads import (
         exchange_google_ads_code, list_accessible_customers,
         save_google_ads_config
@@ -934,6 +974,9 @@ def google_ads_callback():
     from modules.auth import oauth_state_confere
     code = request.args.get('code')
     error = request.args.get('error')
+
+    if session.get('user_id') and oauth_state_confere('drive', request.args.get('state', '')) is not None:
+        return _google_drive_callback(code, error)
 
     if error:
         return "Erro na autorização Google.", 400

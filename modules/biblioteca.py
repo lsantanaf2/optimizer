@@ -9,7 +9,11 @@ Para não esperar o arquivo inteiro chegar, são duas filas ao mesmo tempo:
   - /parte    recebe pedaços do navegador e grava em disco;
   - /avancar  manda para a Meta o que já chegou, um vídeo de cada vez.
 O estado fica em disco (os workers não dividem memória) e as duas rotas podem
-ser repetidas sem duplicar nada. Um deploy apaga o disco do container: aí a
+ser repetidas sem duplicar nada.
+
+Do Google Drive (pasta compartilhada com quem está logado): no lugar de
+/parte, o navegador chama /drive e a VPS puxa o próximo trecho direto do
+Google. O resto é igual, inclusive apagar o arquivo quando a Meta confirma. Um deploy apaga o disco do container: aí a
 resposta é 410 e a página recomeça aquele arquivo.
 """
 
@@ -30,6 +34,8 @@ from modules import meta_guard
 from modules.meta_client import GRAPH_BASE, meta_get_paginated, meta_request
 from modules.meta_guard import MetaRateLimited, is_rate_limit_error
 from modules.video_upload import EnvioVideo, ErroUpload
+from modules import google_drive
+from modules.google_drive import DriveDesconectado, ErroDrive
 
 try:
     import fcntl
@@ -43,6 +49,7 @@ EXTENSOES = {'.mp4', '.mov', '.m4v', '.avi', '.mkv', '.webm'}
 EXTENSOES_IMAGEM = {'.jpg', '.jpeg', '.png', '.gif', '.bmp', '.tif', '.tiff'}
 IMAGEM_MAX = 30 * 1024 ** 2          # limite da Meta para imagem de anúncio
 PARTE_MAX = 16 * 1024 * 1024
+TRECHO_DRIVE = 32 * 1024 * 1024     # por chamada a /drive
 ARQUIVO_MAX = 4 * 1024 ** 3
 ESPACO_LIVRE_MIN = 5 * 1024 ** 3
 TEMPO_AVANCAR = 15              # s por request: curto o bastante para a barra andar
@@ -256,12 +263,96 @@ def existentes():
     return jsonify({'existentes': achados})
 
 
+# ── Google Drive ─────────────────────────────────────────────────────────────
+
+def _erro_drive(e):
+    if isinstance(e, DriveDesconectado):
+        return _erro(str(e), 409, drive_desconectado=True)
+    if isinstance(e, ErroDrive):
+        return _erro(str(e), 422)
+    return _erro('O Google Drive não respondeu. Tente de novo.', 502)
+
+
+@biblioteca_bp.route('/api/subir-criativos/drive')
+def drive_situacao():
+    if not session.get('user_id'):
+        return _erro('Sua sessão terminou. Entre de novo.', 401)
+    if not google_drive.configurado():
+        return jsonify({'configurado': False, 'conectado': False})
+    try:
+        return jsonify({'configurado': True, **google_drive.situacao(session['user_id'])})
+    except Exception:
+        return _erro('Não deu para ver a conexão com o Google Drive.', 502)
+
+
+@biblioteca_bp.route('/api/subir-criativos/drive/pasta')
+def drive_pasta():
+    if not session.get('user_id'):
+        return _erro('Sua sessão terminou. Entre de novo.', 401)
+    pasta = google_drive.id_da_pasta(request.args.get('link'))
+    if not pasta:
+        return _erro('Não reconheci o link. Cole o link de uma pasta do Google Drive.', 400)
+    try:
+        return jsonify(google_drive.listar(session['user_id'], pasta))
+    except Exception as e:
+        return _erro_drive(e)
+
+
+@biblioteca_bp.route('/api/subir-criativos/drive/desconectar', methods=['POST'])
+def drive_desconectar():
+    if not session.get('user_id'):
+        return _erro('Sua sessão terminou. Entre de novo.', 401)
+    google_drive.desconectar(session['user_id'])
+    return jsonify({'ok': True})
+
+
+@biblioteca_bp.route('/api/subir-criativos/<envio>/drive', methods=['POST'])
+def drive_trecho(envio):
+    """Puxa o próximo trecho do Drive e devolve quantos bytes já chegaram.
+
+    Pode ser repetida: grava só a partir do que já está em disco.
+    """
+    if not session.get('user_id'):
+        return _erro('Sua sessão terminou. Entre de novo.', 401)
+    dados = _ler(envio)
+    if not dados or not dados.get('drive_id'):
+        return _erro('Envio não encontrado no servidor.', 410)
+    with _trava(envio, 'bin') as livre:
+        if not livre:
+            return _erro('Trecho anterior ainda sendo baixado.', 503)
+        try:
+            with open(_caminho(envio, 'bin'), 'r+b') as f:
+                recebido = f.seek(0, os.SEEK_END)
+                if recebido < dados['tamanho']:
+                    fim = min(dados['tamanho'], recebido + TRECHO_DRIVE) - 1
+                    recebido += google_drive.baixar_trecho(session['user_id'], dados['drive_id'],
+                                                           recebido, fim, f)
+        except FileNotFoundError:
+            return _erro('Envio não encontrado no servidor.', 410)
+        except (DriveDesconectado, ErroDrive) as e:
+            return _erro_drive(e)
+        except Exception as e:          # rede: o navegador repete e continua do mesmo ponto
+            print(f"⚠️ [biblioteca] Drive {dados['nome']}: {type(e).__name__}")
+            return _erro('O Google Drive demorou para responder.', 503)
+    return jsonify({'recebido': recebido})
+
+
 @biblioteca_bp.route('/api/subir-criativos/iniciar', methods=['POST'])
 def iniciar():
     if not _token():
         return _erro('Sua sessão terminou. Entre de novo.', 401)
     corpo = request.get_json(silent=True) or {}
     conta, nome, tamanho = str(corpo.get('conta') or ''), corpo.get('nome'), corpo.get('tamanho')
+    drive_id = corpo.get('drive_id')
+    if drive_id is not None:
+        # Nome e tamanho vêm do Google, não do navegador
+        if not conta.isdigit() or not isinstance(drive_id, str) or not google_drive._ID_RE.match(drive_id):
+            return _erro('Pedido inválido.', 400)
+        try:
+            info = google_drive.metadados(session['user_id'], drive_id)
+        except Exception as e:
+            return _erro_drive(e)
+        nome, tamanho = info.get('name'), int(info.get('size') or 0)
     if not conta.isdigit() or not isinstance(nome, str) or not isinstance(tamanho, int):
         return _erro('Pedido inválido.', 400)
     tipo = _tipo(nome)
@@ -278,8 +369,8 @@ def iniciar():
     envio = uuid.uuid4().hex
     open(_caminho(envio, 'bin'), 'wb').close()
     _gravar(envio, {'user_id': str(session['user_id']), 'conta': conta, 'nome': nome,
-                    'tamanho': tamanho, 'tipo': tipo, 'meta': {}})
-    return jsonify({'envio': envio})
+                    'tamanho': tamanho, 'tipo': tipo, 'meta': {}, 'drive_id': drive_id})
+    return jsonify({'envio': envio, 'nome': nome, 'tamanho': tamanho})
 
 
 @biblioteca_bp.route('/api/subir-criativos/<envio>/parte', methods=['POST'])
