@@ -757,7 +757,7 @@
     function initDefaultPeriods() {
         columnPeriods = [];
         nextPeriodId = 1;
-        ['p7d', 'p3d', 'hoje_2d', 'hoje_ontem', 'hoje'].forEach(key => {
+        ['p7d', 'p3d', 'hoje_2d', 'ontem', 'hoje_ontem', 'hoje'].forEach(key => {
             const dates = calcPresetDates(key);
             columnPeriods.push({
                 id: nextPeriodId++,
