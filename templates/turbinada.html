@@ -232,7 +232,7 @@
     .turb-table th.group-header {
         text-align: center;
         border-left: 2px solid var(--border);
-        background: var(--bg-card);
+        background: var(--bg-deep);
         border-bottom: none;
     }
 
@@ -311,6 +311,10 @@
         position: sticky;
         bottom: 0;
         z-index: 2;
+    }
+    /* Opaco: fica preso embaixo e as linhas passam por trás dele */
+    .turb-table tfoot tr:first-child td {
+        background: linear-gradient(rgba(8, 145, 178, 0.08), rgba(8, 145, 178, 0.08)), var(--bg-deep);
     }
     .turb-table tfoot td.metric {
         text-align: right;
