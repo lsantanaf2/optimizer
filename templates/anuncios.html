@@ -41,6 +41,8 @@
         font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
         white-space: nowrap;
     }
+    /* o estilo geral de label/input traz margem, que desalinhava a barra */
+    .ads-left label, .ads-left input { margin: 0; line-height: 1.2; }
     .cpa-alvo-wrap input {
         width: 80px; padding: 5px 8px;
         background: var(--bg-deep, #0e0e10); border: 1px solid var(--border);
@@ -53,9 +55,10 @@
     /* Apenas Ativos toggle */
     .ads-only-active {
         display: flex; align-items: center; gap: 6px;
-        cursor: pointer; font-size: 12px;
-        color: var(--text-secondary); font-weight: 600;
-        user-select: none;
+        cursor: pointer; font-size: 11px;
+        color: var(--text-secondary); font-weight: 700;
+        text-transform: uppercase; letter-spacing: 0.4px;
+        white-space: nowrap; user-select: none;
     }
     .ads-only-active input[type="checkbox"] {
         cursor: pointer; accent-color: var(--accent);
@@ -300,6 +303,11 @@
         <label class="ads-only-active">
             <input type="checkbox" id="only-active" onchange="renderTable()">
             Com ativo atual
+        </label>
+        <!-- Sem imposto = o valor que aparece no Gerenciador, o mesmo do CPA alvo -->
+        <label class="ads-only-active" title="Desmarcado: valores iguais aos do Gerenciador de Anúncios. Marcado: gasto e CPA com o imposto de {{ imposto_pct }}% que a Meta cobra por fora.">
+            <input type="checkbox" id="com-imposto" onchange="trocarImposto()">
+            Com imposto ({{ imposto_pct }}%)
         </label>
     </div>
     <div class="ads-right">
@@ -593,6 +601,19 @@
     // ── State ─────────────────────────────────────────────────────────────────
     let rawData = [];   // dados brutos da API (array por ad_id)
     let sortKey = 'spend';
+
+    // Gasto do Gerenciador (padrão) ou com o imposto; o CPA sai do gasto
+    const cbImposto = document.getElementById('com-imposto');
+    try { cbImposto.checked = localStorage.getItem('anuncios_imposto') === '1'; } catch (e) { }
+    function aplicarImposto() {
+        for (const i of rawData) i.spend = cbImposto.checked ? i.spend_com_imposto : i.spend_gerenciador;
+    }
+    function trocarImposto() {
+        try { localStorage.setItem('anuncios_imposto', cbImposto.checked ? '1' : '0'); } catch (e) { }
+        if (!rawData.length) return;
+        aplicarImposto();
+        renderTable();
+    }
     let sortAsc = false;
     let nomeAberto = null;              // criativo com o detalhe por conjunto aberto (um por vez)
     const pausadosAgora = new Map();    // ad_id → quando foi pausado por esta tela
@@ -674,6 +695,8 @@
             const json = await resp.json();
             if (!json.success) throw new Error(json.error || 'Erro desconhecido');
             rawData = json.data || [];
+            for (const i of rawData) i.spend_com_imposto = i.spend;
+            aplicarImposto();
             // O servidor guarda a resposta por 2 min: sem isto, "Atualizar" logo
             // depois de pausar mostraria o anúncio como ativo de novo.
             for (const item of rawData) {

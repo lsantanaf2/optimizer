@@ -127,7 +127,9 @@ def anuncios_page(account_id):
         except Exception:
             pass
 
-    return render_template('anuncios.html', account_id=account_id, cac_max=cac_max)
+    from modules.meta_client import META_TAX_RATE
+    return render_template('anuncios.html', account_id=account_id, cac_max=cac_max,
+                           imposto_pct=f'{META_TAX_RATE * 100:.2f}'.replace('.', ','))
 
 
 @anuncios_bp.route('/api/account/<account_id>/anuncios-data')
@@ -223,6 +225,7 @@ def _anuncios_live(account_id, token, _date_params):
             'adset_name':       item.get('adset_name', ''),
             'campaign_name':    item.get('campaign_name', ''),
             'spend':            apply_meta_tax(item.get('spend', 0)),
+            'spend_gerenciador': float(item.get('spend', 0) or 0),
             'impressions':      int(item.get('impressions', 0) or 0),
             'clicks':           int(item.get('clicks', 0) or 0),
             'ctr':              float(item.get('ctr', 0) or 0),
