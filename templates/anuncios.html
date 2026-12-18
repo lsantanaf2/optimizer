@@ -615,6 +615,7 @@
         renderTable();
     }
     let sortAsc = false;
+    let abertoEraAtivo = false;         // tinha ativo quando foi aberto
     let nomeAberto = null;              // criativo com o detalhe por conjunto aberto (um por vez)
     const pausadosAgora = new Map();    // ad_id → quando foi pausado por esta tela
 
@@ -721,7 +722,11 @@
         // tela ao pausar o último ativo no meio da análise.
         if (onlyActive) data = data.filter(d => d.ativos || d.ad_name === nomeAberto);
 
-        data.sort(comparar(sortKey));
+        // Quem tem anúncio ativo vem sempre primeiro; a coluna escolhida ordena
+        // dentro de cada grupo. O que está aberto não desce ao pausar o último.
+        const noTopo = d => d.ativos > 0 || (d.ad_name === nomeAberto && abertoEraAtivo);
+        const porColuna = comparar(sortKey);
+        data.sort((a, b) => (sortKey === 'ativos' ? 0 : noTopo(b) - noTopo(a)) || porColuna(a, b));
 
         // Atualizar setas de cabeçalho
         ['ad_name','ativos','spend','impressions','purchases','cpa','ctr','hook_rate','hold_rate'].forEach(k => {
@@ -816,6 +821,7 @@
         const altura = linha.getBoundingClientRect().top;
         const comFoco = linha.contains(document.activeElement);
         nomeAberto = nomeAberto === nome ? null : nome;
+        abertoEraAtivo = rawData.some(i => i.ad_name === nomeAberto && i.effective_status === 'ACTIVE');
         renderTable();
         // A tabela é refeita: mantém a linha no lugar, porque fechar um
         // criativo acima a puxaria para cima, e devolve o foco ao botão dela
