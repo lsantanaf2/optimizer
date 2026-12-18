@@ -363,6 +363,7 @@ class MetaUploader:
         from modules.meta_client import meta_get_paginated, MetaRateLimited
         from modules.meta_cache import get_or_fetch
 
+        falhas = []
         for period_key, time_range in periods.items():
             url = f"{GRAPH_BASE}/{self.account_id}/insights"
             fields = f'{cfg["id_field"]},{cfg["name_field"]},spend,actions'
@@ -413,6 +414,9 @@ class MetaUploader:
                 raise  # a tela mostra "Meta pediu pausa" em vez de tabela vazia
             except Exception as e:
                 print(f"   ⚠️ {period_key} falhou: {e}")
+                falhas.append(e)
+        if falhas and len(falhas) == len(periods):
+            raise falhas[0]  # nada carregou: erro na tela, não tabela zerada
 
         # IDs com gasto real em pelo menos um período
         ids_with_spend = list(insights_by_id.keys())
