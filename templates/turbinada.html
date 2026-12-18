@@ -312,6 +312,23 @@
         bottom: 0;
         z-index: 2;
     }
+    .turb-table .arredondar {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 8px;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        white-space: nowrap;
+        cursor: pointer;
+    }
+    .turb-table .arredondar input {
+        accent-color: var(--accent);
+        margin: 0;
+        cursor: pointer;
+    }
+
     /* Opaco: fica preso embaixo e as linhas passam por trás dele */
     .turb-table tfoot tr:first-child td {
         background: linear-gradient(rgba(8, 145, 178, 0.08), rgba(8, 145, 178, 0.08)), var(--bg-deep);
@@ -707,6 +724,18 @@
     function comCentavosDoDia(valor) {
         const dia = Number(new Date().toLocaleDateString('en-US', { day: 'numeric', timeZone: 'America/Sao_Paulo' }));
         return Math.round(Math.round(valor * 100) / 100) + dia / 100;
+    }
+
+    // Botões 1.2× / 1.3× / 0.8× / 0.7× com "Arredondar" ligado: de 5 em 5 reais.
+    // Até 2,49 desce, de 2,50 em diante sobe (47,49 → 45 · 47,60 → 50). Nunca zera.
+    function deCincoEmCinco(valor) {
+        return Math.max(5, Math.round(Math.round(valor * 100) / 500) * 5);
+    }
+    let arredondarVerba = true;
+    try { arredondarVerba = localStorage.getItem('turb_arredondar') !== '0'; } catch (e) { }
+    function trocarArredondar(cb) {
+        arredondarVerba = cb.checked;
+        try { localStorage.setItem('turb_arredondar', cb.checked ? '1' : '0'); } catch (e) { }
     }
 
     const ACCOUNT_ID = "{{ account_id }}";
@@ -1440,7 +1469,9 @@
         <th rowspan="2" class="fixed-left" style="width:30px;"><input type="checkbox" id="select-all" onchange="toggleAll(this)"></th>
         <th rowspan="2" class="fixed-left">Status</th>
         <th rowspan="2" class="fixed-left">Nome</th>`;
-        if (showBudget) h1 += `<th rowspan="2" class="fixed-left">Verba/Dia</th>`;
+        if (showBudget) h1 += `<th rowspan="2" class="fixed-left">Verba/Dia
+            <label class="arredondar" title="Os botões 1.2×, 1.3×, 0.8× e 0.7× deixam a verba de 5 em 5 reais">
+                <input type="checkbox" ${arredondarVerba ? 'checked' : ''} onchange="trocarArredondar(this)"> Arredondar</label></th>`;
         periods.forEach(p => {
             const carregando = pendingPeriods.has(p.key) ? ' ⏳' : falharam.has(p.key) ? ' ⚠️' : '';
             h1 += `<th colspan="3" class="group-header">${p.label}${carregando}</th>`;
@@ -1750,10 +1781,15 @@
     function multiplicarVerba(btn, fator) {
         const input = btn.closest('.budget-cell').querySelector('.budget-input');
         const val = parseBRL(input.value);
-        if (!isNaN(val)) {
-            input.value = formatBRL(comCentavosDoDia(val * fator));
-            onBudgetEdit(input);
+        if (isNaN(val)) return;
+        let novo = val * fator;
+        if (arredondarVerba) {
+            novo = deCincoEmCinco(novo);
+            // Verba baixa: 10 × 1.2 = 12, que volta para 10
+            if (novo === Math.floor(val)) { mostrarToast(`Arredondando, a verba continua em R$ ${novo}`); return; }
         }
+        input.value = formatBRL(comCentavosDoDia(novo));
+        onBudgetEdit(input);
     }
 
     async function saveBudget(btn) {
