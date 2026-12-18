@@ -312,6 +312,12 @@
         bottom: 0;
         z-index: 2;
     }
+    .turb-table .pai-pausado {
+        font-size: 10px;
+        font-weight: 500;
+        color: var(--text-muted);
+    }
+
     .turb-table .arredondar {
         display: inline-flex;
         align-items: center;
@@ -1292,7 +1298,7 @@
             e.linhas.forEach(item => {
                 if (!item.pending_struct || !lote.includes(String(item.id))) return;
                 const s = byId[String(item.id)] || { status: item.status || '?' };
-                ['name', 'status', 'daily_budget', 'lifetime_budget', 'objective', 'campaign_id', 'adset_id']
+                ['name', 'status', 'ligado', 'daily_budget', 'lifetime_budget', 'objective', 'campaign_id', 'adset_id']
                     .forEach(k => { if (s[k] !== undefined) item[k] = s[k]; });
                 delete item.pending_struct;
             });
@@ -1404,7 +1410,10 @@
     // Linhas da tela e do arquivo baixado: filtro de ativas + só selecionados
     function linhasVisiveis() {
         let data = [...allData];
-        if (soAtivasMarcado()) data = data.filter(d => d.status !== 'PAUSED' || pausadosAgora.has(String(d.id)));
+        if (soAtivasMarcado()) {
+            // sem status ainda (ou a Meta não devolveu) fica na tela: sumir erraria o total
+            data = data.filter(d => !d.status || ['ACTIVE', '?'].includes(d.status) || pausadosAgora.has(String(d.id)));
+        }
         if (filtrarApenasSelecionados) {
             const checkedIds = new Set(Array.from(document.querySelectorAll('.row-cb:checked')).map(cb => cb.dataset.id).filter(Boolean));
             if (checkedIds.size > 0) data = data.filter(item => checkedIds.has(item.id));
@@ -1499,7 +1508,9 @@
         // ---- Body ----
         let rows = '';
         data.forEach((item, idx) => {
-            const isActive = item.status === 'ACTIVE';
+            const isActive = (item.ligado || item.status) === 'ACTIVE';
+            const paiPausado = { CAMPAIGN_PAUSED: 'campanha pausada', ADSET_PAUSED: 'conjunto pausado' }[item.status];
+            const nota = isActive && paiPausado ? `<div class="pai-pausado">${paiPausado}</div>` : '';
             const nextLevel = currentLevel === 'campaign' ? 'adset' : currentLevel === 'adset' ? 'ad' : null;
 
             rows += `<tr data-idx="${idx}">`;
@@ -1509,9 +1520,9 @@
             if (nextLevel) {
                 // Nome vem da Meta (quem tem acesso à conta escolhe): escapado, e
                 // passado ao drillDown pelo data-name, nunca dentro do JS do onclick.
-                rows += `<td class="entity-name" data-name="${escapeHtml(item.name)}" onclick="drillDown('${item.id}', this.dataset.name, '${nextLevel}')">${escapeHtml(item.name)}</td>`;
+                rows += `<td class="entity-name" data-name="${escapeHtml(item.name)}" onclick="drillDown('${item.id}', this.dataset.name, '${nextLevel}')">${escapeHtml(item.name)}${nota}</td>`;
             } else {
-                rows += `<td>${escapeHtml(item.name)}</td>`;
+                rows += `<td>${escapeHtml(item.name)}${nota}</td>`;
             }
 
             if (showBudget) {
@@ -1667,7 +1678,7 @@
                 btn.classList.toggle('active');
                 btn.classList.toggle('paused');
                 if (newStatus === 'PAUSED') pausadosAgora.add(String(entityId));
-                atualizarGuardados(entityId, { status: newStatus });
+                atualizarGuardados(entityId, { status: newStatus, ligado: newStatus });
                 mostrarToast(`✅ ${newStatus === 'ACTIVE' ? 'Ativado' : 'Pausado'}`);
             } else {
                 mostrarToast('❌ ' + json.error);

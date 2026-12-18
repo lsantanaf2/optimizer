@@ -232,6 +232,9 @@ class MetaUploader:
             'id': entity_id,
             'name': struct.get('name', fallback_name),
             'status': struct.get('effective_status', struct.get('status', '?')),
+            # chave da própria linha: um conjunto ligado numa campanha pausada
+            # tem status CAMPAIGN_PAUSED e ligado ACTIVE
+            'ligado': struct.get('status'),
             'daily_budget': round(float(daily_raw) / 100, 2) if daily_raw else None,
             'lifetime_budget': round(float(lifetime_raw) / 100, 2) if lifetime_raw else None,
         }
@@ -347,15 +350,15 @@ class MetaUploader:
         elif parent_ids and level == 'ad':
             parent_field = "campaign.id" if parent_type == 'campaign' else "adset.id"
             insights_filter.append({"field": parent_field, "operator": "IN", "value": parent_ids})
-        # Aplicar filtro de status: para campaigns filtra campaign.effective_status,
-        # para adsets/ads filtra adset/ad.effective_status + campaign pai deve ser ACTIVE
-        if level == 'campaign':
-            insights_filter.append({"field": "campaign.effective_status", "operator": "IN", "value": status_values})
-        elif level == 'adset':
-            insights_filter.append({"field": "adset.effective_status", "operator": "IN", "value": status_values})
-            insights_filter.append({"field": "campaign.effective_status", "operator": "IN", "value": ["ACTIVE"]})
-        elif level == 'ad':
-            insights_filter.append({"field": "ad.effective_status", "operator": "IN", "value": status_values})
+        # Só ativas: effective_status ACTIVE já garante que o pai está ativo.
+        # Todas: entra também o que parou porque o pai foi pausado — a Meta dá a
+        # esses CAMPAIGN_PAUSED / ADSET_PAUSED, não PAUSED. Arquivado e excluído não.
+        if status_values != ["ACTIVE"] and level != 'campaign':
+            status_values = status_values + ["CAMPAIGN_PAUSED", "IN_PROCESS", "WITH_ISSUES"]
+            if level == 'ad':
+                status_values += ["ADSET_PAUSED", "DISAPPROVED", "PENDING_REVIEW", "PREAPPROVED",
+                                  "PENDING_BILLING_INFO"]
+        insights_filter.append({"field": f"{level}.effective_status", "operator": "IN", "value": status_values})
 
         insights_by_id = {}  # {entity_id: {p7d: {...}, p3d: {...}, ...}}
         names_by_id = {}     # nome/pai vindos do próprio insights (carga progressiva)
