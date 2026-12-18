@@ -733,7 +733,7 @@
         'hoje_2d': { label: 'HOJE + 2 DIAS', days: 2, comHoje: true },
     };
     // Ficam esmaecidos depois do "+ Adicionar"; um clique vira coluna
-    const SUGESTOES = ['hoje_ontem', 'hoje_2d'];
+    const SUGESTOES = ['ontem', 'hoje_ontem', 'hoje_2d'];
 
     // Array dinâmico de colunas de período ativas
     // Cada item: { id, type: 'preset'|'custom', key, label, since, until }
@@ -757,7 +757,7 @@
     function initDefaultPeriods() {
         columnPeriods = [];
         nextPeriodId = 1;
-        ['p7d', 'p3d', 'ontem', 'hoje'].forEach(key => {
+        ['p7d', 'p3d', 'hoje_2d', 'hoje_ontem', 'hoje'].forEach(key => {
             const dates = calcPresetDates(key);
             columnPeriods.push({
                 id: nextPeriodId++,
