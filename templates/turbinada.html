@@ -549,7 +549,7 @@
         <button
             style="padding:6px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-card); color:var(--text-primary); cursor:pointer; font-size:12px; font-weight:600;"
             onclick="recarregar(true)">🔄 Atualizar</button>
-        <span id="turb-hora" title="Os dados ficam guardados por 5 minutos. Atualizar busca de novo na Meta."
+        <span id="turb-hora" title="Os dados ficam guardados por 10 minutos. Atualizar busca de novo na Meta."
             style="font-size:11px; color:var(--text-muted); white-space:nowrap;"></span>
         <button onclick="openPresetModal()" id="btn-open-presets"
             style="display:inline-flex; align-items:center; gap:6px; padding:6px 14px; background:var(--accent-glow); color:var(--accent); border:1px solid var(--accent); border-radius:var(--radius-sm); font-size:12px; font-weight:600; cursor:pointer; transition:all 0.2s;"
@@ -1165,12 +1165,12 @@
     let lastParentIds = null;
     let lastParentType = null;
 
-    // O que já veio da Meta fica guardado por 5 min na própria página: voltar de
+    // O que já veio da Meta fica guardado por 10 min na própria página: voltar de
     // um conjunto para as campanhas, trocar de aba ou marcar "Somente ativas" não
     // consulta de novo. "Atualizar" ignora o que está guardado.
     // Cada entrada é uma visão (nível + pais + com/sem pausadas); só os períodos
     // que faltam nela são buscados.
-    const GUARDAR_MS = 5 * 60 * 1000;
+    const GUARDAR_MS = 10 * 60 * 1000;
     const guardados = new Map();           // chave → entrada
     let entrada = null;                    // a que está na tela (allData = entrada.linhas)
     const pausadosAgora = new Set();       // pausados nesta tela: não somem na hora
