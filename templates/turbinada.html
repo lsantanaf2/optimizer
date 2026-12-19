@@ -377,8 +377,10 @@
     .pg-lvl-4 { background: #f0a35e !important; color: #0b0b0b !important; }  /* próximo, acima */
     .pg-lvl-5 { background: #e04545 !important; color: #0b0b0b !important; }  /* muito acima   */
 
-    /* Amarelo: gasto > 0 AND vendas == 0 */
+    /* Sem venda: amarelo enquanto o gasto não chega a um CAC máximo; daí em
+       diante vinho, pior que o vermelho (que ao menos vendeu). */
     .pg-yellow { background: #f2cf3f !important; color: #0b0b0b !important; }
+    .pg-sem-venda { background: #7d0a1e !important; color: #fff !important; font-weight: 700; }
 
     /* Sort indicator */
     .sort-arrow {
@@ -1542,7 +1544,8 @@
             periods.forEach((p, pi) => {
                 const pd = item[p.key] || { spend: 0, purchases: 0, cac: null };
 
-                // Prioridade de cor: amarelo (gasto sem venda) > escala de CAC.
+                // Sem venda: vinho se já gastou um CAC máximo ou mais, amarelo antes disso.
+                // Com venda: escala de CAC.
                 // Escala de 5 níveis centrada no CAC ideal (cacY):
                 //   ratio = cac / cacY (1.0 = exatamente no alvo)
                 //   < 0.80 muito abaixo (verde) | 0.80–0.93 próximo, abaixo (verde claro)
@@ -1550,7 +1553,7 @@
                 //   ≥ 1.25 muito acima (vermelho)
                 let colorClass = '';
                 if (pd.spend > 0 && pd.purchases === 0) {
-                    colorClass = 'pg-yellow';
+                    colorClass = cacY > 0 && pd.spend >= cacY ? 'pg-sem-venda' : 'pg-yellow';
                 } else if (pd.cac !== null && pd.cac > 0 && cacY > 0 && cacY < 900000) {
                     const ratio = pd.cac / cacY;
                     if (ratio < 0.80) colorClass = 'pg-lvl-1';       // muito abaixo
