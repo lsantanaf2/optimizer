@@ -377,8 +377,8 @@
     .pg-lvl-4 { background: #f0a35e !important; color: #0b0b0b !important; }  /* próximo, acima */
     .pg-lvl-5 { background: #e04545 !important; color: #0b0b0b !important; }  /* muito acima   */
 
-    /* Sem venda: amarelo enquanto o gasto não chega a um CAC máximo; daí em
-       diante vinho, pior que o vermelho (que ao menos vendeu). */
+    /* Sem venda: amarelo enquanto o gasto não chega ao limite do vermelho;
+       daí em diante vinho, pior que o vermelho (que ao menos vendeu). */
     .pg-yellow { background: #f2cf3f !important; color: #0b0b0b !important; }
     .pg-sem-venda { background: #7d0a1e !important; color: #fff !important; font-weight: 700; }
 
@@ -1409,6 +1409,8 @@
     }
 
     // ===== Table Rendering =====
+    const LIMITE_VERMELHO = 1.25;   // 25% acima do CAC máximo
+
     // Linhas da tela e do arquivo baixado: filtro de ativas + só selecionados
     function linhasVisiveis() {
         let data = [...allData];
@@ -1544,7 +1546,7 @@
             periods.forEach((p, pi) => {
                 const pd = item[p.key] || { spend: 0, purchases: 0, cac: null };
 
-                // Sem venda: vinho se já gastou um CAC máximo ou mais, amarelo antes disso.
+                // Sem venda: vinho se o gasto já passou do limite do vermelho, amarelo antes disso.
                 // Com venda: escala de CAC.
                 // Escala de 5 níveis centrada no CAC ideal (cacY):
                 //   ratio = cac / cacY (1.0 = exatamente no alvo)
@@ -1553,13 +1555,13 @@
                 //   ≥ 1.25 muito acima (vermelho)
                 let colorClass = '';
                 if (pd.spend > 0 && pd.purchases === 0) {
-                    colorClass = cacY > 0 && pd.spend >= cacY ? 'pg-sem-venda' : 'pg-yellow';
+                    colorClass = cacY > 0 && pd.spend / cacY >= LIMITE_VERMELHO ? 'pg-sem-venda' : 'pg-yellow';
                 } else if (pd.cac !== null && pd.cac > 0 && cacY > 0 && cacY < 900000) {
                     const ratio = pd.cac / cacY;
                     if (ratio < 0.80) colorClass = 'pg-lvl-1';       // muito abaixo
                     else if (ratio < 0.93) colorClass = 'pg-lvl-2';  // próximo, abaixo
                     else if (ratio < 1.07) colorClass = 'pg-lvl-3';  // no alvo (±7%)
-                    else if (ratio < 1.25) colorClass = 'pg-lvl-4';  // próximo, acima
+                    else if (ratio < LIMITE_VERMELHO) colorClass = 'pg-lvl-4';  // próximo, acima
                     else colorClass = 'pg-lvl-5';                    // muito acima
                 }
 
