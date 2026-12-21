@@ -340,7 +340,7 @@ function htmlRitmo(r) {
         ${caixa(`Projeção do mês ${dica(r.projecao_pela_verba ? 'O que já foi gasto mais a verba diária ligada hoje, até o último dia do mês.' : 'Média diária do mês até hoje, levada até o último dia.')}`, brl(r.projecao))}
         ${caixa('Saldo', brl(r.saldo))}
         ${r.verba_dia != null ? caixa(`Verba diária hoje ${dica('Soma do orçamento diário ligado na Meta. Ao lado, o valor que está no Gerenciador, sem imposto.')}`, brl(r.verba_dia_imposto), `${brl(r.verba_dia)} no Gerenciador`) : ''}
-        ${caixa(`Por dia para usar tudo ${dica('Quanto gastar por dia, de hoje até o fim do mês, para usar todo o orçamento. Ao lado, o valor sem imposto, para colocar no Gerenciador.')}`, brl(r.diario_ideal), `${brl(r.diario_ideal_meta)} no Gerenciador`)}
+        ${caixa(`Por dia para usar tudo ${dica('Quanto gastar por dia, de hoje até o último dia do mês, para fechar no orçamento. Já desconta o que foi gasto no mês. Ao lado, o valor sem imposto, para colocar no Gerenciador (soma das campanhas).')}`, brl(r.diario_ideal), `${brl(r.diario_ideal_meta)} no Gerenciador`)}
       </div></div>
       <div><div class="chart-wrap" style="height:250px"><canvas id="g-ritmo"></canvas></div></div></div></div>`;
 }

@@ -27,7 +27,8 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, jsonify, render_template, request
 
-from modules.meta_client import GRAPH_BASE, META_TAX_RATE, apply_meta_tax
+from modules.meta_client import (
+    GRAPH_BASE, META_TAX_RATE, apply_meta_tax, strip_meta_tax, verba_por_dia)
 
 logger = logging.getLogger(__name__)
 
@@ -222,23 +223,28 @@ def _fetch_diario(cfg, since, until, token):
 
 def _fetch_gasto_mes(cfg, token, hoje):
     """Mês corrente por segmento: gasto com imposto, e o resultado (compras,
-    receita e conversas do Pixel) — base do ritmo e das projeções."""
+    receita e conversas do Pixel) — base do ritmo e das projeções. Vem dia a
+    dia para separar o gasto de hoje, que entra na conta da verba diária."""
     from modules.meta_client import meta_get_insights_rows
     inicio = hoje.replace(day=1).isoformat()
     params = {
         'access_token': token, 'level': 'campaign', 'limit': 500,
         'fields': 'campaign_name,spend,actions,action_values',
+        'time_increment': 1,
         'time_range': json.dumps({'since': inicio, 'until': hoje.isoformat()},
                                  separators=(',', ':')),
     }
-    mes = {k: {'gasto': 0.0, 'receita': 0.0, 'compras': 0.0, 'conversas': 0.0,
+    mes = {k: {'gasto': 0.0, 'gasto_hoje': 0.0, 'receita': 0.0, 'compras': 0.0, 'conversas': 0.0,
                'conversa_3': 0.0}
            for k in ('ecommerce', 'loja')}
     for r in meta_get_insights_rows(f'{GRAPH_BASE}/{_acct(cfg)}/insights',
                                     params, timeout=60):
         e = mes[_segmento_de(r.get('campaign_name'), cfg)]
         acoes = r.get('actions') or []
-        e['gasto'] += apply_meta_tax(r.get('spend', 0))
+        gasto = apply_meta_tax(r.get('spend', 0))
+        e['gasto'] += gasto
+        if r.get('date_start') == hoje.isoformat():
+            e['gasto_hoje'] += gasto
         e['receita'] += _receita(r.get('action_values') or [])
         e['compras'] += _primeiro(acoes, EVENTOS['compra'])
         e['conversas'] += _primeiro(acoes, EVENTOS['conversas'])
@@ -468,6 +474,7 @@ def _ritmo(orcamento, mes, hoje):
     restantes = dias_mes - decorridos + 1     # hoje ainda pode gastar
     ideal = orcamento * decorridos / dias_mes
     projecao = gasto_mes / decorridos * dias_mes if decorridos else 0
+    por_dia = verba_por_dia(orcamento, gasto_mes, mes['gasto_hoje'], restantes)
     return {
         'orcamento': orcamento,
         'verba_meta': round(orcamento / (1 + META_TAX_RATE), 2),
@@ -477,9 +484,9 @@ def _ritmo(orcamento, mes, hoje):
         'desvio': round(gasto_mes - ideal, 2),
         'projecao': round(projecao, 2),
         'saldo': round(orcamento - gasto_mes, 2),
-        'diario_restante': round(max(orcamento - gasto_mes, 0) / restantes, 2),
-        'diario_restante_meta': round(max(orcamento - gasto_mes, 0) / restantes
-                                      / (1 + META_TAX_RATE), 2),
+        'gasto_hoje': mes['gasto_hoje'],
+        'diario_restante': round(por_dia, 2),
+        'diario_restante_meta': round(strip_meta_tax(por_dia), 2),
         'dias_mes': dias_mes, 'dia': decorridos,
         'mes': hoje.strftime('%m/%Y'),
         # Resultado no mesmo ritmo até o fim do mês: o acumulado do mês ÷ dias
@@ -594,7 +601,7 @@ def ecommerce_data(slug):
         avisos.append(f'Alcance indisponível: {e}')
 
     try:
-        gasto_mes = cache('mes-resultado-2', hoje.isoformat(), '',
+        gasto_mes = cache('mes-resultado-3', hoje.isoformat(), '',
                           lambda: _fetch_gasto_mes(cfg, token, hoje))
     except Exception as e:
         gasto_mes = None

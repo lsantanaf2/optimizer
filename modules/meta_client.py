@@ -53,6 +53,23 @@ def apply_meta_tax(spend_raw):
         return 0.0
 
 
+def verba_por_dia(orcamento, gasto_mes, gasto_hoje, dias_ate_o_fim):
+    """Verba diária que fecha o mês exatamente no orçamento, na mesma unidade
+    dos argumentos (com ou sem imposto). `dias_ate_o_fim` inclui hoje.
+
+    O orçamento diário da Meta vale para o dia inteiro, então o que hoje já
+    gastou faz parte da verba de hoje: volta para o saldo antes de dividir.
+    Se hoje já passou desse valor, sobra o saldo para os dias seguintes.
+    """
+    saldo = orcamento - gasto_mes
+    if saldo <= 0:
+        return 0.0
+    por_dia = (saldo + gasto_hoje) / dias_ate_o_fim
+    if gasto_hoje > por_dia and dias_ate_o_fim > 1:
+        por_dia = saldo / (dias_ate_o_fim - 1)
+    return por_dia
+
+
 def strip_meta_tax(spend_with_tax):
     """Inverso de apply_meta_tax — recupera o valor do Gerenciador."""
     try:

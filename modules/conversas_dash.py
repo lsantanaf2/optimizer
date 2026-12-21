@@ -31,7 +31,8 @@ from modules.ecommerce_dash import (EVENTOS, _acct, _atualizar_liberado,
                                     _consolidar_criativos, _div,
                                     _fetch_miniaturas, _periodo_anterior,
                                     _primeiro)
-from modules.meta_client import GRAPH_BASE, META_TAX_RATE, apply_meta_tax
+from modules.meta_client import (
+    GRAPH_BASE, META_TAX_RATE, apply_meta_tax, strip_meta_tax, verba_por_dia)
 
 logger = logging.getLogger(__name__)
 
@@ -255,8 +256,7 @@ def _ritmo(orcamento, diario_mes, verba_dia, hoje):
     else:
         projecao = gasto / hoje.day * dias
     saldo = orcamento - gasto
-    # O que hoje já gastou saiu do saldo, então hoje só conta o resto do dia.
-    por_dia_ideal = max(saldo + hoje_gasto, 0) / (restantes + 1)
+    por_dia_ideal = verba_por_dia(orcamento, gasto, hoje_gasto, restantes + 1)
     curva, acumulado = [], 0.0
     for d in range(1, dias + 1):
         iso = hoje.replace(day=d).isoformat()
@@ -273,7 +273,7 @@ def _ritmo(orcamento, diario_mes, verba_dia, hoje):
         'verba_dia': verba_dia,
         'verba_dia_imposto': round(verba, 2) if verba is not None else None,
         'diario_ideal': round(por_dia_ideal, 2),
-        'diario_ideal_meta': round(por_dia_ideal / (1 + META_TAX_RATE), 2),
+        'diario_ideal_meta': round(strip_meta_tax(por_dia_ideal), 2),
         'dia': hoje.day, 'dias_mes': dias, 'mes': hoje.strftime('%m/%Y'),
         'inicio': min((d for d, v in por_dia.items() if v), default=None),
         'curva': curva}
