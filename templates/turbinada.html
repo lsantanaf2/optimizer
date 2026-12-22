@@ -405,8 +405,9 @@
     .pg-lvl-4 { background: #f0a35e !important; color: #0b0b0b !important; }  /* próximo, acima */
     .pg-lvl-5 { background: #e04545 !important; color: #0b0b0b !important; }  /* muito acima   */
 
-    /* Sem venda: amarelo enquanto o gasto não chega ao limite do vermelho;
-       daí em diante vinho, pior que o vermelho (que ao menos vendeu). */
+    /* Sem venda: amarelo enquanto o gasto não chega ao CAC máximo, laranja
+       daí até o limite do vermelho e vinho depois, pior que o vermelho (que
+       ao menos vendeu). */
     .pg-yellow { background: #f2cf3f !important; color: #0b0b0b !important; }
     .pg-sem-venda { background: #7d0a1e !important; color: #fff !important; font-weight: 700; }
 
@@ -1470,8 +1471,8 @@
         const linhas = [
             ['pg-sem-venda', 'Vinho', `Sem venda e gasto de ${r(LIMITE_VERMELHO)} ou mais`, 'O pior caso: já gastou o que seria um CAC vermelho'],
             ['pg-lvl-5', 'Vermelho', `CAC de ${r(LIMITE_VERMELHO)} ou mais`, `${pct(LIMITE_VERMELHO)} ou mais acima do CAC máximo`],
-            ['pg-lvl-4', 'Laranja', `CAC de ${r(LIMITE_CINZA)} a ${ate(LIMITE_VERMELHO)}`, `De ${pct(LIMITE_CINZA)} a ${pct(LIMITE_VERMELHO)} acima`],
-            ['pg-yellow', 'Amarelo', `Sem venda e gasto abaixo de ${r(LIMITE_VERMELHO)}`, 'Ainda não dá para julgar'],
+            ['pg-lvl-4', 'Laranja', `CAC de ${r(LIMITE_CINZA)} a ${ate(LIMITE_VERMELHO)}`, `Ou sem venda e gasto de ${r(1)} a ${ate(LIMITE_VERMELHO)}`],
+            ['pg-yellow', 'Amarelo', `Sem venda e gasto abaixo de ${r(1)}`, 'Ainda não gastou um CAC máximo'],
             ['pg-lvl-3', 'Cinza', `CAC de ${r(LIMITE_VERDE_CLARO)} a ${ate(LIMITE_CINZA)}`, `No alvo: até ${pct(LIMITE_CINZA)} para cima ou para baixo`],
             ['pg-lvl-2', 'Verde claro', `CAC de ${r(LIMITE_VERDE)} a ${ate(LIMITE_VERDE_CLARO)}`, `De ${pct(LIMITE_VERDE_CLARO)} a ${pct(LIMITE_VERDE)} abaixo`],
             ['pg-lvl-1', 'Verde', `CAC abaixo de ${r(LIMITE_VERDE)}`, `Mais de ${pct(LIMITE_VERDE)} abaixo do CAC máximo`],
@@ -1629,7 +1630,8 @@
             periods.forEach((p, pi) => {
                 const pd = item[p.key] || { spend: 0, purchases: 0, cac: null };
 
-                // Sem venda: vinho se o gasto já passou do limite do vermelho, amarelo antes disso.
+                // Sem venda: amarelo até gastar um CAC máximo, laranja até o limite do
+                // vermelho, vinho daí em diante.
                 // Com venda: escala de CAC.
                 // Escala de 5 níveis centrada no CAC ideal (cacY):
                 //   ratio = cac / cacY (1.0 = exatamente no alvo)
@@ -1638,7 +1640,8 @@
                 //   ≥ 1.25 muito acima (vermelho)
                 let colorClass = '';
                 if (pd.spend > 0 && pd.purchases === 0) {
-                    colorClass = cacY > 0 && pd.spend / cacY >= LIMITE_VERMELHO ? 'pg-sem-venda' : 'pg-yellow';
+                    const gasto = cacY > 0 ? pd.spend / cacY : 0;
+                    colorClass = gasto >= LIMITE_VERMELHO ? 'pg-sem-venda' : gasto >= 1 ? 'pg-lvl-4' : 'pg-yellow';
                 } else if (pd.cac !== null && pd.cac > 0 && cacY > 0 && cacY < 900000) {
                     const ratio = pd.cac / cacY;
                     if (ratio < LIMITE_VERDE) colorClass = 'pg-lvl-1';       // muito abaixo
