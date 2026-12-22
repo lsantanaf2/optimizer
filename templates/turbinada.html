@@ -58,6 +58,34 @@
         align-items: center;
     }
 
+    /* Regras das cores: abre ao passar o mouse ou clicar no "i" */
+    .regras-cores { position: relative; }
+    .regras-cores > button {
+        width: 22px; height: 22px; padding: 0; border-radius: 50%;
+        border: 1px solid var(--border); background: transparent;
+        color: var(--text-secondary); font: italic 700 13px Georgia, serif;
+        cursor: pointer; line-height: 1;
+    }
+    .regras-cores > button:hover, .regras-cores.aberto > button { border-color: var(--accent); color: var(--accent); }
+    .regras-painel {
+        display: none; position: absolute; top: 100%; left: -8px; z-index: 100;
+        padding-top: 8px; width: 360px;
+    }
+    .regras-cores:hover .regras-painel, .regras-cores.aberto .regras-painel { display: block; }
+    .regras-caixa {
+        background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px;
+        padding: 12px 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        font-size: 12px; color: var(--text-secondary); text-align: left;
+    }
+    .regras-caixa h4 { margin: 0 0 8px; font-size: 12px; color: var(--text-primary); }
+    .regras-linha { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+    .regras-linha .cor {
+        flex: none; width: 74px; padding: 3px 0; border-radius: 4px;
+        text-align: center; font-size: 11px; font-weight: 700;
+    }
+    .regras-linha small { display: block; color: var(--text-muted); font-size: 11px; }
+    .regras-nota { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: 11px; color: var(--text-muted); }
+
     .turb-cac-inputs label {
         font-size: 12px;
         color: var(--text-muted);
@@ -545,6 +573,11 @@
         <div>
             <label>CAC Máximo (≥)</label>
             <input type="number" id="cac-y" value="{{ cac_max or 150 }}" step="1" onchange="applyCAC()">
+        </div>
+        <div class="regras-cores" id="regras-cores">
+            <button type="button" id="btn-regras-cores" aria-label="Regras das cores" aria-expanded="false"
+                aria-controls="regras-painel">i</button>
+            <div class="regras-painel" id="regras-painel" role="region" aria-label="Regras das cores"></div>
         </div>
         <button
             style="padding:6px 14px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-card); color:var(--text-primary); cursor:pointer; font-size:12px; font-weight:600;"
@@ -1418,7 +1451,48 @@
     }
 
     // ===== Table Rendering =====
+    // Faixas de cor: CAC do período ÷ CAC máximo. A legenda (botão "i") lê daqui.
+    const LIMITE_VERDE = 0.80;      // abaixo disso: verde forte
+    const LIMITE_VERDE_CLARO = 0.93;
+    const LIMITE_CINZA = 1.07;      // no alvo, 7% para cima ou para baixo
     const LIMITE_VERMELHO = 1.25;   // 25% acima do CAC máximo
+
+    function desenharRegras() {
+        const y = parseFloat(document.getElementById('cac-y').value);
+        const painel = document.getElementById('regras-painel');
+        if (!(y > 0)) {
+            painel.innerHTML = '<div class="regras-caixa"><h4>Regras das cores</h4>Preencha o CAC máximo para ver as faixas.</div>';
+            return;
+        }
+        const r = f => 'R$ ' + formatBRL(Math.round(y * f * 100) / 100);
+        const ate = f => 'R$ ' + formatBRL(Math.round(y * f * 100) / 100 - 0.01);
+        const pct = f => Math.round(Math.abs(f - 1) * 100) + '%';
+        const linhas = [
+            ['pg-sem-venda', 'Vinho', `Sem venda e gasto de ${r(LIMITE_VERMELHO)} ou mais`, 'O pior caso: já gastou o que seria um CAC vermelho'],
+            ['pg-lvl-5', 'Vermelho', `CAC de ${r(LIMITE_VERMELHO)} ou mais`, `${pct(LIMITE_VERMELHO)} ou mais acima do CAC máximo`],
+            ['pg-lvl-4', 'Laranja', `CAC de ${r(LIMITE_CINZA)} a ${ate(LIMITE_VERMELHO)}`, `De ${pct(LIMITE_CINZA)} a ${pct(LIMITE_VERMELHO)} acima`],
+            ['pg-yellow', 'Amarelo', `Sem venda e gasto abaixo de ${r(LIMITE_VERMELHO)}`, 'Ainda não dá para julgar'],
+            ['pg-lvl-3', 'Cinza', `CAC de ${r(LIMITE_VERDE_CLARO)} a ${ate(LIMITE_CINZA)}`, `No alvo: até ${pct(LIMITE_CINZA)} para cima ou para baixo`],
+            ['pg-lvl-2', 'Verde claro', `CAC de ${r(LIMITE_VERDE)} a ${ate(LIMITE_VERDE_CLARO)}`, `De ${pct(LIMITE_VERDE_CLARO)} a ${pct(LIMITE_VERDE)} abaixo`],
+            ['pg-lvl-1', 'Verde', `CAC abaixo de ${r(LIMITE_VERDE)}`, `Mais de ${pct(LIMITE_VERDE)} abaixo do CAC máximo`],
+        ];
+        painel.innerHTML = `<div class="regras-caixa"><h4>Regras das cores</h4>
+            ${linhas.map(([classe, nome, regra, nota]) =>
+                `<div class="regras-linha"><span class="cor ${classe}">${nome}</span><div>${regra}<small>${nota}</small></div></div>`).join('')}
+            <p class="regras-nota">Faixas para o CAC máximo de R$ ${formatBRL(y)}. Cada período recebe a própria cor.
+            Os valores desta tela incluem o imposto de 12,15% da Meta.</p></div>`;
+    }
+    (function () {
+        const caixa = document.getElementById('regras-cores');
+        const botao = document.getElementById('btn-regras-cores');
+        const abrir = sim => { caixa.classList.toggle('aberto', sim); botao.setAttribute('aria-expanded', sim); };
+        caixa.addEventListener('mouseenter', desenharRegras);
+        botao.addEventListener('focus', desenharRegras);
+        botao.addEventListener('click', () => { desenharRegras(); abrir(!caixa.classList.contains('aberto')); });
+        document.addEventListener('click', e => { if (!caixa.contains(e.target)) abrir(false); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') abrir(false); });
+        document.getElementById('cac-y').addEventListener('input', desenharRegras);
+    })();
 
     // Linhas da tela e do arquivo baixado: filtro de ativas + só selecionados
     function linhasVisiveis() {
@@ -1567,9 +1641,9 @@
                     colorClass = cacY > 0 && pd.spend / cacY >= LIMITE_VERMELHO ? 'pg-sem-venda' : 'pg-yellow';
                 } else if (pd.cac !== null && pd.cac > 0 && cacY > 0 && cacY < 900000) {
                     const ratio = pd.cac / cacY;
-                    if (ratio < 0.80) colorClass = 'pg-lvl-1';       // muito abaixo
-                    else if (ratio < 0.93) colorClass = 'pg-lvl-2';  // próximo, abaixo
-                    else if (ratio < 1.07) colorClass = 'pg-lvl-3';  // no alvo (±7%)
+                    if (ratio < LIMITE_VERDE) colorClass = 'pg-lvl-1';       // muito abaixo
+                    else if (ratio < LIMITE_VERDE_CLARO) colorClass = 'pg-lvl-2';  // próximo, abaixo
+                    else if (ratio < LIMITE_CINZA) colorClass = 'pg-lvl-3';  // no alvo (±7%)
                     else if (ratio < LIMITE_VERMELHO) colorClass = 'pg-lvl-4';  // próximo, acima
                     else colorClass = 'pg-lvl-5';                    // muito acima
                 }
