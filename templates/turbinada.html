@@ -597,12 +597,13 @@
             <div
                 style="font-size:10px; color:var(--text-muted); padding:4px 8px; text-transform:uppercase; font-weight:700;">
                 Presets</div>
-            <button class="period-menu-item" onclick="addPresetPeriod('hoje')">Hoje</button>
-            <button class="period-menu-item" onclick="addPresetPeriod('ontem')">Ontem</button>
-            <button class="period-menu-item" onclick="addPresetPeriod('p3d')">3 Dias</button>
-            <button class="period-menu-item" onclick="addPresetPeriod('p7d')">7 Dias</button>
-            <button class="period-menu-item" onclick="addPresetPeriod('p14d')">14 Dias</button>
-            <button class="period-menu-item" onclick="addPresetPeriod('p30d')">30 Dias</button>
+            <button class="period-menu-item" data-preset="hoje" onclick="addPresetPeriod('hoje')">Hoje</button>
+            <button class="period-menu-item" data-preset="ontem" onclick="addPresetPeriod('ontem')">Ontem</button>
+            <button class="period-menu-item" data-preset="p3d" onclick="addPresetPeriod('p3d')">3 Dias</button>
+            <button class="period-menu-item" data-preset="p7d" onclick="addPresetPeriod('p7d')">7 Dias</button>
+            <button class="period-menu-item" data-preset="p14d" onclick="addPresetPeriod('p14d')">14 Dias</button>
+            <button class="period-menu-item" data-preset="p30d" onclick="addPresetPeriod('p30d')">30 Dias</button>
+            <div id="period-menu-vazio" style="display:none; font-size:11px; color:var(--text-muted); padding:4px 8px;">Todos já estão na tela</div>
             <div style="border-top:1px solid var(--border); margin:4px 0;"></div>
             <div
                 style="font-size:10px; color:var(--text-muted); padding:4px 8px; text-transform:uppercase; font-weight:700;">
@@ -839,6 +840,14 @@
             .filter(k => !columnPeriods.some(p => p.key === k))
             .map(k => `<button class="period-pill sugestao" onclick="addPresetPeriod('${k}')" title="Adicionar coluna">${PRESET_DEFS[k].label}</button>`)
             .join('');
+        // No menu "+ Adicionar" só aparece o que ainda não é coluna
+        let sobrou = 0;
+        document.querySelectorAll('#period-menu .period-menu-item[data-preset]').forEach(b => {
+            const naTela = columnPeriods.some(p => p.key === b.dataset.preset);
+            b.style.display = naTela ? 'none' : '';
+            if (!naTela) sobrou++;
+        });
+        document.getElementById('period-menu-vazio').style.display = sobrou ? 'none' : '';
     }
 
     // Adicionar preset
