@@ -744,30 +744,67 @@ def dash_list():
                 garantir_token(f'conversas:{slug}')
         except Exception as e:
             logger.warning(f'[dash] link de conversas:{slug} não criado: {e}')
-    fixas = [
-        {'nome': f'{cfg.get("nome", slug)} — leads de contato comercial',
-         'desc': 'Visitas à página, leads do formulário e taxa de conversão (campanhas SK)',
-         'url': url_com_token(f'/dash/leads/{slug}', f'leads:{slug}')}
-        for slug, cfg in LEADS.items()
-    ] + [
-        {'nome': f'{cfg.get("nome", slug)} — WhatsApp por região',
-         'desc': 'Conversas qualificadas por região, criativos e ritmo do orçamento',
-         'url': url_com_token(f'/dash/conversas/{slug}', f'conversas:{slug}')}
-        for slug, cfg in CONVERSAS.items()
-    ] + [
-        {'nome': f'{cfg.get("nome", slug)} — e-commerce e loja física',
-         'desc': 'Funil do site até a compra, conversas da loja e ritmo do orçamento',
-         'url': url_com_token(f'/dash/ecommerce/{slug}', f'ecommerce:{slug}')}
-        for slug, cfg in ECOMMERCES.items()
-    ] + [
-        {'nome': 'Faturamento (Hotmart)',
-         'desc': 'Funis de EMA, SSM, SFD e renovações — Iuri Castro',
-         'url': url_com_token('/dash/faturamento', 'faturamento')},
-    ]
-    return render_template('dash_list.html', clients=list_clients(),
-                           lancamentos=lancamentos, perpetuos=perpetuos,
-                           seguidores=seguidores,
-                           fixas=fixas)
+    # Cada dash vira um item com o cliente dono dela; a tela junta numa linha
+    # só tudo o que é do mesmo cliente.
+    itens = []
+
+    def item(cliente, tipo, nome, desc, url, ativo=True):
+        itens.append({'cliente': (cliente or '').strip() or 'Sem cliente',
+                      'tipo': tipo, 'nome': nome, 'desc': desc,
+                      'url': url, 'ativo': ativo})
+
+    def dono(cfg, padrao=''):
+        """Cliente da dash: 'cliente' na config ou o que vem depois do
+        travessão em 'expert' ("Edu — Sorveteiro Raiz" → "Sorveteiro Raiz")."""
+        return cfg.get('cliente') or (cfg.get('expert') or padrao).split('—')[-1]
+
+    for slug, cfg in LANCAMENTOS.items():
+        l = next(x for x in lancamentos if x['slug'] == slug)
+        desc = ' · '.join(x for x in [l['edicao'], 'duas fases' if l['fases'] else ''] if x)
+        item(dono(cfg, l['nome']), 'Lançamento', l['nome'], desc, l['url'])
+    for slug, cfg in PERPETUOS.items():
+        p = next(x for x in perpetuos if x['slug'] == slug)
+        item(dono(cfg, p['nome']), 'Perpétuo', p['nome'], 'Vendas do produto e investimento', p['url'])
+    for s_ in seguidores:
+        cfg = SEGUIDORES[s_['slug']]
+        item(cfg.get('cliente') or s_['nome'], 'Seguidores', 'Seguidores do Instagram',
+             f'@{s_["ig"]} · distribuição C1 · C2 · C3', s_['url'])
+    for slug, cfg in LEADS.items():
+        item(cfg.get('cliente') or cfg.get('nome', slug), 'Leads', 'Leads de contato comercial',
+             'Visitas à página, leads do formulário e taxa de conversão (campanhas SK)',
+             url_com_token(f'/dash/leads/{slug}', f'leads:{slug}'))
+    for slug, cfg in CONVERSAS.items():
+        item(cfg.get('cliente') or cfg.get('nome', slug), 'WhatsApp', 'WhatsApp por região',
+             'Conversas qualificadas por região, criativos e ritmo do orçamento',
+             url_com_token(f'/dash/conversas/{slug}', f'conversas:{slug}'))
+    for slug, cfg in ECOMMERCES.items():
+        item(cfg.get('cliente') or cfg.get('nome', slug), 'E-commerce', 'E-commerce e loja física',
+             'Funil do site até a compra, conversas da loja e ritmo do orçamento',
+             url_com_token(f'/dash/ecommerce/{slug}', f'ecommerce:{slug}'))
+    item('Iuri Castro', 'Faturamento', 'Faturamento (Hotmart)',
+         'Funis de EMA, SSM, SFD e renovações',
+         url_com_token('/dash/faturamento', 'faturamento'))
+    for c in list_clients():
+        ativo = bool(c.get('public_link_enabled') and c.get('public_link_token'))
+        desc = f'Conta Meta {c.get("meta_ad_account_id") or "—"}'
+        if c.get('google_ads_customer_id') or c.get('google_ads_sheet_id'):
+            desc += ' · Google Ads'
+        item(c.get('display_name') or c.get('name') or c['slug'], 'Meta Ads',
+             'Dash da conta', desc,
+             f'/dash/{c["slug"]}?t={c["public_link_token"]}' if ativo else None, ativo)
+
+    import unicodedata
+
+    def chave(nome):
+        return ''.join(ch for ch in unicodedata.normalize('NFD', nome.lower())
+                       if unicodedata.category(ch) != 'Mn').strip()
+
+    grupos = {}
+    for it in itens:
+        g = grupos.setdefault(chave(it['cliente']), {'cliente': it['cliente'], 'dashes': []})
+        g['dashes'].append(it)
+    grupos = sorted(grupos.values(), key=lambda g: chave(g['cliente']))
+    return render_template('dash_list.html', grupos=grupos, total=len(itens))
 
 
 @dash_bp.route('/dash/<slug>')

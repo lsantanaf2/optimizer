@@ -1,161 +1,130 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Dashboards — Admin</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-           background: #0f1117; color: #e2e8f0; padding: 2rem; }
-    h1 { font-size: 1.5rem; font-weight: 700; margin-bottom: 1.5rem; color: #f1f5f9; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
-    .card { background: #1a1d27; border: 1px solid #2d3148; border-radius: 10px;
-            padding: 1.25rem; }
-    .card h2 { font-size: 1.1rem; font-weight: 600; color: #f1f5f9; margin-bottom: .5rem; }
-    .card .slug { font-size: .8rem; color: #64748b; margin-bottom: .75rem; font-family: monospace; }
-    .meta { font-size: .85rem; color: #94a3b8; margin-bottom: .5rem; }
-    .meta strong { color: #cbd5e1; }
-    .link-btn { display: inline-block; margin-top: .75rem;
-                padding: .4rem .9rem; border-radius: 6px;
-                background: #3b4bd6; color: #fff; text-decoration: none;
-                font-size: .85rem; font-weight: 500; }
-    .link-btn:hover { background: #4f5de8; }
-    .disabled { opacity: .45; }
-    .badge { display: inline-block; padding: .2rem .5rem; border-radius: 4px;
-             font-size: .75rem; font-weight: 600; }
-    .badge.on  { background: #14532d; color: #4ade80; }
-    .badge.off { background: #3f1f1f; color: #f87171; }
-    .empty { color: #64748b; padding: 2rem; text-align: center; }
-  </style>
-</head>
-<body>
-  <h1>🖥️ Dashboards — Visão Admin</h1>
+{% extends "base.html" %}
 
-  <h2 style="margin:1.2rem 0 .6rem;font-size:1rem;color:#94a3b8">🚀 Lançamentos</h2>
-  <div class="grid">
-    {% for l in lancamentos %}
-    <div class="card">
-      <h2>{{ l.nome }}</h2>
-      <div class="slug">slug: {{ l.slug }}{% if l.fases %} · duas fases{% endif %}</div>
-      <div class="meta">{{ l.expert }}{% if l.edicao %} · {{ l.edicao }}{% endif %}</div>
-      <div class="meta" style="margin-top:.5rem">
-        <span class="badge on">link público</span>
+{% block title %}Dashes — OPTIMIZER{% endblock %}
+
+{% block breadcrumb %}<span>Dashes</span>{% endblock %}
+
+{% block content %}
+<style>
+  .dl-top { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:22px; }
+  .dl-top h1 { font-size:20px; font-weight:600; color:var(--text-primary); margin:0; }
+  .dl-top .dl-conta { color:var(--text-muted); font-size:13px; }
+  .dl-busca { flex:1; min-width:240px; max-width:460px; margin-left:auto; position:relative; }
+  .dl-busca input { width:100%; background:var(--bg-surface); border:1px solid var(--border);
+    border-radius:var(--radius-md); color:var(--text-primary); font:inherit; font-size:14px;
+    padding:10px 14px 10px 36px; outline:none; transition:border-color .2s; }
+  .dl-busca input:focus { border-color:var(--accent); }
+  .dl-busca::before { content:'⌕'; position:absolute; left:13px; top:50%; transform:translateY(-52%);
+    color:var(--text-muted); font-size:17px; pointer-events:none; }
+
+  .dl-cli { display:grid; grid-template-columns:200px 1fr; gap:16px; padding:16px 0;
+    border-top:1px solid var(--border-subtle); }
+  .dl-cli:first-of-type { border-top:none; }
+  .dl-cli-nome { font-size:15px; font-weight:600; color:var(--text-primary); padding-top:12px; }
+  .dl-cli-nome small { display:block; color:var(--text-muted); font-size:12px; font-weight:400; margin-top:3px; }
+  .dl-dashes { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; }
+
+  .dl-card { background:var(--card-bg); border:1px solid var(--border); border-radius:var(--radius-md);
+    padding:12px 14px; display:flex; flex-direction:column; gap:4px; transition:border-color .2s; }
+  .dl-card:hover { border-color:var(--border-hover); }
+  .dl-card.off { opacity:.5; }
+  .dl-tipo { font-size:10.5px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); }
+  .dl-card.off .dl-tipo { color:var(--text-muted); }
+  .dl-nome { font-size:14px; font-weight:500; color:var(--text-primary); }
+  .dl-desc { font-size:12px; color:var(--text-secondary); line-height:1.4; }
+  .dl-acoes { display:flex; gap:8px; margin-top:8px; }
+  .dl-acoes a, .dl-acoes button { font:inherit; font-size:12.5px; border-radius:var(--radius-sm);
+    padding:5px 11px; cursor:pointer; text-decoration:none; border:1px solid var(--border); }
+  .dl-acoes a { background:var(--accent); border-color:var(--accent); color:#000; font-weight:500; }
+  .dl-acoes a:hover { filter:brightness(1.1); }
+  .dl-acoes button { background:transparent; color:var(--text-secondary); }
+  .dl-acoes button:hover { border-color:var(--border-hover); color:var(--text-primary); }
+  .dl-off-tag { font-size:12px; color:var(--danger); margin-top:6px; }
+
+  .dl-vazio { color:var(--text-muted); padding:40px 0; text-align:center; }
+  .dl-cli[hidden], .dl-card[hidden], .dl-vazio[hidden] { display:none; }
+
+  @media (max-width: 760px) {
+    .dl-cli { grid-template-columns:1fr; gap:8px; }
+    .dl-cli-nome { padding-top:0; }
+  }
+</style>
+
+<div class="dl-top">
+  <h1>Dashes</h1>
+  <span class="dl-conta">{{ grupos|length }} clientes · {{ total }} dashes</span>
+  <label class="dl-busca">
+    <input type="search" id="dl-busca" placeholder="Buscar cliente ou dash…" autocomplete="off" autofocus
+           aria-label="Buscar cliente ou dash">
+  </label>
+</div>
+
+<div id="dl-lista">
+  {% for g in grupos %}
+  <section class="dl-cli" data-busca="{{ g.cliente }}">
+    <div class="dl-cli-nome">{{ g.cliente }}
+      <small>{{ g.dashes|length }} {{ 'dash' if g.dashes|length == 1 else 'dashes' }}</small></div>
+    <div class="dl-dashes">
+      {% for d in g.dashes %}
+      <div class="dl-card {% if not d.ativo %}off{% endif %}" data-busca="{{ d.tipo }} {{ d.nome }} {{ d.desc }}">
+        <span class="dl-tipo">{{ d.tipo }}</span>
+        <span class="dl-nome">{{ d.nome }}</span>
+        <span class="dl-desc">{{ d.desc }}</span>
+        {% if d.ativo and d.url %}
+        <div class="dl-acoes">
+          <a href="{{ d.url }}" target="_blank" rel="noopener">Abrir ↗</a>
+          <button type="button" data-url="{{ d.url }}">Copiar link</button>
+        </div>
+        {% else %}
+        <span class="dl-off-tag">Link desabilitado</span>
+        {% endif %}
       </div>
-      <a class="link-btn" href="{{ l.url }}" target="_blank">Abrir dashboard ↗</a>
-      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
-        {{ l.url }}
-      </div>
+      {% endfor %}
     </div>
-    {% endfor %}
-  </div>
+  </section>
+  {% endfor %}
+  <div class="dl-vazio" id="dl-vazio" hidden>Nenhuma dash encontrada.</div>
+</div>
 
-  {% if perpetuos %}
-  <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">♾️ Perpétuos</h2>
-  <div class="grid">
-    {% for p in perpetuos %}
-    <div class="card">
-      <h2>{{ p.nome }}</h2>
-      <div class="slug">slug: {{ p.slug }}</div>
-      <div class="meta">{{ p.expert }}</div>
-      <div class="meta" style="margin-top:.5rem">
-        <span class="badge on">link público</span>
-      </div>
-      <a class="link-btn" href="{{ p.url }}" target="_blank">Abrir dashboard ↗</a>
-      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
-        {{ p.url }}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
+<script>
+(function () {
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const campo = document.getElementById('dl-busca');
+  const vazio = document.getElementById('dl-vazio');
 
-  {% if seguidores %}
-  <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">📸 Seguidores (C1)</h2>
-  <div class="grid">
-    {% for s in seguidores %}
-    <div class="card">
-      <h2>{{ s.nome }}</h2>
-      <div class="slug">slug: {{ s.slug }}</div>
-      <div class="meta">@{{ s.ig }} · distribuição C1 · C2 · C3</div>
-      <div class="meta" style="margin-top:.5rem">
-        <span class="badge on">link público</span>
-      </div>
-      <a class="link-btn" href="{{ s.url }}" target="_blank">Abrir dashboard ↗</a>
-      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
-        {{ s.url }}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
+  // Cliente que bate mostra todas as dashes dele; senão, só as dashes que batem.
+  function filtrar() {
+    const termos = norm(campo.value).split(/\s+/).filter(Boolean);
+    let algum = false;
+    document.querySelectorAll('.dl-cli').forEach(sec => {
+      const cli = norm(sec.dataset.busca);
+      let visiveis = 0;
+      sec.querySelectorAll('.dl-card').forEach(card => {
+        const texto = cli + ' ' + norm(card.dataset.busca);
+        const ok = termos.every(t => texto.includes(t));
+        card.hidden = !ok;
+        if (ok) visiveis++;
+      });
+      sec.hidden = visiveis === 0;
+      if (visiveis) algum = true;
+    });
+    vazio.hidden = algum;
+  }
+  campo.addEventListener('input', filtrar);
+  campo.addEventListener('keydown', e => { if (e.key === 'Escape') { campo.value = ''; filtrar(); } });
 
-  <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">📊 Outras</h2>
-  <div class="grid">
-    {% for f in fixas %}
-    <div class="card">
-      <h2>{{ f.nome }}</h2>
-      <div class="meta">{{ f.desc }}</div>
-      <div class="meta" style="margin-top:.5rem">
-        <span class="badge on">link público</span>
-      </div>
-      <a class="link-btn" href="{{ f.url }}" target="_blank">Abrir dashboard ↗</a>
-      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
-        {{ f.url }}
-      </div>
-    </div>
-    {% endfor %}
-  </div>
-
-  <h2 style="margin:1.6rem 0 .6rem;font-size:1rem;color:#94a3b8">👤 Clientes</h2>
-  {% if clients %}
-  <div class="grid">
-    {% for c in clients %}
-    <div class="card {% if not c.public_link_enabled %}disabled{% endif %}">
-      <h2>{{ c.display_name or c.name }}</h2>
-      <div class="slug">slug: {{ c.slug }}</div>
-
-      <div class="meta">
-        <strong>Conta Meta:</strong> {{ c.meta_ad_account_id or '—' }}
-      </div>
-      {% if c.google_ads_customer_id %}
-      <div class="meta">
-        <strong>Google Ads (OAuth):</strong> {{ c.google_ads_customer_id }}
-      </div>
-      {% elif c.google_ads_sheet_id %}
-      <div class="meta">
-        <strong>Google Ads (planilha):</strong>
-        <span style="font-family:monospace;font-size:.8rem">{{ c.google_ads_sheet_id[:20] }}…</span>
-      </div>
-      {% endif %}
-      {% if c.mqls_spreadsheet_id %}
-      <div class="meta">
-        <strong>Planilha MQLs:</strong>
-        <span style="font-family:monospace;font-size:.8rem">{{ c.mqls_spreadsheet_id[:20] }}…</span>
-      </div>
-      {% endif %}
-
-      <div class="meta" style="margin-top:.5rem">
-        <span class="badge {% if c.public_link_enabled %}on{% else %}off{% endif %}">
-          {{ 'link ativo' if c.public_link_enabled else 'link desabilitado' }}
-        </span>
-      </div>
-
-      {% if c.public_link_enabled and c.public_link_token %}
-      <a class="link-btn"
-         href="/dash/{{ c.slug }}?t={{ c.public_link_token }}"
-         target="_blank">
-        Abrir dashboard ↗
-      </a>
-      <div class="meta" style="margin-top:.5rem;font-size:.75rem;font-family:monospace;word-break:break-all">
-        /dash/{{ c.slug }}?t={{ c.public_link_token }}
-      </div>
-      {% endif %}
-    </div>
-    {% endfor %}
-  </div>
-  {% else %}
-  <div class="empty">Nenhum cliente configurado ainda.</div>
-  {% endif %}
-</body>
-</html>
+  document.getElementById('dl-lista').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-url]');
+    if (!b) return;
+    const url = new URL(b.dataset.url, location.origin).href;
+    try {
+      await navigator.clipboard.writeText(url);
+      b.textContent = 'Copiado ✓';
+    } catch (_) {
+      window.prompt('Copie o link:', url);
+    }
+    setTimeout(() => { b.textContent = 'Copiar link'; }, 1600);
+  });
+})();
+</script>
+{% endblock %}
