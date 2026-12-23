@@ -265,7 +265,7 @@ def _ritmo(orcamento, diario_mes, verba_dia, hoje):
                       'gasto': round(acumulado, 2) if d <= hoje.day else None,
                       'dia': round(por_dia.get(iso, 0.0), 2) if d <= hoje.day else None})
     return {
-        'orcamento': orcamento, 'verba_meta': round(orcamento / (1 + META_TAX_RATE), 2),
+        'orcamento': orcamento,
         'gasto_mes': round(gasto, 2), 'pct': _div(gasto, orcamento, 100, 1),
         'ideal_ate_hoje': round(ideal, 2), 'desvio': round(gasto - ideal, 2),
         'projecao': round(projecao, 2), 'projecao_pela_verba': verba is not None,

@@ -41,6 +41,9 @@ CACHE_TTL = 600  # 10 min
 ECOMMERCES = {
     'mimos': {
         'nome': 'MIMOS',
+        # Mesmo cliente da dash da conta Mimos Fast Beauty: /dash junta os dois
+        # numa linha só (Lucas, 23/12/2026).
+        'cliente': 'Mimos Fast Beauty',
         'ad_account_id': '367980600220693',
         'segmentos': {
             'ecommerce': {
@@ -477,7 +480,6 @@ def _ritmo(orcamento, mes, hoje):
     por_dia = verba_por_dia(orcamento, gasto_mes, mes['gasto_hoje'], restantes)
     return {
         'orcamento': orcamento,
-        'verba_meta': round(orcamento / (1 + META_TAX_RATE), 2),
         'gasto_mes': gasto_mes,
         'pct': _div(gasto_mes, orcamento, 100, 1),
         'ideal_ate_hoje': round(ideal, 2),

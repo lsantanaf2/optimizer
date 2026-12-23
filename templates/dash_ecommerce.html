@@ -332,7 +332,6 @@ function htmlRitmo(r, label) {
       <div><small>Saldo</small><b class="num">${brl(r.saldo)}</b></div>
       <div><small>Por dia até o fim ${dica('Quanto gastar por dia, de hoje até o último dia do mês, para fechar no orçamento. Já desconta o que foi gasto no mês. Ao lado, o valor sem imposto, para colocar no Gerenciador (soma das campanhas).')}</small>
         <b class="num">${brl(r.diario_restante)}</b> <span class="dim" style="font-size:.7rem">${brl(r.diario_restante_meta)} no Gerenciador</span></div>
-      <div><small>Verba líquida do mês ${dica('Orçamento menos o imposto da Meta: é o que vai de fato para o leilão.')}</small><b class="num">${brl(r.verba_meta)}</b></div>
     </div></div>`;
 }
 
