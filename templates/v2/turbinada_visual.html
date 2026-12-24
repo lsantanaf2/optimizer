@@ -128,12 +128,12 @@
     }
 
     function celula(pd, p, y, total, tipo = 'vendas') {
-        const [, curto, um, varios] = TIPOS[familia(tipo)], misto = tipo === 'misto';
+        const [, , um, varios] = TIPOS[familia(tipo)], misto = tipo === 'misto';
         const cor = total ? '' : corDoPeriodo(pd, y);
         if (pendingPeriods.has(p.key)) return '<div class="fraco">…</div>';
         if (!(pd.spend > 0) && !pd.purchases) return `<div>${falharam.has(p.key) ? '?' : '—'}</div>`;
         const v = pd.purchases && pd.purchases.toLocaleString('pt-BR'), cac = pd.cac;
-        if (V2.modo === 'col') return `<div class="${cor}">${total === 'grupo' ? `<small>Gasto</small><small>${curto}</small><small>${tipo === 'vendas' ? 'CAC' : porMil(tipo) > 1 ? 'Por mil' : 'Custo'}</small>` : ''}<span>${formatBRL(pd.spend)}</span><span>${v || '—'}</span><strong>${cac != null ? formatBRL(cac) : '—'}</strong></div>`;
+        if (V2.modo === 'col') return `<div class="${cor}"><span>${formatBRL(pd.spend)}</span><span>${v || '—'}</span><strong>${cac != null ? formatBRL(cac) : '—'}</strong></div>`;
         return `<div class="${cor}" title="${reais(pd.spend)} gastos, ${misto ? 'resultados diferentes nos conjuntos' : v ? v + ' ' + (pd.purchases === 1 && porMil(tipo) === 1 ? um : varios) : 'sem ' + (porMil(tipo) === 1 ? um : varios)}"><strong>${cac != null ? reais(cac) : misto ? 'misto' : 'sem ' + (porMil(tipo) === 1 ? um : varios)}</strong><span>${reais0(pd.spend)}${v ? ' · ' + v : ''}</span></div>`;
     }
 
@@ -179,10 +179,12 @@
             const va = getSortValue(a, currentSort.key), vb = getSortValue(b, currentSort.key);
             return va === vb ? 0 : currentSort.asc ? va - vb : vb - va;
         });
-        // Mais de um tipo de resultado: um bloco para cada, com o próprio total
-        const blocos = blocosDe(data), varios = blocos.some(b => b.nome);
+        // Mais de um tipo de resultado: um bloco para cada, com o próprio total embaixo.
+        // Um tipo só: o total é o do rodapé, e as colunas já levam o nome certo.
+        const blocos = blocosDe(data), comBloco = blocos.some(b => b.nome), varios = blocos.length > 1;
+        const nomeCusto = t => t === 'vendas' ? 'CAC' : porMil(t) > 1 ? 'Por mil' : 'Custo';
         data = blocos.flatMap(b => b.linhas);
-        const colQtd = varios ? 'Result.' : 'Vd.', colCusto = varios ? 'Custo' : 'CAC';
+        const colQtd = varios ? 'Result.' : TIPOS[familia(blocos[0].tipo)][1], colCusto = varios ? 'Custo' : nomeCusto(blocos[0].tipo);
 
         const ord = (p, k, t) => { const c = p.key + '.' + k, on = currentSort.key === c; return `<button type="button" class="ord${on ? ' on' : ''}${on && currentSort.asc ? ' sobe' : ''}" onclick="sortTable('${c}')">${t}</button>`; };
         document.getElementById('turb-thead').innerHTML = `<tr><th><input type="checkbox" id="select-all" aria-label="Selecionar todos" onchange="toggleAll(this)"></th><th><span class="so">Ligado</span></th><th class="nome">Nome</th>${comVerba ? '<th>Verba por dia</th>' : ''}${periodos.map(p =>
@@ -194,7 +196,8 @@
         const tituloDoBloco = b => !b.nome ? '' : `<tr class="grupo"><td></td><td></td><td class="nome"><div>${b.nome}<small>${b.linhas.length} ${b.linhas.length === 1 ? umNivel : nivel}</small></div>${
             b.tipo === 'misto' ? `<small>${currentLevel === 'campaign' ? 'Abra a campanha para ver cada resultado' : 'O resultado mudou durante os períodos'}</small>`
             : b.tipo === 'vendas' ? '' : `<label title="Custo máximo por ${TIPOS[familia(b.tipo)][2]}. Define as cores deste bloco.">Custo máximo <input type="text" inputmode="decimal" data-tipo="${escapeHtml(b.tipo)}" value="${V2.custoMax[b.tipo] ? formatBRL(Number(V2.custoMax[b.tipo])) : ''}" placeholder="0,00" onchange="salvarCustoMax(this)"></label>`
-            }</td>${comVerba ? `<td>${verbaTotal(b.linhas, true)}</td>` : ''}${periodos.map(p => `<td class="cel">${celula(somar(b.linhas, p.key, b.tipo), p, 0, 'grupo', b.tipo)}</td>`).join('')}</tr>`;
+            }</td>${comVerba ? '<td></td>' : ''}${periodos.map(() => `<td class="cel">${varios && V2.modo === 'col' ? `<div><small>Gasto</small><small>${TIPOS[familia(b.tipo)][1]}</small><small>${nomeCusto(b.tipo)}</small></div>` : ''}</td>`).join('')}</tr>`;
+        const totalDoBloco = b => !varios ? '' : `<tr class="sub"><td></td><td></td><td class="nome"><div>Total de ${b.nome.toLowerCase()}</div></td>${comVerba ? `<td>${verbaTotal(b.linhas, true)}</td>` : ''}${periodos.map(p => `<td class="cel">${celula(somar(b.linhas, p.key, b.tipo), p, 0, true, b.tipo)}</td>`).join('')}</tr>`;
         let i = -1;
         document.getElementById('turb-tbody').innerHTML = !data.length ? '' : blocos.map(b => tituloDoBloco(b) + b.linhas.map(x => {
             i++;
@@ -212,17 +215,17 @@
                 <td><button type="button" class="toggle-status ${ligado ? 'active' : 'paused'}" data-id="${id}" title="Ligar ou pausar" aria-label="Ligar ou pausar ${nome}" onclick="toggleStatus(this, '${id}', '${currentLevel}')"></button></td>
                 <td class="nome${abaixo ? ' entity-name' : ''}" data-name="${nome}"${abaixo ? ` onclick="drillDown('${id}', this.dataset.name, '${abaixo}')"` : ''}><div>${nome}</div>${pai ? `<div class="pai-pausado">${pai}</div>` : ''}</td>${verba}
                 ${periodos.map(p => `<td class="cel">${celula(numeros(x, p.key), p, custoMaximo(b.tipo), false, b.tipo)}</td>`).join('')}</tr>`;
-        }).join('')).join('');
+        }).join('') + totalDoBloco(b)).join('');
         if (!data.length) document.getElementById('turb-tbody').innerHTML = `<tr><td colspan="${3 + comVerba + periodos.length}"><p class="vazio">${filtrarApenasSelecionados ? 'Nenhuma das selecionadas está ativa.' : 'Nada com gasto nestes períodos.'}</p></td></tr>`;
 
-        document.getElementById('turb-tfoot').innerHTML = `<tr><td></td><td></td><td class="nome">Total, ${data.length} ${data.length === 1 ? 'linha' : 'linhas'}</td>${comVerba ? `<td>${verbaTotal(data)}</td>` : ''}${periodos.map(p => {
+        document.getElementById('turb-tfoot').innerHTML = `<tr><td></td><td></td><td class="nome">${varios ? 'Total geral' : 'Total'}, ${data.length} ${data.length === 1 ? 'linha' : 'linhas'}</td>${comVerba ? `<td>${verbaTotal(data)}</td>` : ''}${periodos.map(p => {
             const t = somar(data, p.key, blocos[0].tipo);
             // venda não soma com conversa: com vários blocos o total é só do gasto
             if (varios) return `<td class="cel"><div>${pendingPeriods.has(p.key) ? '…' : V2.modo === 'col' ? `<span>${formatBRL(t.spend)}</span>` : `<strong>${reais0(t.spend)}</strong><span>gastos</span>`}</div></td>`;
-            return `<td class="cel">${celula(t, p, 0, true)}</td>`;
+            return `<td class="cel">${celula(t, p, 0, true, blocos[0].tipo)}</td>`;
         }).join('')}</tr>`;
 
-        tabela.className = 'turb ' + V2.modo + (varios ? ' varios' : '');
+        tabela.className = 'turb ' + V2.modo + (comBloco ? ' varios' : '');
         if (foco) { const c = [...tabela.querySelectorAll('[data-tipo]')].find(c => c.dataset.tipo === foco); if (c) { c.value = digitando; c.focus(); } }
         tabela.style.display = 'table';
         lastCheckboxIdx = -1;
