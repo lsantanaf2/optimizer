@@ -50,10 +50,14 @@ ECOMMERCES = {
                 'label': 'E-commerce',
                 # Mensal, com imposto da Meta incluído (combinado em 10/12/2026).
                 'orcamento_mensal': 2000.0,
+                # Mês com verba extra: vale só nele; no seguinte volta ao normal.
+                # Dez/2026: +R$ 500 liberados em 24/12 (Lucas).
+                'orcamento_por_mes': {'2026-12': 2500.0},
             },
             'loja': {
                 'label': 'Loja física',
                 'orcamento_mensal': 1000.0,
+                'orcamento_por_mes': {'2026-12': 1500.0},
                 # Conferido nas campanhas da conta em 10/12/2026:
                 # [MIMOSLOJA] [ENGAJAMENTO] [F] [WHATSAPP] e o histórico
                 # m_conversao_mensagem_santos / [LF WPP] / [TRÁFEGO] [WPP].
@@ -470,6 +474,13 @@ def _agrupar(rows, chave):
     return saida
 
 
+def _orcamento_do_mes(scfg, hoje):
+    """Orçamento do mês de `hoje`: o do mês em `orcamento_por_mes`, se houver
+    (verba extra combinada só para aquele mês), senão o mensal de sempre."""
+    return scfg.get('orcamento_por_mes', {}).get(hoje.strftime('%Y-%m'),
+                                                scfg['orcamento_mensal'])
+
+
 def _ritmo(orcamento, mes, hoje):
     gasto_mes = mes['gasto']
     dias_mes = calendar.monthrange(hoje.year, hoje.month)[1]
@@ -644,7 +655,7 @@ def ecommerce_data(slug):
             'campanhas': _agrupar(linhas, 'campanha'),
             'criativos': criativos,
             'diario': diario.get(seg, []),
-            'ritmo': (_ritmo(scfg['orcamento_mensal'], gasto_mes[seg], hoje)
+            'ritmo': (_ritmo(_orcamento_do_mes(scfg, hoje), gasto_mes[seg], hoje)
                       if gasto_mes is not None else None),
         }
         if alc and not alc.get('exato'):
