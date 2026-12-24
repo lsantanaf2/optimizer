@@ -18,7 +18,7 @@ button,input,select{font:inherit;color:inherit}button{cursor:pointer}
 /* topo e controles */
 .topo{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-bottom:20px;min-height:40px}
 .acoes{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
-.topo>p{flex-basis:100%;margin-top:-6px!important;color:var(--fraco);max-width:80ch}
+.topo>p{flex:0 0 100%;margin-top:-6px!important;color:var(--fraco);}
 .linha{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.entre{justify-content:space-between}
 .b{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:0 14px;border:1px solid var(--linha2);border-radius:var(--r1);background:none;color:var(--tinta);font-weight:700;font-size:14px;white-space:nowrap}
 .b:hover{background:var(--alto)}.b.vai{border-color:transparent;background:var(--botao);color:#fff}.b.vai:hover{filter:brightness(1.12)}
@@ -59,7 +59,7 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input::-webkit
 .tela td small{display:block;font-size:13px;color:var(--fraco)}
 .tela tfoot td{border:0;font-weight:700;color:var(--tinta)}.alta tfoot td{position:sticky;bottom:0;z-index:3;background:var(--chao);border-top:1px solid var(--linha2)}
 .ord{border:0;background:none;padding:0;color:inherit;font-weight:600;white-space:nowrap}.ord:hover,.ord.on{color:var(--tinta)}.ord.on::after{content:" ↓"}.ord.on.sobe::after{content:" ↑"}
-.bar{display:grid;grid-template-columns:minmax(56px,1fr) auto;gap:10px;align-items:center;font-variant-numeric:tabular-nums}.trilho{height:8px;border-radius:2px;background:#23263c;overflow:hidden}.trilho i{display:block;height:100%;background:var(--s1);border-radius:0 3px 3px 0}
+.bar{display:grid;grid-template-columns:minmax(50px,1fr) 100px;gap:10px;align-items:center;font-variant-numeric:tabular-nums}.trilho{height:8px;border-radius:2px;background:#23263c;overflow:hidden}.trilho i{display:block;height:100%;background:var(--s1);border-radius:0 3px 3px 0}
 .vazio{padding:56px 20px;text-align:center;color:var(--fraco)}
 .osso{display:grid;gap:9px;padding:8px 0}.osso i{height:46px;border-radius:7px;background:linear-gradient(90deg,#181a2a,#232640,#181a2a) 0/200% 100%;animation:osso 1.4s linear infinite}
 @keyframes osso{to{background-position:-200% 0}}@keyframes gira{to{transform:rotate(1turn)}}
@@ -143,4 +143,4 @@ body.v2:has(.barra:not([hidden],[style*="none"])) .toast{bottom:92px}
 body.v2:has(.barra:not([hidden],[style*="none"])) .tela{padding-bottom:110px}
 @media(max-width:900px){body.v2:has(.barra:not([hidden],[style*="none"])) .toast{bottom:auto;top:70px}}
 @media(max-width:620px){.barra{padding:8px 12px}.barra>div{flex-wrap:nowrap;max-width:100%;overflow-x:auto;scrollbar-width:none;white-space:nowrap}.barra>div>*{flex:none}.barra>div+div:not([hidden]){margin:0;padding:0;border:0}}
-.bar{min-width:150px}.bar>span{white-space:nowrap}.cell-name{min-width:180px}
+.bar{min-width:160px}.bar>span{white-space:nowrap;text-align:right}.cell-name{min-width:180px}

@@ -3,7 +3,7 @@
 {% block title %}Anúncios · Optimizer{% endblock %}
 {% block tela %}
 <div class="topo"><h1>Anúncios</h1><div class="acoes">
-    <label class="campo">CPA alvo <input type="number" id="cpa-alvo" value="{{ cac_max }}" step="1" min="0" oninput="renderTable()"></label>
+    <label class="campo">CPA alvo <input type="number" id="cpa-alvo" value="{{ '%g' % (cac_max or 0) if cac_max else '' }}" step="1" min="0" oninput="renderTable()"></label>
     <label class="chave"><input type="checkbox" id="only-active" onchange="renderTable()">Só com ativo</label>
     <label class="chave" title="Desligado: valores iguais aos do Gerenciador de Anúncios. Ligado: gasto e CPA com o imposto que a Meta cobra por fora."><input type="checkbox" id="com-imposto" onchange="trocarImposto()">Com imposto ({{ imposto_pct }}%)</label>
     {{ periodo([('today', 'Hoje'), ('yesterday', 'Ontem'), ('last_3d', '3 dias'), ('last_7d', '7 dias'), ('last_14d', '14 dias'), ('last_30d', '30 dias'), ('this_month', 'Este mês'), ('last_month', 'Mês passado'), ('custom', 'Personalizado')]) }}
