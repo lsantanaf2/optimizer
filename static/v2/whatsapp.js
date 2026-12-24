@@ -11,7 +11,7 @@
     const raiz = $('#wa'), cima = $('#wa-cima');
     const CLIENTE = raiz.dataset.cliente === '1';
     const FUSO = 'America/Sao_Paulo';
-    const ABAS = ['conversas', 'modelos', 'disparos', 'ia', 'conexao', 'conta'];
+    const ABAS = ['conversas', 'modelos', 'listas', 'disparos', 'ia', 'conexao', 'conta'];
     const ETAPAS = [['novo', 'Novo'], ['contatado', 'Contatado'], ['call_agendada', 'Call agendada'],
                     ['proposta', 'Proposta'], ['fechado', 'Fechado']];
     const SITUACAO_MODELO = {
@@ -43,6 +43,7 @@
         ficha: guardado('wa-ficha', '1') === '1', fichaMovel: false, fio: null,
         modelos: [], modelosOk: false, visMod: 'lista', filtroMod: 'todos',
         disparos: [], custos: null, visDis: 'lista', passo: 1, disparo: null, publico: null,
+        listas: null, listasMax: 20000, visLis: 'lista', lista: null,
         ia: null, iaModelos: null, iaTeste: [], iaOcupada: false, eu: null,
         tokenConferido: null,
     };
@@ -51,7 +52,11 @@
 
     async function api(caminho, corpo) {
         const opcoes = { headers: { 'X-Requested-With': 'XMLHttpRequest' } };
-        if (corpo !== undefined) {
+        if (corpo instanceof FormData) {                     // arquivo: o navegador monta o cabeçalho
+            opcoes.method = 'POST';
+            if (E.conta) corpo.append('conta', E.conta);
+            opcoes.body = corpo;
+        } else if (corpo !== undefined) {
             opcoes.method = 'POST';
             opcoes.headers['Content-Type'] = 'application/json';
             opcoes.body = JSON.stringify(Object.assign({ conta: E.conta }, corpo));
@@ -228,7 +233,7 @@
         raiz.dataset.aba = nome;
         if (!semHash && location.hash.slice(1) !== nome) history.replaceState(null, '', '#' + nome);
         limparErro();
-        const entrar = { conversas: entrarConversas, modelos: entrarModelos, disparos: entrarDisparos,
+        const entrar = { conversas: entrarConversas, modelos: entrarModelos, listas: entrarListas, disparos: entrarDisparos,
                          ia: carregarIA, conexao: desenharConexao, conta: carregarConta }[nome];
         Promise.resolve().then(entrar).catch(erroGeral);
     }
@@ -250,7 +255,7 @@
     // Atendente só conversa e vê modelos; o servidor recusa o resto de qualquer jeito.
     function desenharPapelEAvisos() {
         const est = E.estado, souDono = dono();
-        const visivel = { disparos: souDono, conexao: souDono, ia: souDono && est.conta.ia_liberada };
+        const visivel = { listas: souDono, disparos: souDono, conexao: souDono, ia: souDono && est.conta.ia_liberada };
         Object.keys(visivel).forEach((a) => {
             botaoDaAba(a).hidden = !visivel[a];
             $$('.v2-menu [data-wa-aba="' + a + '"]').forEach((el) => { el.hidden = !visivel[a]; });
@@ -787,6 +792,123 @@
         }
     }
 
+    // ── Listas ──────────────────────────────────────────────────────────────
+
+    async function carregarListas() {
+        const r = await api('/api/wa/listas');
+        E.listas = r.listas;
+        E.listasMax = r.max || E.listasMax;
+    }
+
+    async function entrarListas() {
+        if (E.visLis === 'detalhe' && E.lista && $('#lis').children.length) return;
+        E.visLis = 'lista';
+        if (E.listas === null) $('#lis').innerHTML = '<div class="osso"><i></i><i></i><i></i></div>';
+        await carregarListas();
+        desenharListas();
+    }
+
+    function desenharListas() {
+        const botao = '<button type="button" class="b vai" data-acao="subir-lista">' + ic('upload', 'p') + 'Subir lista</button>';
+        let h = '<div class="topo"><h2>Listas</h2><div class="acoes">' + botao + '</div>' +
+            '<p>A planilha das pessoas para quem você vai disparar. Suba uma vez, veja quem entra e quem fica de fora, e use em quantos disparos quiser. Números do Brasil e de outros países vão na mesma lista.</p></div>';
+        if (!E.listas.length) {
+            $('#lis').innerHTML = h + vazio('users', 'Nenhuma lista ainda', 'Suba um arquivo do Excel (.xlsx) ou .csv com uma coluna de telefone e, se tiver, uma de nome. A conferência sai na hora e nada é enviado.', botao);
+            return;
+        }
+        h += '<div class="rola"><table><thead><tr><th>Lista</th><th class="n">Entram</th><th class="n">Do Brasil</th><th class="n">De fora</th><th class="n">Ficaram de fora</th><th></th></tr></thead><tbody>' +
+            E.listas.map((l) => {
+                const foraDaLista = l.invalidos + l.repetidos + l.sairam;
+                return '<tr class="ir" data-acao="abrir-lista" data-id="' + esc(l.id) + '" tabindex="0"><td><b>' + esc(l.nome) + '</b><small>' + esc(dataHora(l.criado_em)) + (l.arquivo ? ' · ' + esc(l.arquivo) : '') + '</small></td>' +
+                    '<td class="n"><b>' + inteiro(l.aptos) + '</b></td><td class="n">' + inteiro(l.brasil) + '</td><td class="n">' + inteiro(l.fora) + '</td>' +
+                    '<td class="n">' + (foraDaLista ? '<span class="est at">' + inteiro(foraDaLista) + '</span>' : '0') + '</td>' +
+                    '<td class="n"><button type="button" class="b" data-acao="disparar-lista" data-id="' + esc(l.id) + '">' + ic('megaphone', 'p') + 'Disparar</button></td></tr>';
+            }).join('') + '</tbody></table></div>';
+        $('#lis').innerHTML = h;
+    }
+
+    function desenharUmaLista(l) {
+        E.lista = l;
+        E.visLis = 'detalhe';
+        const num = (v, rotulo, cls, extra) => '<div class="wa-num ' + (cls || '') + '"><b>' + inteiro(v) + '</b><span>' + rotulo + '</span>' + (extra ? '<small>' + extra + '</small>' : '') + '</div>';
+        const maior = Math.max.apply(null, l.paises.map((p) => p.n).concat([1]));
+        const notas = [];
+        if (l.corrigidos) notas.push(inteiro(l.corrigidos) + ' número(s) estavam num formato antigo (celular sem o 9, por exemplo) e foram corrigidos sozinhos.');
+        if (l.sem_nome) notas.push(inteiro(l.sem_nome) + ' pessoa(s) sem nome. Se o modelo usa o nome, defina no disparo o que usar no lugar; sem isso elas são puladas.');
+        if (l.fora) notas.push('Para quem é de fora do Brasil a Meta cobra o preço do país da pessoa, que pode ser maior que o daqui.');
+        if (l.sairam) notas.push(inteiro(l.sairam) + ' pediram para não receber promoções neste número: ficam fora de disparo de marketing, mas recebem aviso de utilidade.');
+        $('#lis').innerHTML = '<div class="topo"><button type="button" class="b leve" data-acao="voltar-listas">' + ic('arrow-left', 'p') + 'Listas</button><h2>' + esc(l.nome) + '</h2>' +
+            '<div class="acoes"><button type="button" class="b perigo" data-acao="apagar-lista">' + ic('trash-2', 'p') + 'Apagar</button>' +
+            '<button type="button" class="b vai" data-acao="disparar-lista" data-id="' + esc(l.id) + '">' + ic('megaphone', 'p') + 'Usar num disparo</button></div>' +
+            '<p>' + inteiro(l.linhas) + ' linha(s) lida(s)' + (l.arquivo ? ' de ' + esc(l.arquivo) : '') + ' em ' + esc(dataHora(l.criado_em)) + '.</p></div>' +
+            '<div class="wa-nums">' + num(l.aptos, 'entram no disparo', 'bom', pct(l.aptos, l.linhas) + ' da lista') + num(l.brasil, 'do Brasil') +
+            num(l.fora, 'de fora do Brasil', '', l.fora ? l.paises.filter((p) => p.pais !== 'BR').length + ' país(es)' : '') +
+            num(l.invalidos, 'telefones inválidos', l.invalidos ? 'ruim' : '') + num(l.repetidos, 'repetidos') + num(l.sairam, 'pediram para sair', l.sairam ? 'alerta' : '') + '</div>' +
+            '<div class="wa-editor"><div><section class="wa-painel"><h3>Quem ficou de fora por telefone inválido</h3>' +
+            (l.invalidos ? '<div class="rola"><table><thead><tr><th class="n">Linha</th><th>O que veio</th><th>Nome</th><th>Por quê</th></tr></thead><tbody>' +
+                l.invalidos_amostra.map((i) => '<tr><td class="n">' + inteiro(i.linha) + '</td><td>' + (esc(i.telefone) || '<span class="fraco">vazio</span>') + '</td><td>' + esc(i.nome) + '</td><td>' + esc(i.motivo) + '</td></tr>').join('') +
+                '</tbody></table></div>' + (l.invalidos > l.invalidos_amostra.length ? '<p class="wa-dica">Mostrando ' + l.invalidos_amostra.length + ' de ' + inteiro(l.invalidos) + '.</p>' : '') +
+                '<p class="wa-dica">Corrija na planilha e suba de novo como outra lista, se quiser incluir essas pessoas.</p>'
+                : '<p class="wa-saude ok">' + ic('check', 'p') + 'Todos os telefones da lista são válidos.</p>') + '</section>' +
+            (notas.length ? '<section class="wa-painel"><h3>Bom saber</h3><ul class="wa-lembretes">' + notas.map((n) => '<li>' + ic('info', 'p') + '<span>' + n + '</span></li>').join('') + '</ul></section>' : '') + '</div>' +
+            '<aside><section class="wa-painel"><h3>De onde são</h3><ul class="wa-paises">' + l.paises.map((p) =>
+                '<li><div class="entre"><span>' + esc(p.nome) + '</span><b>' + inteiro(p.n) + '</b></div><div class="wa-medidor fino"><i style="width:' + Math.max(2, Math.round(100 * p.n / maior)) + '%"></i></div></li>').join('') + '</ul></section>' +
+            '<section class="wa-painel"><h3>Como ficou</h3><ul class="wa-pessoas">' + l.amostra.map((p) =>
+                '<li>' + avatar({ nome: p.nome, wa_id: p.wa_id }) + '<div><b>' + esc(p.nome || 'Sem nome') + '</b><small>' + esc(telefone(p.wa_id)) + (p.pais && p.pais !== 'BR' ? ' · ' + esc(p.pais) : '') + '</small></div></li>').join('') +
+                '</ul>' + (l.validos > l.amostra.length ? '<p class="wa-dica">E mais ' + inteiro(l.validos - l.amostra.length) + '.</p>' : '') + '</section></aside></div>';
+        $('#aba-listas').scrollTop = 0;
+    }
+
+    function abrirSubida() {
+        let arquivo = null;
+        const cx = abrirJanela('<h2>Subir lista</h2><form id="ls-form" autocomplete="off">' +
+            '<div class="wa-solta" id="ls-solta">' + ic('upload') + '<p><b>Arraste a planilha para cá</b> ou <label class="wa-elo">escolha o arquivo<input type="file" id="ls-arquivo" accept=".xlsx,.csv,.txt" hidden></label></p>' +
+            '<small id="ls-qual">Excel (.xlsx), .csv ou .txt, até 5 MB</small></div>' +
+            '<details class="wa-passo"><summary>' + ic('file-text', 'p') + 'Ou cole os telefones aqui' + ic('chevron-down', 'p') + '</summary>' +
+            '<textarea id="ls-texto" rows="6" placeholder="13974135602;Maria Silva&#10;11988887777&#10;+351 912 345 678;Ana"></textarea></details>' +
+            '<label class="wa-campo" style="margin-top:14px"><span class="entre">Nome da lista <em>opcional</em></span><input id="ls-nome" maxlength="80" placeholder="Clientes de dezembro"></label>' +
+            '<ul class="wa-lembretes"><li>' + ic('check', 'p') + '<span>Basta uma coluna com o telefone (com DDD). Se houver uma coluna de nome, ela é aproveitada. A ordem das colunas não importa.</span></li>' +
+            '<li>' + ic('check', 'p') + '<span>Número de fora do Brasil vai na mesma lista, com o DDI na frente: <code>+351 912 345 678</code>. Sem o +, o sistema tenta primeiro como número do Brasil.</span></li>' +
+            '<li>' + ic('check', 'p') + '<span>Subir não envia nada. Você vê quantos entram e quantos ficam de fora, com o motivo.</span></li></ul>' +
+            '<p class="wa-erro" id="ls-erro" role="alert"></p><div class="pe"><button type="button" class="b leve" data-acao="fechar-janela">Cancelar</button>' +
+            '<button type="submit" class="b vai">Conferir e salvar</button></div></form>', 580);
+        const solta = $('#ls-solta', cx);
+        const escolher = (f) => {
+            if (!f) return;
+            arquivo = f;
+            $('#ls-qual', cx).innerHTML = '<b>' + esc(f.name) + '</b> · ' + (f.size > 1048576 ? (f.size / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(f.size / 1024)) + ' KB');
+            solta.classList.add('tem');
+            if (!$('#ls-nome', cx).value) $('#ls-nome', cx).value = f.name.replace(/\.[A-Za-z0-9]+$/, '').slice(0, 80);
+            erro('ls-erro');
+        };
+        $('#ls-arquivo', cx).addEventListener('change', (ev) => escolher(ev.target.files[0]));
+        ['dragenter', 'dragover'].forEach((t) => solta.addEventListener(t, (ev) => { ev.preventDefault(); solta.classList.add('sobre'); }));
+        ['dragleave', 'drop'].forEach((t) => solta.addEventListener(t, (ev) => { ev.preventDefault(); solta.classList.remove('sobre'); }));
+        solta.addEventListener('drop', (ev) => escolher(ev.dataTransfer.files[0]));
+        $('#ls-form', cx).addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const botao = $('button[type="submit"]', cx), texto = $('#ls-texto', cx).value.trim(), nome = $('#ls-nome', cx).value.trim();
+            if (!arquivo && !texto) { erro('ls-erro', new Error('Escolha um arquivo ou cole os telefones.')); return; }
+            if (arquivo && arquivo.size > 5 * 1048576) { erro('ls-erro', new Error('Arquivo grande demais (máximo de 5 MB). Divida em dois.')); return; }
+            ocupado(botao, true);
+            erro('ls-erro');
+            try {
+                let corpo = { nome: nome, texto: texto };
+                if (arquivo) { corpo = new FormData(); corpo.append('arquivo', arquivo); corpo.append('nome', nome); }
+                const r = await api('/api/wa/listas', corpo);
+                E.listas = r.listas;
+                fecharJanela();
+                const l = r.lista;
+                avisar('Lista conferida: ' + inteiro(l.aptos) + ' entram' + (l.invalidos + l.repetidos ? ', ' + inteiro(l.invalidos + l.repetidos) + ' ficaram de fora' : '') + '.');
+                if (E.aba === 'disparos' && $('#d-salva-escolha')) { escolhaDeLista(l.id); contarPublico(); }      // subiu de dentro do disparo
+                else { if (E.aba !== 'listas') { E.visLis = 'detalhe'; E.lista = l; abrirAba('listas'); } desenharUmaLista(l); }
+            } catch (e) {
+                erro('ls-erro', e);
+                ocupado(botao, false);
+            }
+        });
+    }
+
     // ── Disparos ────────────────────────────────────────────────────────────
 
     async function entrarDisparos() {
@@ -835,8 +957,9 @@
         $('#dis').innerHTML = h + '</aside></div>';
     }
 
-    function novoDisparo(modeloId) {
+    async function novoDisparo(modeloId, listaId) {
         if (!E.conta) { abrirAba('conexao'); return; }
+        if (E.listas === null) await carregarListas().catch(() => { E.listas = []; });
         E.visDis = 'novo';
         E.passo = 1;
         E.publico = null;
@@ -850,19 +973,23 @@
             return;
         }
         const temCrm = !!E.estado.crm;
+        const inicial = listaId || E.listas.length || !temCrm ? 'salva' : 'crm';
+        const botaoOrigem = (o, t) => '<button type="button" data-acao="origem" data-origem="' + o + '"' + (o === inicial ? ' class="on"' : '') + '>' + t + '</button>';
         $('#dis').innerHTML = topo + '<ol class="wa-passos" id="d-passos"><li><i>1</i>Mensagem</li><li><i>2</i>Para quem</li><li><i>3</i>Conferir</li></ol>' +
             '<div class="wa-editor"><form class="wa-painel" id="d-form" autocomplete="off">' +
             '<div data-passo="1"><label class="wa-campo">Nome do disparo, só para você achar depois<input id="d-nome" placeholder="Reativação de dezembro" maxlength="80"></label>' +
             '<label class="wa-campo">Modelo aprovado<select id="d-modelo">' + lista.map((m) => '<option value="' + esc(m.id) + '"' + (m.id === modeloId ? ' selected' : '') + '>' + esc(m.nome) + ' · ' + esc(CATEGORIA[m.categoria] || m.categoria || '') + '</option>').join('') + '</select></label>' +
             '<div id="d-variaveis"></div></div>' +
-            '<div data-passo="2" hidden><div class="wa-campo"' + (temCrm ? '' : ' hidden') + '><span>De onde vêm as pessoas</span><div class="seg" id="d-origem">' +
-            (temCrm ? '<button type="button" data-acao="origem" data-origem="crm" class="on">Leads do CRM</button>' : '') +
-            '<button type="button" data-acao="origem" data-origem="lista"' + (temCrm ? '' : ' class="on"') + '>Lista colada</button></div></div>' +
-            '<div id="d-crm"' + (temCrm ? '' : ' hidden') + '><div class="wa-campo"><span>Em que etapa do funil</span><div class="wa-marcas" id="d-etapas">' +
+            '<div data-passo="2" hidden><div class="wa-campo"><span>De onde vêm as pessoas</span><div class="seg" id="d-origem">' +
+            botaoOrigem('salva', 'Uma lista minha') + (temCrm ? botaoOrigem('crm', 'Leads do CRM') : '') + botaoOrigem('lista', 'Colar agora') + '</div></div>' +
+            '<div id="d-salva"' + (inicial === 'salva' ? '' : ' hidden') + '><div id="d-salva-escolha"></div>' +
+            '<button type="button" class="b" data-acao="subir-lista">' + ic('upload', 'p') + 'Subir uma lista nova</button></div>' +
+            '<div id="d-crm"' + (inicial === 'crm' ? '' : ' hidden') + '><div class="wa-campo"><span>Em que etapa do funil</span><div class="wa-marcas" id="d-etapas">' +
             ETAPAS.map((e) => '<label><input type="checkbox" class="marca-cb" value="' + e[0] + '"' + (e[0] !== 'fechado' ? ' checked' : '') + '>' + e[1] + '</label>').join('') +
             '<label><input type="checkbox" class="marca-cb" id="d-abandono">Quem abandonou o formulário</label></div></div></div>' +
-            '<label class="wa-campo" id="d-lista-campo"' + (temCrm ? ' hidden' : '') + '>Um por linha: telefone;nome (o nome é opcional)' +
-            '<textarea id="d-lista" rows="8" placeholder="13974135602;Maria Silva&#10;11988887777"></textarea></label>' +
+            '<label class="wa-campo" id="d-lista-campo" hidden>Um por linha: telefone;nome (o nome é opcional)' +
+            '<textarea id="d-lista" rows="8" placeholder="13974135602;Maria Silva&#10;11988887777&#10;+351 912 345 678;Ana"></textarea>' +
+            '<small>Número de fora do Brasil vai com o DDI: +351, +1, +54… Para conferir antes quem entra, suba como lista.</small></label>' +
             '<p class="wa-total" id="d-total"></p>' +
             '<p class="wa-dica">Quem pediu para não receber promoções fica de fora sozinho.</p></div>' +
             '<div data-passo="3" hidden><dl class="wa-resumo" id="d-resumo"></dl>' +
@@ -870,10 +997,22 @@
             '<p class="wa-erro" id="d-erro" role="alert"></p>' +
             '<div class="pe"><button type="button" class="b leve" data-acao="passo-volta" id="d-volta">Voltar</button><button type="submit" class="b vai" id="d-segue">Continuar</button></div></form>' +
             '<aside class="wa-lado"><p class="wa-rot">Vai chegar assim</p><div class="wa-zap alto" id="d-previa"></div><p class="wa-dica" id="d-previa-nota"></p></aside></div>';
+        escolhaDeLista(listaId);
         variaveisDoDisparo();
         mostrarPasso();
         $('#d-nome').focus();
     }
+
+    // O seletor de lista dentro do disparo; refeito quando uma lista nova sobe.
+    function escolhaDeLista(marcada) {
+        const caixa = $('#d-salva-escolha');
+        if (!caixa) return;
+        caixa.innerHTML = E.listas.length
+            ? '<label class="wa-campo">Lista<select id="d-lista-salva">' + E.listas.map((l) => '<option value="' + esc(l.id) + '"' + (l.id === marcada ? ' selected' : '') + '>' +
+                esc(l.nome) + ' · ' + inteiro(l.validos) + ' pessoa(s)</option>').join('') + '</select></label>'
+            : '<p class="wa-nota">' + ic('info') + '<span><b>Nenhuma lista ainda.</b> Suba a planilha com os telefones (e os nomes, se tiver). Você vê quem entra e quem fica de fora antes de enviar.</span></p>';
+    }
+    const listaDoDisparo = () => { const s = $('#d-lista-salva'); return s ? E.listas.find((l) => l.id === s.value) : null; };
 
     const modeloDoDisparo = () => E.modelos.find((x) => x.id === $('#d-modelo').value);
     const origemDoDisparo = () => { const on = $('#d-origem .on'); return on ? on.dataset.origem : 'lista'; };
@@ -909,6 +1048,15 @@
             total.innerHTML = E.publico ? '<b>' + inteiro(E.publico) + '</b> linha(s) na lista' : 'Cole a lista acima.';
             return;
         }
+        if (origemDoDisparo() === 'salva') {
+            const l = listaDoDisparo(), m = modeloDoDisparo();
+            if (!l) { E.publico = null; total.innerHTML = ''; return; }
+            const promo = m && m.categoria === 'MARKETING';
+            E.publico = promo ? l.aptos : l.validos;
+            total.innerHTML = '<b>' + inteiro(E.publico) + '</b> pessoa(s) entram <span class="wa-partes">' + inteiro(l.brasil) + ' do Brasil' +
+                (l.fora ? ' · ' + inteiro(l.fora) + ' de fora' : '') + (promo && l.sairam ? ' · ' + inteiro(l.sairam) + ' pediram para não receber promoção' : '') + '</span>';
+            return;
+        }
         clearTimeout(esperaPublico);
         esperaPublico = setTimeout(async () => {
             try {
@@ -927,8 +1075,10 @@
         $('#d-resumo').innerHTML = linha('Nome', esc($('#d-nome').value.trim() || 'Sem nome')) +
             linha('Modelo', esc(m.nome) + ' · ' + esc(CATEGORIA[m.categoria] || m.categoria || '')) +
             linha('Para quem', origem === 'crm' ? 'Leads do CRM: ' + esc(etapasMarcadas().map((e) => (ETAPAS.find((x) => x[0] === e) || [0, e])[1]).join(', ') || 'nenhuma etapa') +
-                ($('#d-abandono').checked ? ' e abandono de formulário' : '') : 'Lista colada') +
+                ($('#d-abandono').checked ? ' e abandono de formulário' : '') : (origem === 'salva' && listaDoDisparo() ? 'Lista "' + esc(listaDoDisparo().nome) + '"' : 'Lista colada')) +
             linha('Pessoas', E.publico == null ? 'contando…' : 'até ' + inteiro(E.publico)) +
+            (origem === 'salva' && listaDoDisparo() && listaDoDisparo().fora ? linha('De fora do Brasil', inteiro(listaDoDisparo().fora) +
+                ' <span class="fraco">(a Meta cobra o preço do país de cada pessoa; a conta abaixo usa o do Brasil)</span>') : '') +
             linha('Custo na Meta', E.publico == null ? '—' : 'até ' + reais(E.publico * preco) + ' <span class="fraco">(' + reaisFino(preco) + ' por entregue)</span>');
     }
 
@@ -954,6 +1104,7 @@
         } else if (E.passo === 2) {
             if (origemDoDisparo() === 'crm' && !etapasMarcadas().length && !$('#d-abandono').checked) { erro('d-erro', new Error('Marque ao menos uma etapa.')); return; }
             if (origemDoDisparo() === 'lista' && !linhasDaLista()) { erro('d-erro', new Error('Cole ao menos um telefone.')); $('#d-lista').focus(); return; }
+            if (origemDoDisparo() === 'salva' && !listaDoDisparo()) { erro('d-erro', new Error('Suba uma lista ou escolha outra origem.')); return; }
             E.passo = 3;
         } else {
             return montarDisparo($('#d-segue'));
@@ -969,7 +1120,7 @@
             const r = await api('/api/wa/disparos', Object.assign({
                 nome: $('#d-nome').value.trim(), template_id: $('#d-modelo').value, origem: origemDoDisparo(),
                 etapas: etapasMarcadas(), abandono: $('#d-abandono').checked,
-                lista: $('#d-lista').value, nome_padrao: padrao ? padrao.value.trim() : '',
+                lista: $('#d-lista').value, lista_id: (listaDoDisparo() || {}).id, nome_padrao: padrao ? padrao.value.trim() : '',
             }, lerVariaveis($('#d-variaveis'))));
             const avisos = [];
             if (r.repetidos) avisos.push(r.repetidos + ' repetido(s) juntado(s)');
@@ -1560,11 +1711,25 @@
         'disparar-modelo': (el) => novoDisparo(el.dataset.id),
 
         'novo-disparo': () => novoDisparo(),
+        'subir-lista': abrirSubida,
+        'abrir-lista': async (el) => desenharUmaLista((await api('/api/wa/listas/' + encodeURIComponent(el.dataset.id))).lista),
+        'voltar-listas': () => { E.visLis = 'lista'; E.lista = null; desenharListas(); },
+        'disparar-lista': (el) => novoDisparo(null, el.dataset.id),
+        'apagar-lista': async () => {
+            const l = E.lista;
+            if (!l || !await confirmar('Apagar a lista "' + l.nome + '"?', 'A lista some daqui e não dá para desfazer. Disparos já montados com ela continuam como estão.', 'Apagar lista', true)) return;
+            E.listas = (await api('/api/wa/listas/' + encodeURIComponent(l.id) + '/remover', {})).listas;
+            E.visLis = 'lista';
+            E.lista = null;
+            desenharListas();
+            avisar('Lista apagada.');
+        },
         'voltar-disparos': async () => { E.visDis = 'lista'; E.disparo = null; await carregarDisparos(); desenharListaDisparos(); },
         'abrir-disparo': (el) => abrirDisparo(el.dataset.id),
         'origem': (el) => {
             $$('#d-origem button').forEach((b) => b.classList.toggle('on', b === el));
             $('#d-crm').hidden = el.dataset.origem !== 'crm';
+            $('#d-salva').hidden = el.dataset.origem !== 'salva';
             $('#d-lista-campo').hidden = el.dataset.origem !== 'lista';
             E.publico = null;
             contarPublico();
@@ -1620,7 +1785,7 @@
         const aba = ev.target.closest('#wa-nav [data-aba]');
         if (aba) { abrirAba(aba.dataset.aba); return; }
         if (ev.target.classList && ev.target.classList.contains('wa-veu')) { fecharJanela(); return; }
-        const el = ev.target.closest('[data-acao]');
+        const el = ev.target.closest('[data-acao]');      // o mais de dentro: botão numa linha clicável ganha da linha
         if (!el || el.disabled || !ACOES[el.dataset.acao]) return;
         Promise.resolve().then(() => ACOES[el.dataset.acao](el)).catch(erroGeral);
     }
@@ -1649,9 +1814,10 @@
         if (t.id === 'wa-conta') {
             E.conta = t.value;
             guardar('wa-numero', E.conta);
-            Object.assign(E, { contato: null, conversas: null, assinatura: '', modelos: [], modelosOk: false, disparo: null, custos: null, iaTeste: [], visMod: 'lista', visDis: 'lista' });
+            Object.assign(E, { contato: null, conversas: null, assinatura: '', modelos: [], modelosOk: false, disparo: null, custos: null, iaTeste: [], visMod: 'lista', visDis: 'lista', listas: null, visLis: 'lista' });
             abrirAba(E.aba);
         } else if (t.id === 'd-modelo') variaveisDoDisparo();
+        else if (t.id === 'd-lista-salva') contarPublico();
         else if (t.closest('#d-etapas')) { E.publico = null; contarPublico(); }
         else if (t.id === 'ia-roteiro') resumoDoRoteiro();
         else if (t.id === 'ia-modelo') {

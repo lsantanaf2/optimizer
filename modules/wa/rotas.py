@@ -14,7 +14,7 @@ from functools import wraps
 from flask import (Blueprint, Response, g, jsonify, redirect, render_template, request,
                    session, stream_with_context, url_for)
 
-from modules.wa import (clientes, cloud, core, crm_ponte, disparo, ia, llm, portas, precos,
+from modules.wa import (clientes, cloud, core, crm_ponte, disparo, ia, listas, llm, portas, precos,
                         webhook)
 from modules.wa.erros import SemPermissao
 
@@ -65,7 +65,7 @@ def _logado(f):
 # Todo id que chega pela URL precisa ser da conta de quem pede. Sem isto, um
 # cliente abriria a conversa de outro só trocando o id.
 _DONO_DE = {'conta_id': 'conta', 'contato_id': 'contato', 'mensagem_id': 'mensagem',
-            'campanha_id': 'campanha'}
+            'campanha_id': 'campanha', 'lista_id': 'lista'}
 
 
 def _api(f):
@@ -108,6 +108,15 @@ def _conta_pedida():
     if not ativa:
         raise core.ErroDeUso('Nenhum número de WhatsApp conectado ainda.')
     return ativa['id']
+
+
+def _conta_ou_nada():
+    """O número pedido, ou None se a empresa ainda não conectou nenhum (lista
+    pode ser subida antes do número)."""
+    pedida = request.args.get('conta') or request.form.get('conta') or _corpo().get('conta')
+    if pedida and _UUID.match(str(pedida)) and clientes.pertence(_org_id(), 'conta', pedida):
+        return str(pedida)
+    return None
 
 
 def _so_dono():
@@ -393,6 +402,11 @@ def disparos_criar():
         if not _crm():
             raise core.ErroDeUso('O CRM não está disponível aqui.')
         pessoas = crm_ponte.destinatarios(d.get('etapas'), bool(d.get('abandono')))
+    elif d.get('origem') == 'salva':
+        lista_id = str(d.get('lista_id') or '')
+        if not _UUID.match(lista_id) or not clientes.pertence(_org_id(), 'lista', lista_id):
+            raise core.ErroDeUso('Escolha uma lista.')
+        pessoas = listas.destinatarios(lista_id)
     else:
         pessoas = disparo.ler_lista(d.get('lista'))
     criado = disparo.criar(
@@ -400,6 +414,49 @@ def disparos_criar():
         valores_corpo=d.get('valores_corpo'), valor_cabecalho=d.get('valor_cabecalho'),
         nome_padrao=d.get('nome_padrao'), autor_id=session.get('user_id'))
     return jsonify({**criado, 'resumo': disparo.resumo(criado['id'])})
+
+
+# ── Listas ───────────────────────────────────────────────────────────────────
+
+@wa_bp.route('/api/wa/listas')
+@_api
+def listas_ver():
+    _so_dono()
+    return jsonify({'listas': listas.listar(_org_id(), _conta_ou_nada()), 'max': listas.PESSOAS_MAX})
+
+
+@wa_bp.route('/api/wa/listas', methods=['POST'])
+@_api
+def listas_subir():
+    """Arquivo (.csv, .txt, .xlsx) em multipart, ou texto colado em JSON."""
+    _so_dono()
+    arquivo = request.files.get('arquivo')
+    if arquivo is not None:
+        dados = arquivo.read(listas.BYTES_MAX + 1)
+        linhas = listas.linhas_do_arquivo(arquivo.filename, dados)
+        nome, origem = request.form.get('nome'), arquivo.filename
+    else:
+        d = _corpo()
+        linhas, nome, origem = listas.linhas_do_texto(d.get('texto')), d.get('nome'), None
+    criada = listas.criar(_org_id(), nome=nome, linhas=linhas, arquivo=origem,
+                          autor_id=session.get('user_id'))
+    return jsonify({'lista': listas.obter(criada, _conta_ou_nada()),
+                    'listas': listas.listar(_org_id(), _conta_ou_nada())})
+
+
+@wa_bp.route('/api/wa/listas/<lista_id>')
+@_api
+def listas_uma(lista_id):
+    _so_dono()
+    return jsonify({'lista': listas.obter(lista_id, _conta_ou_nada())})
+
+
+@wa_bp.route('/api/wa/listas/<lista_id>/remover', methods=['POST'])
+@_api
+def listas_remover(lista_id):
+    _so_dono()
+    listas.remover(lista_id)
+    return jsonify({'listas': listas.listar(_org_id(), _conta_ou_nada())})
 
 
 @wa_bp.route('/api/wa/disparos/<campanha_id>')

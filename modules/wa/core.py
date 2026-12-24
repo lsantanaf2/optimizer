@@ -34,35 +34,98 @@ except ImportError:  # pragma: no cover
     _pn = None
 
 
-def normalizar_telefone(bruto, pais='BR'):
-    """Dígitos com DDI ('5511987654321'). Levanta ErroDeUso se não é telefone."""
-    texto = str(bruto or '').strip()
+def ler_telefone(bruto, ddi=None, pais='BR'):
+    """Telefone do Brasil ou de fora, do jeito que vem em planilha.
+
+    Devolve (dígitos com DDI, país em duas letras ou None, corrigido). Levanta
+    ErroDeUso com o motivo se não der para aproveitar. A ordem das tentativas:
+    1. com '+' ou '00' na frente, vale o DDI escrito;
+    2. coluna de DDI à parte, se a planilha tiver;
+    3. número brasileiro (com ou sem 55);
+    4. celular brasileiro antigo, sem o 9: o 9 entra;
+    5. número de fora escrito com DDI mas sem o '+'.
+    Sem DDI nenhum, um número que serve para o Brasil é lido como do Brasil.
+    """
+    texto = str(bruto or '').strip().lstrip("'").strip()
+    if re.fullmatch(r'\d+[.,]0+', texto):                      # planilha: 5511987654321.0
+        texto = re.split(r'[.,]', texto)[0]
+    if re.fullmatch(r'\d(?:[.,]\d+)?[eE]\+?\d+', texto):         # planilha: 5,51199E+12
+        raise ErroDeUso('A planilha abreviou o número (5,5E+12). Formate a coluna como texto.')
     digitos = re.sub(r'\D', '', texto)
     if not digitos:
-        raise ErroDeUso('Telefone vazio.')
-    if _pn is not None:
-        candidatos = ['+' + digitos] if texto.startswith('+') else [digitos, '+' + digitos]
-        for cand in candidatos:
-            try:
-                num = _pn.parse(cand, None if cand.startswith('+') else pais)
-            except _pn.NumberParseException:
-                continue
-            if _pn.is_valid_number(num):
-                return _pn.format_number(num, _pn.PhoneNumberFormat.E164)[1:]
-        raise ErroDeUso(f'Telefone inválido: {texto}')
-    if len(digitos) in (10, 11):
-        return '55' + digitos
-    if 11 <= len(digitos) <= 15:
-        return digitos
-    raise ErroDeUso(f'Telefone inválido: {texto}')
+        raise ErroDeUso('Sem telefone.')
+    com_ddi = texto.startswith('+')
+    if not com_ddi and digitos.startswith('00') and len(digitos) > 10:
+        digitos, com_ddi = digitos[2:], True
+    if _pn is None:                                           # sem a biblioteca: só o básico
+        if not com_ddi and len(digitos) in (10, 11):
+            return '55' + digitos, 'BR', False
+        if 11 <= len(digitos) <= 15:
+            return digitos, ('BR' if digitos.startswith('55') else None), False
+        raise ErroDeUso('Telefone inválido.')
+
+    # (número, região para ler sem DDI, é correção?)
+    tentativas = []
+    if com_ddi:
+        tentativas.append(('+' + digitos, None, False))
+    else:
+        ddi = re.sub(r'\D', '', str(ddi or ''))
+        if ddi and not digitos.startswith(ddi):
+            tentativas.append(('+' + ddi + digitos, None, False))
+        tentativas.append((digitos, pais, False))
+        if pais == 'BR':
+            if len(digitos) == 10 and digitos[2] in '6789':
+                tentativas.append((digitos[:2] + '9' + digitos[2:], 'BR', True))
+            if len(digitos) == 12 and digitos.startswith('55') and digitos[4] in '6789':
+                tentativas.append(('+' + digitos[:4] + '9' + digitos[4:], None, True))
+        tentativas.append(('+' + digitos, None, False))
+    if digitos.startswith('521') and len(digitos) == 13:      # México no formato antigo (+52 1 ...)
+        tentativas.append(('+52' + digitos[3:], None, True))
+    for numero, regiao, corrigido in tentativas:
+        try:
+            lido = _pn.parse(numero, regiao)
+        except _pn.NumberParseException:
+            continue
+        if _pn.is_valid_number(lido):
+            return (_pn.format_number(lido, _pn.PhoneNumberFormat.E164)[1:],
+                    _pn.region_code_for_number(lido), corrigido)
+    if len(digitos) < 8:
+        raise ErroDeUso('Faltam dígitos.')
+    if len(digitos) > 15:
+        raise ErroDeUso('Dígitos demais para um telefone.')
+    raise ErroDeUso('Não é um telefone do Brasil nem de outro país. Se for de fora, ponha o DDI.')
+
+
+def nome_do_pais(sigla):
+    """'PT' → 'Portugal'. Sem a biblioteca (ou sigla estranha), a própria sigla."""
+    if not sigla:
+        return 'País não identificado'
+    try:
+        from phonenumbers import geocoder
+        return geocoder._region_display_name(sigla, 'pt') or sigla
+    except Exception:
+        return sigla
+
+
+def normalizar_telefone(bruto, pais='BR'):
+    """Dígitos com DDI ('5511987654321'). Levanta ErroDeUso se não é telefone."""
+    try:
+        return ler_telefone(bruto, pais=pais)[0]
+    except ErroDeUso as e:
+        raise ErroDeUso(f'Telefone inválido ({str(bruto or "").strip()[:30]}): {e}') from None
 
 
 def chave_telefone(numero):
     """Identidade do telefone. Celular brasileiro perde o 9º dígito: a Meta
-    devolve a mesma pessoa como 5513974135602 e como 551374135602."""
+    devolve a mesma pessoa como 5513974135602 e como 551374135602. O mesmo
+    acontece com o 1 do México (521...) e o 9 da Argentina (549...)."""
     d = re.sub(r'\D', '', str(numero or ''))
     if d.startswith('55') and len(d) == 13 and d[4] == '9':
         d = d[:4] + d[5:]
+    elif d.startswith('521') and len(d) == 13:
+        d = '52' + d[3:]
+    elif d.startswith('549') and len(d) == 13:
+        d = '54' + d[3:]
     return d
 
 

@@ -45,8 +45,8 @@
         {#- Cliente do produto WhatsApp: o menu são as seções da tela dele (static/v2/whatsapp.js acende e esconde). -#}
         <a class="v2-marca v2-marca-wa" href="{{ url_for('wa.pagina') }}"><i>{{ ic('message-circle') }}</i><span class="esc">WhatsApp<small data-wa-empresa></small></span></a>
         <nav aria-label="Menu">
-            {%- for aba, nome, icone in [('conversas', 'Conversas', 'message-circle'), ('modelos', 'Modelos', 'file-text'), ('disparos', 'Disparos', 'megaphone'), ('ia', 'Atendimento por IA', 'sparkles'), ('conexao', 'Conexão', 'plug'), ('conta', 'Conta', 'user')] %}
-            <a href="{{ url_for('wa.pagina') }}#{{ aba }}" data-wa-aba="{{ aba }}" title="{{ nome }}"{% if aba in ['disparos', 'ia', 'conexao'] %} hidden{% endif %}>{{ ic(icone) }}<span class="esc">{{ nome }}</span>{% if aba == 'conversas' %}<b class="v2-conta-n esc" data-wa-nao-lidas hidden></b>{% endif %}</a>
+            {%- for aba, nome, icone in [('conversas', 'Conversas', 'message-circle'), ('modelos', 'Modelos', 'file-text'), ('listas', 'Listas', 'users'), ('disparos', 'Disparos', 'megaphone'), ('ia', 'Atendimento por IA', 'sparkles'), ('conexao', 'Conexão', 'plug'), ('conta', 'Conta', 'user')] %}
+            <a href="{{ url_for('wa.pagina') }}#{{ aba }}" data-wa-aba="{{ aba }}" title="{{ nome }}"{% if aba in ['listas', 'disparos', 'ia', 'conexao'] %} hidden{% endif %}>{{ ic(icone) }}<span class="esc">{{ nome }}</span>{% if aba == 'conversas' %}<b class="v2-conta-n esc" data-wa-nao-lidas hidden></b>{% endif %}</a>
             {%- endfor %}
         </nav>
         <div class="v2-pe">

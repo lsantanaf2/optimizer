@@ -206,6 +206,7 @@ _PERTENCE = {
                    WHERE t.id = %s AND c.org_id = %s""",
     'campanha': """SELECT 1 AS x FROM wa_campanhas t JOIN wa_contas c ON c.id = t.conta_id
                    WHERE t.id = %s AND c.org_id = %s""",
+    'lista': 'SELECT 1 AS x FROM wa_listas WHERE id = %s AND org_id = %s',
 }
 
 

@@ -17,7 +17,7 @@ TABELAS = ('wa_contas', 'wa_contatos', 'wa_mensagens', 'wa_templates',
            'wa_campanhas', 'wa_campanha_envios',
            'wa_orgs', 'wa_membros', 'wa_convites', 'wa_pagamentos',
            'wa_ia_config', 'wa_ia_agentes', 'wa_ia_conhecimento', 'wa_ia_conversas',
-           'wa_ia_execucoes')
+           'wa_ia_execucoes', 'wa_listas', 'wa_lista_pessoas')
 
 DDL = (
     # Quem é dono dos números. `interna` é a casa (uma só): sem cobrança, sem
@@ -304,6 +304,39 @@ DDL = (
         criado_em      TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )""",
     "CREATE INDEX IF NOT EXISTS idx_wa_ia_execucoes ON wa_ia_execucoes (conta_id, criado_em)",
+    # Lista de pessoas que o cliente sobe para disparar. É da empresa (vale para
+    # qualquer número dela). Os totais são a conferência feita na subida.
+    """
+    CREATE TABLE IF NOT EXISTS wa_listas (
+        id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        org_id            UUID NOT NULL REFERENCES wa_orgs (id) ON DELETE CASCADE,
+        nome              TEXT NOT NULL,
+        arquivo           TEXT,
+        linhas            INTEGER NOT NULL DEFAULT 0,
+        validos           INTEGER NOT NULL DEFAULT 0,
+        brasil            INTEGER NOT NULL DEFAULT 0,
+        fora              INTEGER NOT NULL DEFAULT 0,
+        invalidos         INTEGER NOT NULL DEFAULT 0,
+        repetidos         INTEGER NOT NULL DEFAULT 0,
+        corrigidos        INTEGER NOT NULL DEFAULT 0,
+        sem_nome          INTEGER NOT NULL DEFAULT 0,
+        paises            JSONB NOT NULL DEFAULT '[]'::jsonb,
+        invalidos_amostra JSONB NOT NULL DEFAULT '[]'::jsonb,
+        criado_por        UUID,
+        criado_em         TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_wa_listas_org ON wa_listas (org_id, criado_em DESC)",
+    # `chave` é a identidade do telefone (core.chave_telefone): a mesma pessoa
+    # não entra duas vezes e casa com wa_contatos para achar quem pediu para sair.
+    """
+    CREATE TABLE IF NOT EXISTS wa_lista_pessoas (
+        lista_id  UUID NOT NULL REFERENCES wa_listas (id) ON DELETE CASCADE,
+        chave     TEXT NOT NULL,
+        wa_id     TEXT NOT NULL,
+        nome      TEXT,
+        pais      TEXT,
+        PRIMARY KEY (lista_id, chave)
+    )""",
 ) + tuple(f'ALTER TABLE {t} ENABLE ROW LEVEL SECURITY' for t in TABELAS)
 
 
