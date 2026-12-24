@@ -88,6 +88,7 @@ body.v2 .v2-menu a.on .i{color:var(--teal)}body.v2 .v2-menu a.on[data-tela="What
 .v2-jan li small{margin-left:auto;max-width:45%;font-size:13px;color:var(--fraco);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .v2-jan .i{color:var(--fraco)}.v2-nada{padding:18px;color:var(--fraco)}
 .v2-jan .grupo{display:flex;align-items:center;gap:10px;min-height:38px;padding:12px 12px 4px;font-weight:600;font-size:14px;color:var(--fraco)}.v2-jan .grupo button{margin-left:auto}
+.v2-jan li.grupo>.txt{width:auto;min-height:0;flex:none;color:var(--teal)}
 .v2-jan .ord{flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--claro);color:#fff;font-size:13px;font-weight:700}
 .v2-jan .aqui{background:var(--alto)}.v2-jan .aqui .ord{background:var(--teal);color:var(--no-botao)}
 .v2-jan .txt{border:0;background:none;padding:6px 8px;border-radius:7px;color:var(--teal);font:600 14px var(--c);cursor:pointer}.v2-jan .txt:hover{background:var(--alto)}
