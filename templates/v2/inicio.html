@@ -1,0 +1,107 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% block title %}Início · Optimizer{% endblock %}
+{% block tela %}
+<section class="faixa">
+    <div class="linha entre"><h1 id="data"></h1><button type="button" class="b" id="atualizar">{{ ic('refresh-cw', 'p') }}<span>Atualizar</span></button></div>
+    <dl class="hoje" id="hoje"><div><dt>Investido hoje</dt><dd>…<small>Lendo as contas na Meta</small></dd></div></dl>
+    <svg class="curva" id="curva" viewBox="0 0 1000 150" preserveAspectRatio="none" role="img" aria-label="Investimento acumulado de hoje comparado com o de ontem"></svg>
+    <div class="rod" id="rod"></div>
+</section>
+<div class="duas">
+    <section>
+        <div class="sec-t"><h2>Contas agora</h2><span class="fraco" id="hora" style="font-size:14px"></span></div>
+        <div id="contas"><div class="osso"><i></i><i></i><i></i><i></i></div></div>
+    </section>
+    <aside><h2 style="margin-bottom:18px">Precisa de você</h2><div id="pendencias" class="fraco">Conferindo…</div></aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+    const $ = id => document.getElementById(id), esc = _escHtml;
+    const nf = d => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+    const F0 = nf(0), F2 = nf(2), rs = v => 'R$\u00a0' + F2.format(v), rs0 = v => 'R$\u00a0' + F0.format(v);
+    const soma = a => a.reduce((t, v) => t + v, 0);
+    const vendas = n => n === 1 ? '1 venda' : F0.format(n) + ' vendas';
+    const dia = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' }).replace('-feira', '');
+    $('data').textContent = dia[0].toUpperCase() + dia.slice(1);
+
+    let contasLidas = null, pend = null;
+
+    function faixa(d) {
+        const c = d.contas.filter(x => x.moeda === 'BRL'), fora = d.contas.length - c.length;
+        const hoje = Array.from({ length: 24 }, (_, h) => soma(c.map(x => x.hoje[h]))), ontem = Array.from({ length: 24 }, (_, h) => soma(c.map(x => x.ontem[h])));
+        const g = soma(hoje), v = soma(c.map(x => x.vendas)), og = soma(ontem.slice(0, d.hora + 1)), ov = soma(c.map(x => x.vendas_ontem_ate_agora));
+        const dif = og ? (g / og - 1) * 100 : null;
+        const ativas = d.contas.filter(x => soma(x.hoje) > 0).length;
+        $('hoje').innerHTML = `<div><dt>Investido hoje</dt><dd>${rs0(g)}<small>${dif == null ? 'Sem gasto ontem para comparar' : Math.abs(dif) < 1 ? 'Igual a ontem até esta hora' : `${F0.format(Math.abs(dif))}% ${dif < 0 ? 'abaixo' : 'acima'} de ontem até esta hora`}</small></dd></div>
+            <div><dt>Vendas</dt><dd>${F0.format(v)}<small>Ontem, até esta hora: ${F0.format(ov)}</small></dd></div>
+            <div><dt>CAC médio</dt><dd>${v ? rs(g / v) : '—'}<small>${ativas} ${ativas === 1 ? 'conta com gasto' : 'contas com gasto'} hoje</small></dd></div>`;
+        const acum = a => a.map((_, i) => soma(a.slice(0, i + 1))), H = acum(hoje).slice(0, d.hora + 1), O = acum(ontem), M = Math.max(O[23], H.at(-1), 1);
+        const traco = a => 'M' + a.map((y, i) => `${(i / 23 * 1000).toFixed(1)} ${(146 - y / M * 128).toFixed(1)}`).join('L');
+        $('curva').innerHTML = `<path d="${traco(O)}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="2" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>
+            <path d="${traco(H)}L${(d.hora / 23 * 1000).toFixed(1)} 150L0 150z" fill="#fff" fill-opacity=".16"/><path d="${traco(H)}" fill="none" stroke="#fff" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
+        $('rod').innerHTML = `<span>0h</span><span>Linha cheia: hoje. Tracejada: ontem, que fechou em ${rs0(O[23])}.${fora ? ` ${fora} ${fora === 1 ? 'conta em outra moeda ficou' : 'contas em outra moeda ficaram'} fora da soma.` : ''}</span><span>23h</span>`;
+    }
+
+    // Mesmas faixas de cor da Turbinada
+    function cor(x) {
+        if (!x.v) return x.r >= 1.25 ? '#b0243f' : x.r >= 1 ? '#d98a3f' : '#dfc04a';
+        return x.r < .93 ? '#2fa368' : x.r < 1.07 ? '#8f97b8' : x.r < 1.25 ? '#d98a3f' : '#d0454f';
+    }
+    function contas(d) {
+        const l = d.contas.filter(x => soma(x.hoje) > 0).map(x => {
+            const g = soma(x.hoje), v = x.vendas;
+            return { ...x, g, v, r: x.cac ? (v ? g / v : g) / x.cac : null, m: x.moeda === 'BRL' ? rs : y => x.moeda + '\u00a0' + F2.format(y) };
+        });
+        $('contas').innerHTML = !l.length ? '<p class="vazio">Nenhuma conta gastou hoje.</p>' : `<div class="rola"><table><thead><tr><th>Conta</th><th class="n">Gasto hoje</th><th class="n">Vendas</th><th class="n">CAC</th><th style="padding-left:14px">Perto do CAC máximo</th><th class="n">Máximo</th></tr></thead><tbody>${l.map(x =>
+            `<tr class="ir" data-ir="/account/act_${esc(x.id)}/turbinada"><td><a href="/account/act_${esc(x.id)}/turbinada">${esc(x.nome)}</a></td><td class="n">${x.m(x.g)}</td><td class="n">${x.v || '<span class="fraco">0</span>'}</td><td class="n">${x.v ? `<b>${x.m(x.g / x.v)}</b>` : '<span class="fraco">sem venda</span>'}</td><td style="padding-left:14px">${x.r == null ? '<span class="fraco">sem CAC máximo salvo</span>' : `<div class="meta-cac"><i style="width:${Math.min(100, x.r * 50)}%;background:${cor(x)}"></i><u></u></div>`}</td><td class="n">${x.cac ? x.m(x.cac) : '—'}</td></tr>`).join('')}</tbody></table></div>
+            <p class="nota">O traço claro marca o CAC máximo da conta. Sem venda, a barra mostra o gasto. Os valores incluem o imposto da Meta, como na Turbinada.${d.sem_acesso ? ` ${d.sem_acesso} ${d.sem_acesso === 1 ? 'conta não pôde ser lida' : 'contas não puderam ser lidas'}.` : ''}</p>`;
+    }
+
+    function pendencias() {
+        if (!pend) return;
+        const l = [];
+        const add = (icone, classe, t, s, href) => l.push(`<a class="tarefa" href="${href}"><span class="${classe}">${ic(icone)}</span><span><b>${esc(t)}</b><span>${esc(s)}</span></span></a>`);
+        const tempo = m => m < 60 ? `há ${m} min` : m < 2880 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`;
+        (contasLidas?.contas || []).forEach(x => {
+            const g = soma(x.hoje);
+            if (x.cac && !x.vendas && g >= x.cac * 1.25) add('circle-alert', 'ruim', `${x.nome} gastou ${rs(g)} hoje sem vender`, `O CAC máximo da conta é ${rs(x.cac)}`, `/account/act_${x.id}/turbinada`);
+        });
+        pend.leads.forEach(x => add('circle-alert', x.minutos > pend.prazo_min ? 'ruim' : 'alerta', `${x.nome || 'Lead sem nome'} espera o primeiro contato`, `Entrou ${tempo(x.minutos)}`, `/crm?lead=${x.id}`));
+        if (pend.leads_total > pend.leads.length) add('circle-alert', 'ruim', `Mais ${pend.leads_total - pend.leads.length} leads sem primeiro contato`, 'Abrir o CRM', '/crm');
+        const TIPO = { call: 'Reunião', recontato: 'Retomar contato', follow_up: 'Follow-up', outro: 'Tarefa' };
+        pend.tarefas.forEach(x => add('clock', x.venceu ? 'ruim' : 'alerta', `${TIPO[x.tipo] || 'Tarefa'}: ${x.nome || 'lead sem nome'}`, `${x.de_hoje ? 'Hoje às ' + x.quando.slice(6) : (x.venceu ? 'Venceu em ' : 'Em ') + x.quando.slice(0, 5)}${x.texto ? ', ' + x.texto : ''}`, `/crm?lead=${x.lead}`));
+        if (pend.tarefas_total > pend.tarefas.length) add('clock', 'alerta', `Mais ${pend.tarefas_total - pend.tarefas.length} tarefas até hoje`, 'Abrir o CRM', '/crm');
+        if (pend.falhas_envio) add('triangle-alert', 'alerta', `${pend.falhas_envio} ${pend.falhas_envio === 1 ? 'envio falhou' : 'envios falharam'} nos últimos 2 dias`, 'Ver o histórico', '/account/history');
+        if (pend.meta_vence) add('key-round', 'alerta', pend.meta_vence.dias > 1 ? `O acesso da Meta vence em ${pend.meta_vence.dias} dias` : 'O acesso da Meta vence hoje', `Reconecte antes de ${pend.meta_vence.dia}`, '/account/profile');
+        $('pendencias').className = '';
+        $('pendencias').innerHTML = l.join('') || '<p class="fraco">Nada esperando agora.</p>';
+    }
+
+    async function ler(forcar) {
+        const b = $('atualizar');
+        b.disabled = true; b.lastElementChild.textContent = 'Lendo a Meta';
+        try {
+            const r = await fetch('/api/inicio/contas' + (forcar ? '?forcar=1' : '')), d = await r.json();
+            if (d.error) throw new Error(d.error);
+            contasLidas = d; faixa(d); contas(d); pendencias();
+            $('hora').textContent = 'Dados das ' + new Date(d.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+            if (d.aviso) mostrarToast('⚠️ Meta: ' + d.aviso);
+        } catch (e) {
+            if (!contasLidas) {
+                $('hoje').innerHTML = '<div><dt>Investido hoje</dt><dd>—<small>Não deu para ler a Meta agora</small></dd></div>';
+                $('contas').innerHTML = `<p class="vazio">Não deu para ler as contas: ${esc(e.message)}</p>`;
+            } else mostrarToast('❌ ' + e.message);
+        }
+        b.disabled = false; b.lastElementChild.textContent = 'Atualizar';
+    }
+    $('atualizar').onclick = () => ler(true);
+    $('contas').addEventListener('click', e => { const l = e.target.closest('[data-ir]'); if (l && !e.target.closest('a')) location.href = l.dataset.ir; });
+    fetch('/api/inicio/pendencias').then(r => r.json()).then(d => { if (d.error) throw 0; pend = d; pendencias(); })
+        .catch(() => { $('pendencias').textContent = 'Não deu para conferir as pendências.'; });
+    ler(false);
+})();
+</script>
+{% endblock %}

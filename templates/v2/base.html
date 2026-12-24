@@ -1,0 +1,89 @@
+{#- Casca da versão nova. Tela refeita estende v2/nativa.html; tela antiga cai
+    aqui pelo próprio {% extends "base.html" %} (ver modules/visual_v2.py). -#}
+{%- from "v2/pecas.html" import ic -%}
+{%- set conta_id = session.get('account_id') -%}
+{%- set ep = request.endpoint or '' -%}
+{%- macro item(tela, nome, icone, href, ativo, pede=False) -%}
+<a href="{{ href }}" data-tela="{{ nome }}" data-icone="{{ icone }}" title="{{ nome }}"{% if pede and not conta_id %} data-pede-conta="{{ tela }}" data-nome="{{ nome }}"{% endif %}{% if ativo %} class="on" aria-current="page"{% endif %}>{{ ic(icone) }}<span class="esc">{{ nome }}</span></a>
+{%- endmacro -%}
+{%- macro da_conta(tela, nome, icone, rota, ativo) -%}
+{{ item(tela, nome, icone, url_for(rota, account_id=conta_id) if conta_id else url_for('listar_contas', next=tela), ativo or destino == tela, True) }}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Optimizer{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Nunito+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    {% block estilo %}<link rel="stylesheet" href="{{ url_for('static', filename='style.css', v=version) }}">{% endblock %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='v2/casca.css', v=version) }}">
+    <script>
+        // Escape de HTML para texto que vem de fora (nome de campanha/conta/BM da
+        // Meta, UTM e respostas de lead). No <head> para valer em qualquer script.
+        function _escHtml(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+        try { if (localStorage.getItem('v2-menu') === 'fino') document.documentElement.classList.add('v2-fino'); } catch (e) { }
+    </script>
+</head>
+<body class="v2">
+{% include 'v2/icones.html' %}
+<div class="v2-app">
+    {% if not client_mode %}
+    <aside class="v2-menu" id="v2-menu">
+        <a class="v2-marca" href="{{ url_for('visual.inicio') }}"><img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt="SK"><span class="esc">Optimizer</span></a>
+        <button type="button" class="v2-buscar" data-v2="busca" title="Buscar tela ou conta (Ctrl K)">{{ ic('search', 'p') }}<span class="esc">Buscar</span><kbd class="esc">Ctrl K</kbd></button>
+        <nav aria-label="Menu">
+            {{ item('inicio', 'Início', 'house', url_for('visual.inicio'), ep == 'visual.inicio') }}
+            <h4>Anúncios</h4>
+            <button type="button" class="v2-conta" data-v2="contas" title="Trocar de conta">
+                {{ ic('briefcase') }}
+                <span class="esc"><b>{{ (session.get('account_name') or 'Conta sem nome') if conta_id else 'Escolher conta' }}</b>{% if conta_id %}<small>{{ conta_id }}</small>{% endif %}</span>
+                {{ ic('chevrons-up-down', 'p esc') }}
+            </button>
+            {{ da_conta('turbinada', 'Turbinada', 'gauge', 'optimization.turbinada_page', ep == 'optimization.turbinada_page') }}
+            {{ da_conta('otimizar', 'Otimizar', 'sliders-horizontal', 'optimization.otimizar_campanhas', ep == 'optimization.otimizar_campanhas') }}
+            {{ da_conta('anuncios', 'Anúncios', 'clapperboard', 'anuncios.anuncios_page', ep == 'anuncios.anuncios_page') }}
+            {{ da_conta('criativos', 'Criar anúncios', 'circle-plus', 'listar_campanhas', ep in ['listar_campanhas', 'setup_campanha']) }}
+            {{ item('subir', 'Subir criativos', 'upload', url_for('biblioteca.pagina'), ep == 'biblioteca.pagina') }}
+            <h4>Clientes</h4>
+            {{ item('dashes', 'Dashes', 'chart-column', url_for('dash.dash_list'), ep == 'dash.dash_list') }}
+            {{ item('crm', 'CRM', 'kanban', url_for('crm.crm_page'), ep.startswith('crm.')) }}
+            {{ item('whatsapp', 'WhatsApp', 'message-circle', url_for('wa.pagina'), ep.startswith('wa.')) }}
+            <h4>Ferramentas</h4>
+            {{ item('instagram', 'Baixar do Instagram', 'download', url_for('instagram_dl.instagram_downloader_page'), ep == 'instagram_dl.instagram_downloader_page') }}
+            {{ item('visitor', 'Visitor API', 'globe', url_for('visitor_api.visitor_page'), ep.startswith('visitor_api.')) }}
+            {{ item('google', 'Google Ads', 'badge-dollar-sign', url_for('google_ads_test_page'), ep == 'google_ads_test_page') }}
+        </nav>
+        <div class="v2-pe">
+            <form method="post" action="{{ url_for('visual.trocar') }}">
+                <input type="hidden" name="versao" value="1">
+                <input type="hidden" name="voltar" value="{{ request.full_path }}">
+                <button type="submit" title="Voltar para a versão antiga">{{ ic('undo-2') }}<span class="esc">Voltar para a antiga</span></button>
+            </form>
+            <a href="{{ url_for('auth.account_profile') }}" title="Minha conta"{% if ep == 'auth.account_profile' %} class="on"{% endif %} data-tela="Minha conta" data-icone="user">{{ ic('user') }}<span class="esc">Minha conta</span></a>
+            <a href="{{ url_for('logout') }}" title="Sair">{{ ic('log-out') }}<span class="esc">Sair</span></a>
+            <div class="v2-rodape"><span class="esc">{{ version }}</span><button type="button" data-v2="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{{ ic('panel-left-close') }}</button></div>
+        </div>
+    </aside>
+    {% endif %}
+    <div class="v2-lado">
+        {% if not client_mode %}
+        <div class="v2-movel"><button type="button" data-v2="menu" aria-label="Abrir o menu">{{ ic('menu') }}</button><img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt=""><span>Optimizer</span><button type="button" data-v2="busca" aria-label="Buscar">{{ ic('search') }}</button></div>
+        {% endif %}
+        {% block corpo %}
+        <main class="main-content">
+            <div class="topbar"><div class="breadcrumb">{% block breadcrumb %}{% endblock %}</div></div>
+            <div class="container">{% block content %}{% endblock %}</div>
+        </main>
+        {% endblock %}
+    </div>
+</div>
+<div id="v2-cima"></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="{{ url_for('static', filename='v2/casca.js', v=version) }}"></script>
+<!-- Upload Manager Global (Service Worker + painel flutuante) -->
+<script src="{{ url_for('static', filename='upload-manager.js', v=version) }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

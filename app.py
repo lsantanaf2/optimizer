@@ -37,6 +37,10 @@ if _missing:
     print("   Use: docker run ... -e APP_ID=<valor> -e APP_SECRET=<valor> ...")
 
 app = Flask(__name__, static_folder='static')
+# Troca o template antigo pelo refeito para quem ligou a versão nova. Antes de
+# qualquer uso do jinja_env, que é criado uma vez só.
+from modules import visual_v2
+app.jinja_environment = visual_v2.Ambiente
 app.secret_key = os.getenv('FLASK_SECRET_KEY') or os.urandom(32)
 
 # Cookie seguro, checagem de origem dos POSTs, cabeçalhos e limpeza de token
@@ -99,6 +103,8 @@ app.register_blueprint(crm_bp)
 from modules.visitor_api import visitor_api_bp
 app.register_blueprint(visitor_api_bp)
 
+app.register_blueprint(visual_v2.visual_bp)
+
 from modules.lead_corretor import lead_corretor_bp
 app.register_blueprint(lead_corretor_bp)
 
@@ -122,7 +128,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.129.1"
+VERSION = "v2.130.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -196,6 +202,11 @@ def ensure_db():
                     ADD COLUMN IF NOT EXISTS escopo text""")
         except Exception as e:
             print(f"🚨 Migração do segundo fator falhou — login vai quebrar: {e}")
+        # Ver database/migrations/2026-12-24-visual-v2.sql.
+        try:
+            execute("ALTER TABLE app_users ADD COLUMN IF NOT EXISTS visual_v2 boolean NOT NULL DEFAULT false")
+        except Exception as e:
+            print(f"⚠️ Migração do visual V2 falhou (não-fatal): {e}")
         # Migrações idempotentes (CREATE/ALTER IF NOT EXISTS — seguras em 4 workers)
         try:
             execute("""
@@ -314,7 +325,8 @@ def barrar_sessao_sem_acesso():
 
 @app.context_processor
 def inject_version():
-    return dict(version=VERSION, so_whatsapp=bool(session.get('user_id')) and so_whatsapp())
+    return dict(version=VERSION, so_whatsapp=bool(session.get('user_id')) and so_whatsapp(),
+                pode_v2=visual_v2.pode_usar())
 
 @app.after_request
 def add_no_cache_headers(response):
@@ -463,6 +475,8 @@ def index():
     if token:
         try:
             inicializar_api(token)
+            if visual_v2.ligada():
+                return redirect(url_for('visual.inicio'))
             if not session.get('account_id'):
                 return redirect(url_for('listar_contas'))
             return redirect(url_for('listar_campanhas', account_id=session.get('account_id')))

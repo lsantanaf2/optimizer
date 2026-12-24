@@ -1,0 +1,21 @@
+{%- macro ic(nome, cls='') -%}<svg class="i {{ cls }}" aria-hidden="true"><use href="#i-{{ nome }}"/></svg>{%- endmacro -%}
+{#- Seletor de datas. Os ids e classes drp-* são os que partes/*_logica.html usa. -#}
+{%- macro periodo(presets) -%}
+<div class="drp-wrap" id="drp-wrap">
+    <button type="button" class="b drp-trigger" id="drp-trigger" onclick="toggleDatePicker()">{{ ic('calendar', 'p') }}<span id="drp-label">Últimos 7 dias</span>{{ ic('chevron-down', 'p') }}</button>
+    <div class="drp-dropdown" id="drp-dropdown" onclick="event.stopPropagation()"><div class="drp-body">
+        <div class="drp-presets">
+            {%- for chave, nome in presets %}
+            <label class="drp-preset" data-preset="{{ chave }}"><input type="radio" name="drp" value="{{ chave }}">{{ nome }}</label>
+            {%- endfor %}
+        </div>
+        <div class="drp-cal-area">
+            <div class="drp-cals"><div class="drp-cal" id="drp-cal-left"></div><div class="drp-cal" id="drp-cal-right"></div></div>
+            <div class="drp-inline-footer">
+                <div class="drp-footer-dates"><input class="drp-date-input" id="drp-since-display" readonly placeholder="Data inicial" aria-label="Data inicial"><span class="fraco">a</span><input class="drp-date-input" id="drp-until-display" readonly placeholder="Data final" aria-label="Data final"></div>
+                <div class="drp-footer-btns"><button type="button" class="b leve" onclick="cancelDatePicker()">Cancelar</button><button type="button" class="b vai" onclick="applyDatePicker()">Aplicar</button></div>
+            </div>
+        </div>
+    </div></div>
+</div>
+{%- endmacro -%}

@@ -1,0 +1,71 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic, periodo %}
+{% block title %}Anúncios · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Anúncios</h1><div class="acoes">
+    <label class="campo">CPA alvo <input type="number" id="cpa-alvo" value="{{ cac_max }}" step="1" min="0" oninput="renderTable()"></label>
+    <label class="chave"><input type="checkbox" id="only-active" onchange="renderTable()">Só com ativo</label>
+    <label class="chave" title="Desligado: valores iguais aos do Gerenciador de Anúncios. Ligado: gasto e CPA com o imposto que a Meta cobra por fora."><input type="checkbox" id="com-imposto" onchange="trocarImposto()">Com imposto ({{ imposto_pct }}%)</label>
+    {{ periodo([('today', 'Hoje'), ('yesterday', 'Ontem'), ('last_3d', '3 dias'), ('last_7d', '7 dias'), ('last_14d', '14 dias'), ('last_30d', '30 dias'), ('this_month', 'Este mês'), ('last_month', 'Mês passado'), ('custom', 'Personalizado')]) }}
+    <button type="button" class="b" onclick="loadData()">{{ ic('refresh-cw', 'p') }}Atualizar</button>
+</div>
+<p>Cada linha soma os anúncios que usam o mesmo nome. Os que têm anúncio ativo vêm primeiro. <span id="ads-count"></span></p></div>
+<div id="ads-loading"><div class="osso" style="width:100%"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="vazio" id="ads-error" style="display:none;justify-content:center"><span id="ads-error-msg"></span></div>
+<div class="rola alta" id="ads-table-wrap"><table id="ads-table" style="display:none"><thead id="ads-thead"></thead><tbody id="ads-tbody"></tbody></table></div>
+<div class="cx-veu janela" id="kill-modal"><div class="cx" role="dialog" aria-modal="true" aria-label="Pausar anúncio">
+    <h2>Pausar na Meta?</h2><div id="kill-modal-body"></div>
+    <div class="pe"><button type="button" class="b btn-modal-cancel" onclick="closeKillModal()">Cancelar</button><button type="button" class="b perigo cheio" id="kill-confirm-btn" onclick="confirmKill()">Pausar</button></div>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/anuncios_logica.html' %}
+
+    // ===================== VISUAL DA VERSÃO NOVA =====================
+    // Só desenho: no mesmo <script>, estas valem no lugar das de mesmo nome acima.
+    function fmtPct(v) { return v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%'; }
+    function renderTable() {
+        const alvo = parseFloat(document.getElementById('cpa-alvo').value) || null;
+        let data = consolidate(rawData);
+        // O que está aberto fica na tela e no lugar, mesmo ao pausar o último ativo
+        if (document.getElementById('only-active').checked) data = data.filter(d => d.ativos || d.ad_name === nomeAberto);
+        const noTopo = d => d.ativos > 0 || (d.ad_name === nomeAberto && abertoEraAtivo), porColuna = comparar(sortKey);
+        data.sort((a, b) => (sortKey === 'ativos' ? 0 : noTopo(b) - noTopo(a)) || porColuna(a, b));
+        const max = Math.max(...data.map(d => d.spend), .01);
+
+        document.getElementById('ads-thead').innerHTML = `<tr>${[['ad_name', 'Criativo'], ['ativos', 'Situação'], ['spend', 'Gasto'], ['impressions', 'Impressões'], ['purchases', 'Compras'], ['cpa', 'CPA'], ['ctr', 'CTR'], ['hook_rate', 'Hook rate'], ['hold_rate', 'Hold rate']].map(([k, t], i) =>
+            `<th class="${i > 2 ? 'n' : ''}"${k === 'spend' ? ' style="width:20%"' : ''}><button type="button" class="ord${sortKey === k ? ' on' : ''}${sortKey === k && sortAsc ? ' sobe' : ''}" onclick="sortBy('${k}')">${t}</button></th>`).join('')}<th></th></tr>`;
+        const cels = (x, on) => `<td>${`<div class="bar"><div class="trilho"><i style="width:${Math.max(x.spend ? 1 : 0, x.spend / max * 100)}%;${on ? '' : 'background:var(--apagado)'}"></i></div><span>${fmtR(x.spend)}</span></div>`}</td>
+            <td class="n">${fmtN(x.impressions)}</td><td class="n">${fmtN(x.purchases)}</td>
+            <td class="n ${x.cpa > 0 && alvo != null ? (x.cpa <= alvo ? 'cpa-ok' : 'cpa-bad') : ''}">${fmtR(x.cpa)}</td>
+            <td class="n">${fmtPct(x.ctr)}</td><td class="n">${fmtPct(x.hook_rate)}</td><td class="n">${fmtPct(x.hold_rate)}</td>`;
+        const EST = { ativos: 'ok', pausados: '', outros: 'at' };
+
+        let html = '';
+        for (const g of data) {
+            const nome = _escHtml(g.ad_name), aberto = g.ad_name === nomeAberto, total = g.itens.length;
+            html += `<tr class="linha-criativo${aberto ? ' aberta' : ''}" data-nome="${nome}"><td class="td-name" title="${nome}">${ic(aberto ? 'chevron-down' : 'chevron-right', 'p')}${nome}</td>
+                <td><span class="est ${g.ativos ? 'ok' : g.outros ? 'at' : ''}">${g.ativos ? `${g.ativos} de ${total} ${total === 1 ? 'ativo' : 'ativos'}` : g.outros ? 'Conferir' : 'Pausado'}</span></td>${cels(g, g.ativos)}
+                <td class="n">${aberto && g.ativos ? `<button type="button" class="b perigo btn-kill btn-pausar-todos">Pausar todos (${g.ativos})</button>` : `<button type="button" class="b leve btn-analisar">${aberto ? 'Fechar' : 'Analisar'}</button>`}</td></tr>`;
+            if (!aberto) continue;
+            const ordem = comparar(['ad_name', 'ativos'].includes(sortKey) ? 'spend' : sortKey);
+            for (const x of g.itens.map(comMetricas).sort((a, b) => (b.effective_status === 'ACTIVE') - (a.effective_status === 'ACTIVE') || ordem(a, b))) {
+                const on = x.effective_status === 'ACTIVE';
+                html += `<tr class="linha-conjunto"><td class="td-name">${_escHtml(x.adset_name || 'Conjunto sem nome')}<div class="linha-campanha">${_escHtml(x.campaign_name)}</div></td>
+                    <td><span class="est ${EST[grupoDaSituacao(x.effective_status)]}">${SITUACAO[x.effective_status] || 'Sem resposta'}</span></td>${cels(x, on)}
+                    <td class="n">${on ? `<button type="button" class="b btn-kill" data-ad="${_escHtml(x.ad_id)}">Pausar</button>` : ''}</td></tr>`;
+            }
+        }
+        document.getElementById('ads-tbody').innerHTML = html || '<tr><td colspan="10"><p class="vazio">Nenhum anúncio com gasto no período.</p></td></tr>';
+        document.getElementById('ads-loading').style.display = 'none';
+        document.getElementById('ads-table').style.display = 'table';
+        document.getElementById('ads-count').textContent = `${data.length} ${data.length === 1 ? 'criativo' : 'criativos'} no período.`;
+    }
+    // A linha inteira abre e fecha; nome e botões já são tratados pela lógica
+    document.getElementById('ads-tbody').addEventListener('click', e => {
+        const l = e.target.closest('.linha-criativo');
+        if (l && !e.target.closest('.btn-kill, .btn-analisar, .td-name') && !String(getSelection())) alternar(l);
+    });
+</script>
+{% endblock %}

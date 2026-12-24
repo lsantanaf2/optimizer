@@ -1,0 +1,222 @@
+    // ===================== VISUAL DA VERSÃO NOVA =====================
+    // Só desenho. Carga, verba, status e períodos são de partes/turbinada_logica.html.
+    function reais(v) { return 'R$\u00a0' + formatBRL(v); }
+    function reais0(v) { return 'R$\u00a0' + (v < 10 ? formatBRL(v) : Math.round(v).toLocaleString('pt-BR')); }
+    function rotulo(p) { const t = p.label.toLowerCase(); return t[0].toUpperCase() + t.slice(1); }
+
+    function renderPills() {
+        document.getElementById('period-pills-container').innerHTML = columnPeriods.map(p =>
+            `<span class="pil">${rotulo(p)}<button type="button" onclick="removePeriod(${p.id})" aria-label="Tirar ${rotulo(p)}">${ic('x', 'p')}</button></span>`).join('');
+        document.getElementById('period-sugestoes').innerHTML = SUGESTOES.filter(k => !columnPeriods.some(p => p.key === k))
+            .map(k => `<button type="button" class="pil falta" onclick="addPresetPeriod('${k}')">${ic('plus', 'p')}${rotulo(PRESET_DEFS[k])}</button>`).join('');
+        let sobrou = 0;
+        document.querySelectorAll('#period-menu .period-menu-item').forEach(b => {
+            const naTela = columnPeriods.some(p => p.key === b.dataset.preset);
+            b.style.display = naTela ? 'none' : '';
+            if (!naTela) sobrou++;
+        });
+        document.getElementById('period-menu-vazio').style.display = sobrou ? 'none' : '';
+    }
+
+    function renderVizModesList(modes) {
+        document.getElementById('viz-modes-list').innerHTML = !modes.length ? '<span class="fraco">Nenhum modo salvo ainda.</span>' : modes.map(m =>
+            `<div class="linha" style="flex-wrap:nowrap;gap:2px"><button type="button" class="op" onclick="applyVizMode('${m.id}')">${escapeHtml(m.mode_name)}</button><button type="button" class="b ico leve" onclick="deleteVizMode('${m.id}', this)" title="Remover" aria-label="Remover ${escapeHtml(m.mode_name)}">${ic('trash-2', 'p')}</button></div>`).join('');
+    }
+
+    function desenharRegras() {
+        const y = parseFloat(document.getElementById('cac-y').value), painel = document.getElementById('regras-painel');
+        if (!(y > 0)) { painel.innerHTML = '<h3>Regras das cores</h3>Preencha o CAC máximo para ver as faixas.'; return; }
+        const r = f => reais(Math.round(y * f * 100) / 100), ate = f => reais(Math.round(y * f * 100) / 100 - .01);
+        painel.innerHTML = '<h3>Regras das cores</h3>' + [
+            ['f0', 'Vinho', `Sem venda e gasto de ${r(LIMITE_VERMELHO)} ou mais`],
+            ['f1', 'Vermelho', `CAC de ${r(LIMITE_VERMELHO)} ou mais`],
+            ['f2', 'Laranja', `CAC de ${r(LIMITE_CINZA)} a ${ate(LIMITE_VERMELHO)}, ou sem venda com gasto de ${r(1)} a ${ate(LIMITE_VERMELHO)}`],
+            ['f3', 'Amarelo', `Sem venda e gasto abaixo de ${r(1)}`],
+            ['f4', 'Cinza', `CAC de ${r(LIMITE_VERDE_CLARO)} a ${ate(LIMITE_CINZA)}, no alvo`],
+            ['f5', 'Verde claro', `CAC de ${r(LIMITE_VERDE)} a ${ate(LIMITE_VERDE_CLARO)}`],
+            ['f6', 'Verde', `CAC abaixo de ${r(LIMITE_VERDE)}`],
+        ].map(([c, n, t]) => `<div class="regra"><i class="${c}">${n}</i><span>${t}</span></div>`).join('')
+            + '<p class="nota">Cada período recebe a própria cor. Os valores incluem o imposto de 12,15% da Meta.</p>';
+    }
+
+    function corDoPeriodo(pd, y) {
+        if (!(pd.spend > 0) || !(y > 0)) return '';
+        if (!pd.purchases) { const g = pd.spend / y; return g >= LIMITE_VERMELHO ? 'f0' : g >= 1 ? 'f2' : 'f3'; }
+        if (!(pd.cac > 0) || y >= 900000) return '';
+        const r = pd.cac / y;
+        return r < LIMITE_VERDE ? 'f6' : r < LIMITE_VERDE_CLARO ? 'f5' : r < LIMITE_CINZA ? 'f4' : r < LIMITE_VERMELHO ? 'f2' : 'f1';
+    }
+
+    function celula(pd, p, y, total) {
+        const cor = total ? '' : corDoPeriodo(pd, y);
+        if (pendingPeriods.has(p.key)) return '<div class="fraco">…</div>';
+        if (!(pd.spend > 0) && !pd.purchases) return `<div>${falharam.has(p.key) ? '?' : '—'}</div>`;
+        const v = pd.purchases, cac = pd.cac;
+        if (V2.modo === 'col') return `<div class="${cor}"><span>${formatBRL(pd.spend)}</span><span>${v || '—'}</span><strong>${cac != null ? formatBRL(cac) : '—'}</strong></div>`;
+        return `<div class="${cor}" title="${reais(pd.spend)} gastos, ${v ? v + (v === 1 ? ' venda' : ' vendas') : 'sem venda'}"><strong>${cac != null ? reais(cac) : 'sem venda'}</strong><span>${reais0(pd.spend)}${v ? ' · ' + v : ''}</span></div>`;
+    }
+
+    // Guarda o que estava marcado e digitado: a tabela é refeita a cada período
+    // que chega, e cada visão (nível + pais) tem o seu.
+    function guardarTela() {
+        if (!V2.visao) return;
+        const m = V2.marcas[V2.visao] ||= new Set(), d = V2.verbas[V2.visao] ||= {};
+        document.querySelectorAll('#turb-tbody .row-cb').forEach(c => c.checked ? m.add(c.dataset.id) : m.delete(c.dataset.id));
+        document.querySelectorAll('#turb-tbody .budget-input').forEach(i => { if (i.value !== i.dataset.original) d[i.dataset.id] = i.value; else delete d[i.dataset.id]; });
+    }
+
+    function renderTable() {
+        const tabela = document.getElementById('turb-table'), vazio = document.getElementById('turb-no-periods'), periodos = getActivePeriods();
+        guardarTela();
+        if (!periodos.length) { tabela.style.display = 'none'; vazio.style.display = 'block'; return; }
+        vazio.style.display = 'none';
+
+        let data = linhasVisiveis();
+        V2.visao = chaveVisao(false);
+        const marcas = V2.marcas[V2.visao] ||= new Set(), verbas = V2.verbas[V2.visao] ||= {};
+        const comVerba = currentLevel !== 'ad', y = parseFloat(document.getElementById('cac-y').value) || 999999;
+        document.getElementById('turb-hora').textContent = entrada ? 'Dados das ' + new Date(entrada.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+
+        // Ordem padrão: maior CAC no maior período já carregado, até a pessoa escolher
+        if (!currentSort.key || currentSort.auto || !periodos.some(p => currentSort.key.startsWith(p.key + '.'))) {
+            const tam = p => new Date(p.until) - new Date(p.since), prontos = periodos.filter(p => !pendingPeriods.has(p.key));
+            const maior = (prontos.length ? prontos : periodos).reduce((a, p) => tam(p) > tam(a) || (tam(p) === tam(a) && p.since < a.since) ? p : a);
+            currentSort = { key: maior.key + '.cac', asc: false, auto: true };
+        }
+        data.sort((a, b) => {
+            const va = getSortValue(a, currentSort.key), vb = getSortValue(b, currentSort.key);
+            return va === vb ? 0 : currentSort.asc ? va - vb : vb - va;
+        });
+
+        const ord = (p, k, t) => { const c = p.key + '.' + k, on = currentSort.key === c; return `<button type="button" class="ord${on ? ' on' : ''}${on && currentSort.asc ? ' sobe' : ''}" onclick="sortTable('${c}')">${t}</button>`; };
+        document.getElementById('turb-thead').innerHTML = `<tr><th><input type="checkbox" id="select-all" aria-label="Selecionar todos" onchange="toggleAll(this)"></th><th><span class="so">Ligado</span></th><th class="nome">Nome</th>${comVerba ? '<th>Verba por dia</th>' : ''}${periodos.map(p =>
+            `<th class="per">${rotulo(p)}${pendingPeriods.has(p.key) ? ' <span class="fraco">carregando</span>' : falharam.has(p.key) ? ' <span class="alerta">não carregou</span>' : ''}<div class="t3">${V2.modo === 'col' ? ord(p, 'spend', 'Gasto') + ord(p, 'purchases', 'Vd.') + ord(p, 'cac', 'CAC') : ord(p, 'cac', 'CAC') + ord(p, 'spend', 'Gasto') + ord(p, 'purchases', 'Vd.')}</div></th>`).join('')}</tr>`;
+
+        const abaixo = { campaign: 'adset', adset: 'ad' }[currentLevel], semDados = { spend: 0, purchases: 0, cac: null };
+        document.getElementById('turb-tbody').innerHTML = data.map((x, i) => {
+            const id = String(x.id), nome = escapeHtml(x.name), ligado = (x.ligado || x.status) === 'ACTIVE';
+            const pai = ligado && { CAMPAIGN_PAUSED: 'campanha pausada', ADSET_PAUSED: 'conjunto pausado' }[x.status];
+            let verba = '';
+            if (comVerba) {
+                const orig = x.daily_budget != null ? formatBRL(x.daily_budget) : null, novo = verbas[id];
+                verba = `<td>${orig == null ? `<span class="fraco">${x.pending_struct ? '…' : x.lifetime_budget ? reais0(x.lifetime_budget) + ' no total' : currentLevel === 'campaign' ? 'nos conjuntos' : 'na campanha'}</span>` : `<div class="budget-cell">
+                    <input type="text" inputmode="decimal" class="budget-input" aria-label="Verba por dia de ${nome}" value="${escapeHtml(novo ?? orig)}" data-original="${orig}" data-id="${id}" data-type="${currentLevel}" oninput="onBudgetEdit(this)" onchange="completarCentavos(this)">
+                    <div class="budget-fatores">${[[1.2, 'Aumentar 20%'], [1.3, 'Aumentar 30%'], [.8, 'Reduzir 20%'], [.7, 'Reduzir 30%']].map(([f, d]) => `<button type="button"${f < 1 ? ' class="reduz"' : ''} title="${d}" onclick="multiplicarVerba(this, ${f})">${String(f).replace('.', ',')}</button>`).join('')}</div>
+                    <button type="button" class="btn-save-budget" data-id="${id}" data-type="${currentLevel}" title="Publicar esta verba" aria-label="Publicar esta verba" onclick="saveBudget(this)">✓</button></div>`}</td>`;
+            }
+            return `<tr data-idx="${i}"><td><input type="checkbox" class="row-cb" aria-label="Selecionar ${nome}" data-idx="${i}" data-id="${id}"${marcas.has(id) ? ' checked' : ''} onclick="handleShiftClick(event, ${i})"></td>
+                <td><button type="button" class="toggle-status ${ligado ? 'active' : 'paused'}" data-id="${id}" title="Ligar ou pausar" aria-label="Ligar ou pausar ${nome}" onclick="toggleStatus(this, '${id}', '${currentLevel}')"></button></td>
+                <td class="nome${abaixo ? ' entity-name' : ''}" data-name="${nome}"${abaixo ? ` onclick="drillDown('${id}', this.dataset.name, '${abaixo}')"` : ''}><div>${nome}</div>${pai ? `<div class="pai-pausado">${pai}</div>` : ''}</td>${verba}
+                ${periodos.map(p => `<td class="cel">${celula(x[p.key] || semDados, p, y)}</td>`).join('')}</tr>`;
+        }).join('') || `<tr><td colspan="${3 + comVerba + periodos.length}"><p class="vazio">Nada com gasto nestes períodos.</p></td></tr>`;
+
+        document.getElementById('turb-tfoot').innerHTML = `<tr><td></td><td></td><td class="nome">Total, ${data.length} ${data.length === 1 ? 'linha' : 'linhas'}</td>${comVerba ? `<td>${reais(data.reduce((s, x) => s + (x.daily_budget || 0), 0))}</td>` : ''}${periodos.map(p => {
+            const t = data.reduce((s, x) => { const d = x[p.key]; if (d) { s.spend += d.spend || 0; s.purchases += d.purchases || 0; } return s; }, { spend: 0, purchases: 0 });
+            t.cac = t.purchases ? t.spend / t.purchases : null;
+            return `<td class="cel">${celula(t, p, y, true)}</td>`;
+        }).join('')}</tr>`;
+
+        tabela.className = 'turb ' + V2.modo;
+        tabela.style.display = 'table';
+        lastCheckboxIdx = -1;
+        document.querySelectorAll('.budget-input').forEach(i => { if (i.value !== i.dataset.original) i.parentElement.querySelector('.btn-save-budget').style.display = 'inline-block'; });
+        updateSelectAll();
+        updatePublishAllButton();
+    }
+
+    // ---------- barra de baixo: marcados e verbas a publicar ----------
+    function updatePublishAllButton() {
+        const n = getPendingBudgetChanges().length;
+        document.querySelectorAll('.budget-input').forEach(i => i.classList.toggle('mud', i.value !== i.dataset.original));
+        document.getElementById('publish-count').textContent = n;
+        document.getElementById('publish-nome').textContent = n === 1 ? 'verba alterada' : 'verbas alteradas';
+        document.getElementById('barra-pub').hidden = !n;
+        desenharBarra();
+    }
+    function marcados() { return [...document.querySelectorAll('.row-cb:checked')].map(c => c.closest('tr')); }
+    function desenharBarra() {
+        const n = marcados().length, $ = id => document.getElementById(id);
+        $('barra-sel').hidden = !n && !filtrarApenasSelecionados;
+        $('barra-n').textContent = n === 1 ? '1 marcado' : n + ' marcados';
+        $('barra-verba').hidden = currentLevel === 'ad' || !n;
+        $('barra-abrir').hidden = currentLevel === 'ad' || !n;
+        $('barra-abrir').textContent = currentLevel === 'campaign' ? 'Ver conjuntos' : 'Ver anúncios';
+        $('barra-pausar').hidden = !n;
+        $('btn-filter-selected').hidden = filtrarApenasSelecionados;
+        $('filter-token').hidden = !filtrarApenasSelecionados;
+        $('barra').hidden = $('barra-sel').hidden && $('barra-pub').hidden;
+    }
+    function toggleFilterSelected() { filtrarApenasSelecionados = !filtrarApenasSelecionados; renderTable(); }
+    function limparMarcados() {
+        document.querySelectorAll('.row-cb').forEach(c => { c.checked = false; });
+        V2.marcas[V2.visao]?.clear();
+        const refaz = filtrarApenasSelecionados;
+        filtrarApenasSelecionados = false;
+        updateSelectAll();
+        if (refaz) renderTable(); else desenharBarra();
+    }
+    function abrirMarcados() {
+        const nivel = currentLevel === 'campaign' ? 'adset' : 'ad';
+        filtrarApenasSelecionados = false;
+        switchTab(nivel, document.querySelector(`.turb-tab[data-level=${nivel}]`));
+    }
+    function verbaDosMarcados(fator) { marcados().forEach(l => { const c = l.querySelector('.budget-cell'); if (c) multiplicarVerba(c, fator); }); }
+    function desfazerVerbas() {
+        document.querySelectorAll('.budget-input').forEach(i => { i.value = i.dataset.original; i.parentElement.querySelector('.btn-save-budget').style.display = 'none'; });
+        updatePublishAllButton();
+    }
+    function pausarMarcados() {
+        const botoes = marcados().map(l => l.querySelector('.toggle-status.active')).filter(Boolean);
+        if (!botoes.length) { mostrarToast('⚠️ Os marcados já estão pausados'); return; }
+        const nivel = currentLevel, veu = document.getElementById('pausar-veu'), sim = document.getElementById('pausar-sim'), nao = document.getElementById('pausar-nao');
+        const nomes = botoes.map(b => b.closest('tr').querySelector('.nome').dataset.name);
+        document.getElementById('pausar-lista').innerHTML = `<ul>${nomes.slice(0, 12).map(n => `<li>${escapeHtml(n)}</li>`).join('')}</ul>${nomes.length > 12 ? `<p>E mais ${nomes.length - 12}.</p>` : ''}`;
+        const fechar = () => { veu.hidden = true; sim.textContent = 'Pausar'; sim.disabled = nao.disabled = false; };
+        nao.onclick = fechar;
+        veu.onclick = e => { if (e.target === veu && !nao.disabled) fechar(); };
+        sim.onclick = async () => {
+            sim.disabled = nao.disabled = true;
+            let ok = 0;
+            for (const [i, b] of botoes.entries()) {
+                sim.textContent = `Pausando ${i + 1} de ${botoes.length}`;
+                // a tabela pode ter sido refeita no meio: usa o botão que está na tela
+                const vivo = document.querySelector(`.toggle-status[data-id="${b.dataset.id}"]`) || b;
+                if (vivo.classList.contains('active')) await toggleStatus(vivo, b.dataset.id, nivel);
+                if (vivo.classList.contains('paused')) ok++;
+            }
+            fechar();
+            mostrarToast(ok === botoes.length ? `✅ ${ok} ${ok === 1 ? 'pausado' : 'pausados'}` : `⚠️ ${ok} de ${botoes.length} pausados. Os outros continuam ligados.`);
+        };
+        veu.hidden = false;
+        nao.focus();
+    }
+
+    // ---------- salvos da conta ----------
+    function renderSections() {
+        document.getElementById('preset-sections').innerHTML = ASSET_CATEGORIES.map(c => `<div class="preset"><div class="linha entre"><h3>${c.label.replace(' (Headlines)', '')} <span class="fraco">${(_currentAssets[c.key] || []).length}</span></h3><button type="button" class="b leve" onclick="showAddForm('${c.key}')">${ic('plus', 'p')}Adicionar</button></div>
+            <div id="add-form-${c.key}" style="display:none"><div class="linha" style="flex-wrap:nowrap;margin:8px 0"><input type="text" id="add-input-${c.key}" aria-label="Novo valor" style="flex:1" onkeydown="if(event.key==='Enter') addPresetItem('${c.key}', '${c.keyField}')"><button type="button" class="b vai" onclick="addPresetItem('${c.key}', '${c.keyField}')">Salvar</button></div></div>
+            <div id="items-${c.key}"></div></div>`).join('');
+        ASSET_CATEGORIES.forEach(c => renderItems(c.key, c.keyField, c.displayFn, _currentAssets[c.key] || []));
+    }
+    function renderItems(chave, campo, nome, itens) {
+        document.getElementById('items-' + chave).innerHTML = [...itens].sort((a, b) => (b.use_count || 0) - (a.use_count || 0)).map(x =>
+            `<div class="it"><span title="${escapeHtml(nome(x))}">${escapeHtml(nome(x))}</span><span class="fraco">usado ${x.use_count || 0}×</span><button type="button" data-val="${escapeHtml(x[campo] || '')}" onclick="removePresetItem('${chave}', '${campo}', this.dataset.val, this)" title="Remover" aria-label="Remover">${ic('trash-2', 'p')}</button></div>`).join('') || '<p class="fraco" style="font-size:14px">Nada salvo.</p>';
+    }
+
+    // ---------- ligações da tela ----------
+    (function () {
+        const arred = document.getElementById('arredondar'), modo = document.getElementById('modo'), tabela = document.getElementById('turb-table');
+        const pintaModo = () => modo.querySelectorAll('button').forEach(b => { b.className = b.dataset.modo === V2.modo ? 'on' : ''; b.setAttribute('aria-pressed', b.dataset.modo === V2.modo); });
+        arred.checked = arredondarVerba;
+        arred.onchange = () => trocarArredondar(arred);
+        modo.onclick = e => {
+            if (!e.target.dataset.modo) return;
+            V2.modo = e.target.dataset.modo;
+            try { localStorage.setItem('v2-turb-modo', V2.modo); } catch (e) { }
+            pintaModo();
+            if (allData.length) renderTable();
+        };
+        pintaModo();
+        tabela.addEventListener('click', desenharBarra);
+        tabela.addEventListener('change', desenharBarra);
+    })();

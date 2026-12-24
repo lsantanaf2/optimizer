@@ -1,0 +1,121 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% block title %}Turbinada{% if account_name %} · {{ account_name }}{% endif %}{% endblock %}
+{% block tela %}
+<div class="topo">
+    <h1>Turbinada</h1>
+    <div class="acoes">
+        <span id="turb-hora" title="Os dados ficam guardados por 10 minutos. Atualizar busca de novo na Meta."></span>
+        <label class="campo">CAC máximo <input type="number" id="cac-y" value="{{ '%g' % (cac_max or 150) }}" step="1" onchange="applyCAC()"></label>
+        <div class="solta regras-cores" id="regras-cores">
+            <button type="button" class="b ico" id="btn-regras-cores" title="Regras das cores" aria-label="Regras das cores" aria-expanded="false" aria-controls="regras-painel">{{ ic('palette') }}</button>
+            <div class="quadro dir" id="regras-painel" role="region" aria-label="Regras das cores"></div>
+        </div>
+        <button type="button" class="b" id="btn-open-presets" onclick="openPresetModal()" title="CAC máximo, páginas, pixels, textos e links salvos da conta">{{ ic('bookmark', 'p') }}Salvos da conta</button>
+        <button type="button" class="b ico" onclick="downloadTurbinadaMD()" title="Baixar a tabela em Markdown" aria-label="Baixar a tabela em Markdown">{{ ic('download') }}</button>
+        <button type="button" class="b" onclick="recarregar(true)">{{ ic('refresh-cw', 'p') }}Atualizar</button>
+    </div>
+</div>
+
+<div class="abas">
+    <button type="button" class="turb-tab active" data-level="campaign" onclick="switchTab('campaign', this)">Campanhas</button>
+    <button type="button" class="turb-tab" data-level="adset" onclick="switchTab('adset', this)">Conjuntos</button>
+    <button type="button" class="turb-tab" data-level="ad" onclick="switchTab('ad', this)">Anúncios</button>
+</div>
+<div class="trilha" id="turb-breadcrumb"></div>
+
+<div class="filtros">
+    <div class="linha" id="period-pills-container" style="gap:6px"></div>
+    <div class="linha" id="period-sugestoes" style="gap:6px"></div>
+    <div class="solta">
+        <button type="button" class="b leve" id="btn-add-period" onclick="togglePeriodMenu()">{{ ic('plus', 'p') }}Período</button>
+        <div class="quadro" id="period-menu" style="display:none">
+            {%- for chave, nome in [('hoje', 'Hoje'), ('ontem', 'Ontem'), ('p3d', '3 dias'), ('p7d', '7 dias'), ('p14d', '14 dias'), ('p30d', '30 dias')] %}
+            <button type="button" class="op period-menu-item" data-preset="{{ chave }}" onclick="addPresetPeriod('{{ chave }}')">{{ nome }}</button>
+            {%- endfor %}
+            <div id="period-menu-vazio" class="fraco" style="display:none;font-size:14px">Todos já estão na tela</div>
+            <hr>
+            <h3>Escolher datas</h3>
+            <div style="display:grid;gap:8px">
+                <label class="campo entre">De <input type="date" id="custom-period-start" style="width:160px"></label>
+                <label class="campo entre">Até <input type="date" id="custom-period-end" style="width:160px"></label>
+                <button type="button" class="b" onclick="addCustomPeriod()">Adicionar</button>
+            </div>
+            <hr>
+            <button type="button" class="op" onclick="resetPeriods(); closePeriodMenu()">Voltar ao padrão</button>
+            <button type="button" class="op" onclick="clearPeriods(); closePeriodMenu()">Tirar todos</button>
+        </div>
+    </div>
+    <div class="solta">
+        <button type="button" class="b leve" id="btn-viz-modes" onclick="toggleVizMenu()" title="Conjuntos de períodos salvos">{{ ic('star', 'p') }}Modos</button>
+        <div class="quadro" id="viz-modes-menu" style="display:none;width:280px">
+            <h3>Modos salvos</h3>
+            <div id="viz-modes-list" style="max-height:220px;overflow-y:auto"><span class="fraco">Carregando…</span></div>
+            <hr>
+            <div class="linha" style="flex-wrap:nowrap;gap:6px"><input type="text" id="viz-mode-name" placeholder="Nome para os períodos da tela" style="flex:1"><button type="button" class="b" onclick="saveVizMode()">Salvar</button></div>
+        </div>
+    </div>
+    <div class="fim">
+        <label class="chave" title="Os botões 1,2 1,3 0,8 e 0,7 deixam a verba de 5 em 5 reais"><input type="checkbox" id="arredondar">Arredondar verba</label>
+        <label class="chave"><input type="checkbox" id="only-active" checked onchange="filtrarAtivas()">Somente ativas</label>
+        <span class="seg" id="modo"><button type="button" data-modo="blocos">Blocos</button><button type="button" data-modo="col">Colunas</button></span>
+    </div>
+</div>
+
+<div id="turb-loading"><div class="osso"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<div class="rola alta" id="turb-rola"><table class="turb" id="turb-table" style="display:none">
+    <thead id="turb-thead"></thead><tbody id="turb-tbody"></tbody><tfoot id="turb-tfoot"></tfoot>
+</table></div>
+<p class="vazio" id="turb-no-periods" style="display:none">Escolha pelo menos um período para ver a tabela.</p>
+
+<div class="barra" id="barra" hidden>
+    <div id="barra-sel" hidden>
+        <b id="barra-n"></b>
+        <span id="barra-verba" class="linha" style="gap:0"><span class="fraco" style="margin:0 2px 0 10px">Verba</span>
+            {%- for f, t in [('1.2', '×1,2'), ('1.3', '×1,3'), ('0.8', '×0,8'), ('0.7', '×0,7')] %}<button type="button" class="b leve" style="padding:0 8px" onclick="verbaDosMarcados({{ f }})">{{ t }}</button>{% endfor -%}
+        </span>
+        <button type="button" class="b leve" id="barra-abrir" onclick="abrirMarcados()"></button>
+        <button type="button" class="b leve" id="btn-filter-selected" onclick="toggleFilterSelected()">Ver só estes</button>
+        <button type="button" class="b leve" id="filter-token" onclick="toggleFilterSelected()" hidden>Mostrar todos</button>
+        <button type="button" class="b leve" id="barra-pausar" onclick="pausarMarcados()">{{ ic('pause', 'p') }}Pausar</button>
+        <button type="button" class="b ico leve" onclick="limparMarcados()" aria-label="Limpar seleção" title="Limpar seleção">{{ ic('x') }}</button>
+    </div>
+    <div id="barra-pub" hidden>
+        <b><span id="publish-count">0</span> <span id="publish-nome"></span></b>
+        <button type="button" class="b leve" onclick="desfazerVerbas()">Desfazer</button>
+        <button type="button" class="b vai" id="btn-publish-all" onclick="publishAllBudgets()">Publicar na Meta</button>
+    </div>
+</div>
+
+<div class="cx-veu" id="preset-modal-overlay" style="display:none" onclick="if(event.target===this) closePresetModal()">
+    <div class="cx" style="--larg:680px" role="dialog" aria-modal="true" aria-label="Salvos da conta">
+        <div class="linha entre"><h2>Salvos da conta</h2><button type="button" class="b ico leve" onclick="closePresetModal()" aria-label="Fechar">{{ ic('x') }}</button></div>
+        <div id="preset-modal-loading" class="vazio">Carregando…</div>
+        <div id="preset-modal-content" style="display:none">
+            <div style="padding:6px 0 20px">
+                <div class="linha"><label class="campo">CAC máximo, em reais <input type="number" id="cac-target" step="0.01" min="0" placeholder="45,00"></label><button type="button" class="b vai" id="btn-save-cac" onclick="saveCac(this)">Salvar</button></div>
+                <p class="nota">É a referência das cores da Turbinada e do Início.</p>
+            </div>
+            <div id="preset-sections"></div>
+        </div>
+    </div>
+</div>
+
+<div class="cx-veu" id="pausar-veu" hidden>
+    <div class="cx" role="dialog" aria-modal="true" aria-label="Pausar"><h2>Pausar na Meta?</h2><div id="pausar-lista"></div>
+        <div class="pe"><button type="button" class="b" id="pausar-nao">Cancelar</button><button type="button" class="b perigo cheio" id="pausar-sim">Pausar</button></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Estado do visual, antes da lógica: ela já desenha enquanto carrega.
+const V2 = { modo: 'blocos', visao: null, marcas: {}, verbas: {} };
+try { V2.modo = localStorage.getItem('v2-turb-modo') === 'col' ? 'col' : 'blocos'; } catch (e) { }
+</script>
+{# As funções de v2/turbinada_visual.html vêm depois e valem no lugar das de
+   mesmo nome da lógica: no mesmo <script>, a última declaração vence. #}
+<script>
+{% include 'partes/turbinada_logica.html' %}
+{% include 'v2/turbinada_visual.html' %}
+</script>
+{% endblock %}

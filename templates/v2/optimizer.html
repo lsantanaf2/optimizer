@@ -1,0 +1,89 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic, periodo %}
+{% block title %}Otimizar · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Otimizar</h1><div class="acoes">
+    {{ periodo([('today', 'Hoje'), ('yesterday', 'Ontem'), ('hoje_ontem', 'Hoje e ontem'), ('last_3d', '3 dias'), ('last_7d', '7 dias'), ('last_14d', '14 dias'), ('last_30d', '30 dias'), ('this_month', 'Este mês'), ('last_month', 'Mês passado'), ('maximum', 'Tempo todo'), ('custom', 'Personalizado')]) }}
+    <button type="button" class="b ico" id="btn-refresh" onclick="loadCurrentLevel()" title="Atualizar" aria-label="Atualizar"></button>
+</div></div>
+<div class="abas">
+    <button type="button" class="opt-tab active" id="tab-campaigns" onclick="navigateTo('campaigns')">Campanhas<small id="count-campaigns"></small></button>
+    <button type="button" class="opt-tab" id="tab-adsets" onclick="navigateTo('adsets')">Conjuntos<small id="count-adsets"></small></button>
+    <button type="button" class="opt-tab" id="tab-ads" onclick="navigateTo('ads')">Anúncios<small id="count-ads"></small></button>
+</div>
+<div class="contexto" id="context-bar" style="display:none"><span id="context-text"></span><button type="button" class="b" onclick="clearFilter()">{{ ic('x', 'p') }}Limpar filtro</button></div>
+<div id="totals-bar" hidden></div>
+<div id="table-loading"><div class="osso"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<p class="vazio" id="table-empty" style="display:none">Nenhum dado com gasto no período escolhido.</p>
+<div class="rola alta"><table id="data-table" style="display:none"><thead id="table-head"></thead><tbody id="table-body"></tbody><tfoot id="table-foot"></tfoot></table></div>
+<div class="barra" id="selection-bar" style="display:none"><div>
+    <b id="selection-count"></b>
+    <button type="button" class="b leve" id="btn-view-children" onclick="viewChildrenOfSelected()">Ver conjuntos</button>
+    <button type="button" class="b leve" id="btn-opt-filter-selected" onclick="toggleOptFilterSelected()">Ver só estes</button>
+    <button type="button" class="b leve" id="opt-filter-token" onclick="toggleOptFilterSelected()" hidden>Mostrar todos</button>
+    <button type="button" class="b ico leve" onclick="toggleSelectAll(false)" title="Limpar seleção" aria-label="Limpar seleção">{{ ic('x') }}</button>
+</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/optimizer_logica.html' %}
+
+    // ===================== VISUAL DA VERSÃO NOVA =====================
+    // Só desenho: no mesmo <script>, estas valem no lugar das de mesmo nome acima.
+    function semEmoji(t) { return String(t).replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, ''); }
+    function updateTabsUI() {
+        document.querySelectorAll('.opt-tab').forEach(t => t.classList.toggle('active', t.id === 'tab-' + currentLevel));
+        const b = document.getElementById('btn-view-children');
+        b.hidden = currentLevel === 'ads';
+        b.textContent = currentLevel === 'campaigns' ? 'Ver conjuntos' : 'Ver anúncios';
+        updateSelectionBar();
+    }
+    function updateContextBar() {
+        document.getElementById('context-bar').style.display = filterContext ? 'flex' : 'none';
+        if (filterContext) document.getElementById('context-text').textContent = semEmoji(filterContext.label);
+    }
+    function updateSelectionBar() {
+        const n = selectedIds.size;
+        document.getElementById('selection-bar').style.display = n ? 'flex' : 'none';
+        document.getElementById('selection-count').textContent = n === 1 ? '1 marcado' : n + ' marcados';
+        document.querySelectorAll('#table-body tr').forEach(tr => tr.classList.toggle('selected-row', selectedIds.has(tr.dataset.id)));
+    }
+    function toggleOptFilterSelected() {
+        optFiltrarApenasSelecionados = !optFiltrarApenasSelecionados;
+        document.getElementById('btn-opt-filter-selected').hidden = optFiltrarApenasSelecionados;
+        document.getElementById('opt-filter-token').hidden = !optFiltrarApenasSelecionados;
+        renderTable();
+    }
+    function renderTable() {
+        const tipo = { campaigns: 'campaign', adsets: 'adset', ads: 'ad' }[currentLevel], cur = currentData[0]?.currency || 'BRL';
+        const rs = v => fmtBRL(v, cur), traco = '<span class="fraco">—</span>';
+        let l = getSortedData();
+        if (optFiltrarApenasSelecionados && selectedIds.size) l = l.filter(x => selectedIds.has(x.id));
+        const max = Math.max(...l.map(x => x.spend || 0), .01);
+        const cols = COLUMNS[currentLevel].filter(c => c.key !== 'check'), NOME = { spend: 'Gasto', checkouts: 'Finalizações', cpa_checkout: 'Custo por finalização', daily_budget: 'Verba por dia', status: 'Situação' };
+        const num = k => !['name', 'status', 'spend'].includes(k);
+        document.getElementById('table-head').innerHTML = `<tr><th><input type="checkbox" class="opt-check" aria-label="Selecionar todos" onchange="toggleSelectAll(this.checked)"></th>${cols.map(c =>
+            `<th class="${num(c.key) ? 'n' : ''}"${c.key === 'spend' ? ' style="width:22%"' : ''}><button type="button" class="ord${sortColumn === c.key ? ' on' : ''}${sortColumn === c.key && sortDir === 'asc' ? ' sobe' : ''}" onclick="sortBy('${c.key}')">${NOME[c.key] || c.label}</button></th>`).join('')}</tr>`;
+        const cel = {
+            name: x => `<td><div class="cell-name${tipo === 'ad' ? ' seca' : ''}" data-name="${escapeHtml(x.name)}"${tipo === 'ad' ? '' : ` onclick="drillDown('${x.id}', this.dataset.name)"`}>${escapeHtml(x.name)}</div><small>${x.id}</small></td>`,
+            status: x => { const on = x.status === 'ACTIVE'; return `<td><button type="button" class="status-badge ${on ? 'status-active' : 'status-paused'}" id="badge-${x.id}" onclick="toggleStatus('${x.id}','${tipo}','${on ? 'PAUSED' : 'ACTIVE'}')" title="Clique para ${on ? 'pausar' : 'ativar'}">${on ? 'Ativo' : 'Pausado'}</button></td>`; },
+            daily_budget: x => x.daily_budget == null ? `<td class="n">${traco}</td>` : `<td><div class="verba-l"><button type="button" class="btn-save-budget" id="btn-budget-${x.id}" title="Publicar esta verba" aria-label="Publicar esta verba" onclick="saveBudget('${x.id}','${tipo}')"></button><input type="number" class="budget-input" id="budget-${x.id}" aria-label="Verba por dia de ${escapeHtml(x.name)}" value="${x.daily_budget.toFixed(2)}" data-original="${x.daily_budget.toFixed(2)}" step="1" min="1" oninput="checkBudgetChange('${x.id}')"></div></td>`,
+            spend: x => `<td><div class="bar"><div class="trilho"><i style="width:${Math.max(x.spend ? 1 : 0, (x.spend || 0) / max * 100)}%"></i></div><span>${rs(x.spend)}</span></div></td>`,
+            checkouts: x => `<td class="n">${x.checkouts || traco}</td>`, compras: x => `<td class="n">${x.compras || traco}</td>`,
+            cpa_checkout: x => `<td class="n">${x.cpa_checkout > 0 ? rs(x.cpa_checkout) : traco}</td>`,
+            cpa_compra: x => `<td class="n">${x.cpa_compra > 0 ? `<b>${rs(x.cpa_compra)}</b>` : traco}</td>`,
+        };
+        document.getElementById('table-body').innerHTML = l.map((x, i) => `<tr data-id="${x.id}" class="${selectedIds.has(x.id) ? 'selected-row' : ''}"><td><input type="checkbox" class="opt-check" aria-label="Selecionar ${escapeHtml(x.name)}" data-idx="${i}"${selectedIds.has(x.id) ? ' checked' : ''} onclick="handleCheckClick(event, '${x.id}', ${i})"></td>${cols.map(c => cel[c.key](x)).join('')}</tr>`).join('');
+        const s = k => currentData.reduce((t, x) => t + (x[k] || 0), 0), G = s('spend'), F = s('checkouts'), V = s('compras');
+        const pe = { name: `Total, ${currentData.length}`, spend: `<span class="n" style="display:block">${rs(G)}</span>`, checkouts: F, compras: V, cpa_checkout: F ? rs(G / F) : '—', cpa_compra: V ? rs(G / V) : '—' };
+        document.getElementById('table-foot').innerHTML = `<tr><td></td>${cols.map(c => `<td class="${num(c.key) ? 'n' : ''}">${pe[c.key] ?? ''}</td>`).join('')}</tr>`;
+        updateSelectAllCheckbox();
+    }
+    // Um erro troca o esqueleto por texto; a próxima carga traz ele de volta
+    (function () {
+        const area = document.getElementById('table-loading'), osso = area.innerHTML, b = document.getElementById('btn-refresh');
+        new MutationObserver(() => { if (b.disabled) { area.className = ''; area.innerHTML = osso; } else if (!area.querySelector('.osso')) area.className = 'vazio'; })
+            .observe(b, { attributes: true, attributeFilter: ['disabled'] });
+    })();
+</script>
+{% endblock %}
