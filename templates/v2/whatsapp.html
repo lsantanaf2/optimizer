@@ -1,0 +1,99 @@
+{#- WhatsApp na versão nova. As rotas e as APIs são as mesmas da tela antiga
+    (templates/whatsapp.html + static/whatsapp.js); aqui muda o desenho e o
+    caminho de quem usa. Quase tudo é montado por static/v2/whatsapp.js. -#}
+{% extends "v2/base.html" %}
+{% from "v2/pecas.html" import ic %}
+{% block title %}WhatsApp{% endblock %}
+{% block estilo %}
+<link rel="stylesheet" href="{{ url_for('static', filename='v2/telas.css', v=version) }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='v2/whatsapp.css', v=version) }}">
+{% endblock %}
+
+{% block corpo %}
+<svg xmlns="http://www.w3.org/2000/svg" hidden>
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></symbol>
+<symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></symbol>
+<symbol id="i-check-check" viewBox="0 0 24 24"><path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+<symbol id="i-megaphone" viewBox="0 0 24 24"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol>
+<symbol id="i-credit-card" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></symbol>
+<symbol id="i-message-plus" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/></symbol>
+<symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+<symbol id="i-external-link" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.500V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.860-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15"/></symbol>
+</svg>
+
+<main class="tela wa" id="wa" data-cliente="{{ 1 if so_whatsapp else 0 }}" data-clientes="{{ url_for('wa.clientes_pagina') }}">
+    <header class="wa-cab">
+        <h1>WhatsApp</h1>
+        <nav class="wa-nav" id="wa-nav" aria-label="Seções do WhatsApp">
+            <button type="button" data-aba="conversas">{{ ic('message-circle', 'p') }}<span>Conversas</span><i class="wa-conta-n" id="wa-nao-lidas" hidden></i></button>
+            <button type="button" data-aba="modelos">{{ ic('file-text', 'p') }}<span>Modelos</span></button>
+            <button type="button" data-aba="disparos" hidden>{{ ic('megaphone', 'p') }}<span>Disparos</span></button>
+            <button type="button" data-aba="ia" hidden>{{ ic('sparkles', 'p') }}<span>IA</span></button>
+            <button type="button" data-aba="conexao" hidden>{{ ic('plug', 'p') }}<span>Conexão</span></button>
+            <button type="button" data-aba="conta">{{ ic('user', 'p') }}<span>Conta</span></button>
+            <a id="wa-link-clientes" href="{{ url_for('wa.clientes_pagina') }}" hidden>{{ ic('users', 'p') }}<span>Clientes</span></a>
+        </nav>
+        <label class="wa-numero" id="wa-numero" hidden title="Número em uso">{{ ic('phone', 'p') }}<select id="wa-conta" aria-label="Número em uso"></select></label>
+    </header>
+
+    <div id="wa-avisos"></div>
+
+    <section class="wa-sec" id="aba-carregando"><div class="osso" style="max-width:720px"><i></i><i></i><i></i><i></i></div></section>
+
+    {# ── Conversas: lista, fio e ficha da pessoa ── #}
+    <section class="wa-sec wa-conv" id="aba-conversas" hidden>
+        <aside class="wa-lista" aria-label="Conversas">
+            <div class="wa-lista-topo">
+                <label class="wa-busca">{{ ic('search', 'p') }}<input id="wa-busca" type="search" placeholder="Buscar nome ou número" aria-label="Buscar conversa" autocomplete="off"></label>
+                <button type="button" class="b ico" data-acao="nova-conversa" title="Abrir conversa com um número" aria-label="Nova conversa">{{ ic('message-plus') }}</button>
+            </div>
+            <div class="wa-filtros" id="wa-filtros" role="group" aria-label="Filtrar conversas"></div>
+            <div class="wa-itens" id="wa-itens"></div>
+        </aside>
+        <div class="wa-fio" id="wa-fio">
+            <div class="wa-fio-vazio" id="wa-fio-vazio"></div>
+            <header class="wa-fio-topo" id="wa-fio-topo" hidden></header>
+            <div class="wa-msgs-caixa" id="wa-msgs-caixa" hidden>
+                <div class="wa-msgs" id="wa-msgs" role="log" aria-label="Mensagens" tabindex="0"></div>
+                <button type="button" class="wa-desce" id="wa-desce" data-acao="descer" hidden>{{ ic('arrow-down', 'p') }}<span>Mensagens novas</span></button>
+            </div>
+            <div class="wa-comp" id="wa-comp" hidden>
+                <div class="wa-ia-caixa" id="wa-ia-caixa" hidden></div>
+                <div class="wa-fechada" id="wa-fechada" hidden>
+                    <div><b>Janela de 24h fechada.</b> A pessoa não escreve há mais de um dia; a Meta só deixa falar com ela por um modelo aprovado.</div>
+                    <button type="button" class="b vai" data-acao="abrir-modelo">{{ ic('file-text', 'p') }}Enviar um modelo</button>
+                </div>
+                <div class="wa-escrever" id="wa-escrever">
+                    <button type="button" class="b ico leve" data-acao="abrir-modelo" title="Enviar um modelo aprovado" aria-label="Enviar um modelo aprovado">{{ ic('file-text') }}</button>
+                    <textarea id="wa-texto" rows="1" placeholder="Escreva uma mensagem" aria-label="Mensagem" maxlength="4096"></textarea>
+                    <button type="button" class="b vai ico" id="wa-enviar" data-acao="enviar-texto" title="Enviar (Enter)" aria-label="Enviar">{{ ic('send') }}</button>
+                </div>
+                <p class="wa-dica wa-atalho">Enter envia · Shift + Enter quebra a linha</p>
+                <p class="wa-erro" id="wa-erro-envio" role="alert"></p>
+            </div>
+        </div>
+        <aside class="wa-ficha" id="wa-ficha" aria-label="Sobre a pessoa" hidden></aside>
+    </section>
+
+    <section class="wa-sec wa-rola" id="aba-modelos" hidden><div class="wa-miolo" id="mod"></div></section>
+    <section class="wa-sec wa-rola" id="aba-disparos" hidden><div class="wa-miolo" id="dis"></div></section>
+    <section class="wa-sec wa-rola" id="aba-ia" hidden><div class="wa-miolo" id="ia"></div></section>
+    <section class="wa-sec wa-rola" id="aba-conexao" hidden><div class="wa-miolo" id="cnx"></div></section>
+    <section class="wa-sec wa-rola" id="aba-conta" hidden><div class="wa-miolo" id="cta"></div></section>
+</main>
+<div id="wa-cima"></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='v2/whatsapp.js', v=version) }}"></script>
+{% endblock %}

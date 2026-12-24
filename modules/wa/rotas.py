@@ -605,10 +605,13 @@ _TOKEN = re.compile(r'^[A-Za-z0-9_-]{20,80}$')
 
 
 def _sem_rastro(resposta, status=200):
-    """A página do convite tem o token na URL: não vai em Referer nem em cache."""
+    """A página do convite tem o token na URL: não vai em Referer para outro
+    site nem em cache. 'same-origin' e não 'no-referrer': com 'no-referrer' o
+    navegador manda `Origin: null` no POST do formulário, e a conferência de
+    origem (modules/seguranca.py) recusava a criação da conta."""
     resp = resposta if isinstance(resposta, Response) else Response(resposta, status=status)
     resp.status_code = status
-    resp.headers['Referrer-Policy'] = 'no-referrer'
+    resp.headers['Referrer-Policy'] = 'same-origin'
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
@@ -714,8 +717,18 @@ def clientes_convite(org_id):
 @_api
 def clientes_remover_membro(org_id, user_id):
     clientes.exigir_gestao(_ctx(), org_id)
-    clientes.remover_membro(org_id, user_id, por=session.get('user_id'))
+    clientes.remover_membro(org_id, user_id, por=session.get('user_id'), pela_gestao=True)
     return jsonify({'equipe': clientes.equipe(org_id)})
+
+
+@wa_bp.route('/api/wa/clientes/<org_id>/membro/<user_id>/reacesso', methods=['POST'])
+@_api
+def clientes_reacesso(org_id, user_id):
+    """Cliente esqueceu a senha ou perdeu o celular do código: link novo para a
+    mesma pessoa criar senha e parear o código de novo."""
+    clientes.exigir_gestao(_ctx(), org_id)
+    token = clientes.reabrir_acesso(org_id, user_id, por=session.get('user_id'))
+    return jsonify({'link': _link_do_convite(token), 'equipe': clientes.equipe(org_id)})
 
 
 @wa_bp.route('/api/wa/clientes/<org_id>/entrar', methods=['POST'])

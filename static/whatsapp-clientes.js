@@ -129,7 +129,8 @@
 
     function equipeHtml(eq, orgId) {
         return eq.membros.map((m) => '<div class="wc-pessoa"><div>' + esc(m.email) + '<div class="wc-dica">' + (m.papel === 'dono' ? 'Dono' : 'Atendente') + '</div></div>' +
-                '<button class="wc-btn perigo" data-acao="remover" data-org="' + esc(orgId) + '" data-id="' + esc(m.user_id) + '">Remover</button></div>').join('') +
+                '<div class="wc-linha" style="flex-wrap:nowrap"><button class="wc-btn" data-acao="reacesso" data-org="' + esc(orgId) + '" data-id="' + esc(m.user_id) + '" title="Para quem esqueceu a senha ou perdeu o celular do código">Novo link de acesso</button>' +
+                '<button class="wc-btn perigo" data-acao="remover" data-org="' + esc(orgId) + '" data-id="' + esc(m.user_id) + '">Remover</button></div></div>').join('') +
             eq.convites.map((c) => '<div class="wc-pessoa"><div>' + esc(c.email) + '<div class="wc-dica">Convite em aberto até ' + esc(dia(c.expira_em)) + '</div></div></div>').join('') ||
             '<p class="wc-dica" style="margin:0">Ninguém ainda. Gere um convite para o dono.</p>';
     }
@@ -169,6 +170,13 @@
             } else if (acao === 'entrar') {
                 await api('/api/wa/clientes/' + encodeURIComponent(el.dataset.id) + '/entrar', {});
                 location.href = '/whatsapp';
+            } else if (acao === 'reacesso') {
+                if (el.dataset.certeza !== '1') { el.dataset.certeza = '1'; el.textContent = 'Confirmar: a senha atual deixa de valer'; return; }
+                const r = await api('/api/wa/clientes/' + encodeURIComponent(el.dataset.org) + '/membro/' + encodeURIComponent(el.dataset.id) + '/reacesso', {});
+                $('#wc-equipe').innerHTML = equipeHtml(r.equipe, el.dataset.org);
+                $('#c-link').hidden = false;
+                $('#c-link-valor').value = r.link;
+                window.mostrarToast('Link novo gerado. Mande para a pessoa.');
             } else if (acao === 'remover') {
                 if (el.dataset.certeza !== '1') { el.dataset.certeza = '1'; el.textContent = 'Confirmar remoção'; return; }
                 const r = await api('/api/wa/clientes/' + encodeURIComponent(el.dataset.org) + '/membro/' + encodeURIComponent(el.dataset.id) + '/remover', {});

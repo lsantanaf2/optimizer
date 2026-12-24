@@ -90,6 +90,15 @@ def acesso_liberado(user_id):
     return bool(estado and estado['liberado'])
 
 
+def _liberado_agora(user_id):
+    """acesso_liberado lido do banco, sem o cache. Para o login: quem acabou de
+    ser (re)liberado não pode esbarrar num "não liberado" guardado há 1 minuto."""
+    if acesso_liberado(user_id):
+        return True
+    _esquecer_conta(user_id)
+    return acesso_liberado(user_id)
+
+
 def so_whatsapp(user_id=None):
     """True para quem só enxerga o WhatsApp (cliente do produto, não a equipe).
 
@@ -127,12 +136,17 @@ def sessao_valida():
     sessões" e ao ativar o segundo fator; cookie com número velho cai. Sessão
     sem número é de antes do segundo fator e também cai.
     """
-    estado = _estado_conta(session.get('user_id'))
-    if not estado or not estado['liberado']:
-        return False
     sv = session.get('sv')
-    if sv is None or sv != estado['versao']:
-        return False
+
+    def _confere(estado):
+        return bool(estado and estado['liberado'] and sv is not None and sv == estado['versao'])
+
+    if not _confere(_estado_conta(session.get('user_id'))):
+        # O cache é por worker e vale 1 min: quem acabou de logar (ou de ter o
+        # acesso refeito) em outro worker não pode cair por um estado velho.
+        _esquecer_conta(session.get('user_id'))
+        if not _confere(_estado_conta(session.get('user_id'))):
+            return False
     return time.time() - (session.get('login_em') or 0) < SESSAO_MAX_SEGUNDOS
 
 
@@ -421,7 +435,7 @@ def login_submit():
         except Exception as e:
             logger.warning(f"Falha ao regravar hash legado: {e}")
 
-    if not acesso_liberado(user['id']):
+    if not _liberado_agora(user['id']):
         logger.warning(f"Login recusado: conta sem acesso liberado ({user['id']}).")
         return render_template('auth/login.html',
                                error='Acesso ainda não liberado. Fale com o administrador.'), 403
@@ -472,7 +486,7 @@ def google_login_callback(code, error):
         logger.warning("Login com Google recusado: e-mail sem usuário.")
         return render_template('auth/login.html',
                                error=f'O e-mail {email} não tem conta no Optimizer.'), 403
-    if not acesso_liberado(user['id']):
+    if not _liberado_agora(user['id']):
         return render_template('auth/login.html',
                                error='Acesso ainda não liberado. Fale com o administrador.'), 403
     session.clear()
@@ -549,7 +563,7 @@ def _pre_2fa():
     pre = session.get('pre_2fa')
     if not pre or time.time() - (pre.get('em') or 0) > _PRE_2FA_VALIDADE:
         return None
-    if not acesso_liberado(pre.get('uid')):
+    if not _liberado_agora(pre.get('uid')):
         return None
     return pre
 

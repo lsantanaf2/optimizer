@@ -26,11 +26,24 @@
         try { if (localStorage.getItem('v2-menu') === 'fino') document.documentElement.classList.add('v2-fino'); } catch (e) { }
     </script>
 </head>
-<body class="v2">
+<body class="v2{% if so_whatsapp %} v2-so-wa{% endif %}">
 {% include 'v2/icones.html' %}
 <div class="v2-app">
     {% if not client_mode %}
     <aside class="v2-menu" id="v2-menu">
+        {% if so_whatsapp %}
+        {#- Cliente do produto WhatsApp: o menu são as seções da tela dele (static/v2/whatsapp.js acende e esconde). -#}
+        <a class="v2-marca v2-marca-wa" href="{{ url_for('wa.pagina') }}"><i>{{ ic('message-circle') }}</i><span class="esc">WhatsApp<small data-wa-empresa></small></span></a>
+        <nav aria-label="Menu">
+            {%- for aba, nome, icone in [('conversas', 'Conversas', 'message-circle'), ('modelos', 'Modelos', 'file-text'), ('disparos', 'Disparos', 'megaphone'), ('ia', 'Atendimento por IA', 'sparkles'), ('conexao', 'Conexão', 'plug'), ('conta', 'Conta', 'user')] %}
+            <a href="{{ url_for('wa.pagina') }}#{{ aba }}" data-wa-aba="{{ aba }}" title="{{ nome }}"{% if aba in ['disparos', 'ia', 'conexao'] %} hidden{% endif %}>{{ ic(icone) }}<span class="esc">{{ nome }}</span>{% if aba == 'conversas' %}<b class="v2-conta-n esc" data-wa-nao-lidas hidden></b>{% endif %}</a>
+            {%- endfor %}
+        </nav>
+        <div class="v2-pe">
+            <a href="{{ url_for('logout') }}" title="Sair">{{ ic('log-out') }}<span class="esc">Sair</span></a>
+            <div class="v2-rodape"><span class="esc"></span><button type="button" data-v2="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{{ ic('panel-left-close') }}</button></div>
+        </div>
+        {% else %}
         <a class="v2-marca" href="{{ url_for('visual.inicio') }}"><img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt="SK"><span class="esc">Optimizer</span></a>
         <button type="button" class="v2-buscar" data-v2="busca" title="Buscar tela ou conta (Ctrl K)">{{ ic('search', 'p') }}<span class="esc">Buscar</span><kbd class="esc">Ctrl K</kbd></button>
         <nav aria-label="Menu">
@@ -65,11 +78,12 @@
             <a href="{{ url_for('logout') }}" title="Sair">{{ ic('log-out') }}<span class="esc">Sair</span></a>
             <div class="v2-rodape"><span class="esc">{{ version }}</span><button type="button" data-v2="recolher" title="Recolher ou abrir o menu" aria-label="Recolher ou abrir o menu">{{ ic('panel-left-close') }}</button></div>
         </div>
+        {% endif %}
     </aside>
     {% endif %}
     <div class="v2-lado">
         {% if not client_mode %}
-        <div class="v2-movel"><button type="button" data-v2="menu" aria-label="Abrir o menu">{{ ic('menu') }}</button><img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt=""><span>Optimizer</span><button type="button" data-v2="busca" aria-label="Buscar">{{ ic('search') }}</button></div>
+        <div class="v2-movel"><button type="button" data-v2="menu" aria-label="Abrir o menu">{{ ic('menu') }}</button>{% if so_whatsapp %}<span>WhatsApp</span>{% else %}<img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt=""><span>Optimizer</span><button type="button" data-v2="busca" aria-label="Buscar">{{ ic('search') }}</button>{% endif %}</div>
         {% endif %}
         {% block corpo %}
         <main class="main-content">
@@ -82,8 +96,10 @@
 <div id="v2-cima"></div>
 <div class="toast" id="toast" role="status"></div>
 <script src="{{ url_for('static', filename='v2/casca.js', v=version) }}"></script>
+{% if not so_whatsapp %}
 <!-- Upload Manager Global (Service Worker + painel flutuante) -->
 <script src="{{ url_for('static', filename='upload-manager.js', v=version) }}"></script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

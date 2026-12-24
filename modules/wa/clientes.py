@@ -354,7 +354,22 @@ def aceitar_convite(token, senha, aceitou_termos):
     return convite['email']
 
 
-def remover_membro(org_id, user_id, por):
+def reabrir_acesso(org_id, user_id, por):
+    """Senha esquecida ou celular perdido: tira o acesso atual e devolve um
+    convite novo para o mesmo e-mail e papel. Ao aceitar, a pessoa volta com
+    senha e segundo fator novos (portas.reativar_usuario)."""
+    membro = portas.fetch_one('SELECT papel FROM wa_membros WHERE org_id = %s AND user_id = %s',
+                              (str(org_id), str(user_id)))
+    email = portas.emails([str(user_id)]).get(str(user_id))
+    if not membro or not email:
+        raise ErroDeUso('Essa pessoa não está na equipe.')
+    remover_membro(org_id, user_id, por, pela_gestao=True)
+    return convidar(org_id, email, membro['papel'], por)
+
+
+def remover_membro(org_id, user_id, por, pela_gestao=False):
+    """`pela_gestao`: a casa (ou o parceiro) mexendo na equipe do cliente pode
+    tirar o único dono, para trocar quem responde pela conta."""
     if str(user_id) == str(por):
         raise ErroDeUso('Você não pode remover a si mesmo.')
     with portas.get_cursor() as cur:
@@ -363,7 +378,7 @@ def remover_membro(org_id, user_id, por):
         membro = cur.fetchone()
         if not membro:
             raise ErroDeUso('Essa pessoa não está na equipe.')
-        if membro['papel'] == 'dono':
+        if membro['papel'] == 'dono' and not pela_gestao:
             cur.execute("SELECT COUNT(*) AS n FROM wa_membros WHERE org_id = %s AND papel = 'dono'",
                         (str(org_id),))
             if cur.fetchone()['n'] <= 1:

@@ -52,7 +52,24 @@ def pode_usar():
 
 
 def ligada():
-    return has_request_context() and request.cookies.get(COOKIE) == '2' and pode_usar()
+    if not has_request_context():
+        return False
+    if _cliente_do_whatsapp():
+        return True
+    return request.cookies.get(COOKIE) == '2' and pode_usar()
+
+
+def _cliente_do_whatsapp():
+    """Cliente do produto WhatsApp só conhece a versão nova: não tem botão de
+    troca nem tela antiga para comparar. Erro de banco = não (abre a de sempre)."""
+    if not session.get('user_id'):
+        return False
+    from modules.auth import so_whatsapp
+    try:
+        return so_whatsapp()
+    except Exception as e:
+        logger.warning(f'[v2] escopo não lido: {e}')
+        return False
 
 
 class Ambiente(Environment):

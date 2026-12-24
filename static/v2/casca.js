@@ -133,7 +133,10 @@
         if (link && !e.ctrlKey && !e.metaKey && !e.shiftKey) { e.preventDefault(); abrirJanela(link, false); }
     });
     document.addEventListener('keydown', e => {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); abrirJanela(null, true); }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+            if (document.body.classList.contains('v2-so-wa')) return;      // cliente do WhatsApp não tem outras telas nem contas
+            e.preventDefault(); abrirJanela(null, true);
+        }
         else if (e.key === 'Escape' && cima.innerHTML) fechar();
     });
 })();
