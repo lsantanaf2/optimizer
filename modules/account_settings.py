@@ -406,6 +406,35 @@ def save_cac_target(user_id, meta_account_id, cac_value):
         return False
 
 
+def save_custo_max(user_id, meta_account_id, tipo, valor):
+    """Custo máximo de um tipo de resultado da Turbinada (mensagens, leads...).
+
+    Fica em saved_assets['custo_max'] = {tipo: valor}; o de vendas é o
+    cac_target_value. valor None apaga. Só mexe na própria chave.
+    """
+    if not _db_ok():
+        return False
+    try:
+        imported_id = get_or_create_imported_account(user_id, meta_account_id)
+        if not imported_id:
+            return False
+        execute(
+            "INSERT INTO ad_account_settings (ad_account_id) VALUES (%s) ON CONFLICT DO NOTHING",
+            (imported_id,)
+        )
+        execute(
+            """UPDATE ad_account_settings
+                  SET saved_assets = jsonb_set(COALESCE(saved_assets, '{}'::jsonb), '{custo_max}',
+                      (COALESCE(saved_assets->'custo_max', '{}'::jsonb) - %s::text) || %s::jsonb)
+                WHERE ad_account_id = %s""",
+            (tipo, json.dumps({} if valor is None else {tipo: valor}), imported_id)
+        )
+        return True
+    except Exception as e:
+        logger.error(f"[account_settings] Erro ao save_custo_max: {e}")
+        return False
+
+
 # ─────────────────────────────────────────────────────────────
 # Squad 3 — upload_history
 # ─────────────────────────────────────────────────────────────

@@ -4,6 +4,85 @@
     function reais0(v) { return 'R$\u00a0' + (v < 10 ? formatBRL(v) : Math.round(v).toLocaleString('pt-BR')); }
     function rotulo(p) { const t = p.label.toLowerCase(); return t[0].toUpperCase() + t.slice(1); }
 
+    // ---------- resultado de cada linha ----------
+    // Cada campanha mostra o resultado configurado no conjunto, que a Meta manda
+    // pronto (campo results). Chave: [bloco, coluna, um, vários, custo por]
+    const TIPOS = {
+        vendas: ['Vendas', 'Vd.', 'venda', 'vendas'],
+        conversas: ['Mensagens', 'Conv.', 'conversa', 'conversas'],
+        leads: ['Leads', 'Leads', 'lead', 'leads'],
+        cadastros: ['Cadastros', 'Cad.', 'cadastro', 'cadastros'],
+        checkouts: ['Finalizações de compra', 'Final.', 'finalização', 'finalizações'],
+        pagamentos: ['Dados de pagamento', 'Pag.', 'pagamento informado', 'pagamentos informados'],
+        carrinhos: ['Carrinhos', 'Carr.', 'carrinho', 'carrinhos'],
+        conteudo: ['Visualizações de conteúdo', 'Vis.', 'visualização', 'visualizações'],
+        pagina: ['Visitas à página', 'Vis.', 'visita', 'visitas'],
+        cliques: ['Cliques no link', 'Cliq.', 'clique', 'cliques'],
+        visitas: ['Visitas ao perfil', 'Vis.', 'visita', 'visitas'],
+        seguidores: ['Seguidores', 'Seg.', 'seguidor', 'seguidores'],
+        videos: ['Vídeo assistido', 'Vídeo', 'visualização', 'visualizações'],
+        engajamento: ['Engajamento', 'Eng.', 'interação', 'interações'],
+        curtidas: ['Curtidas', 'Curt.', 'curtida', 'curtidas'],
+        instalacoes: ['Instalações', 'Inst.', 'instalação', 'instalações'],
+        alcance: ['Alcance', 'Pess.', 'mil pessoas', 'pessoas'],
+        impressoes: ['Impressões', 'Impr.', 'mil impressões', 'impressões'],
+        outro: ['Outro resultado', 'Result.', 'resultado', 'resultados'],
+        misto: ['Resultados diferentes', 'Result.', 'resultado', 'resultados'],
+    };
+    const ORDEM_TIPOS = Object.keys(TIPOS);
+    const familia = t => t.startsWith('outro:') ? 'outro' : TIPOS[t] ? t : 'outro';
+    const porMil = t => t === 'alcance' || t === 'impressoes' ? 1000 : 1;
+    const PERIODO_VAZIO = { spend: 0, purchases: 0, cac: null };
+
+    // Resultado que mudou no meio do caminho, ou conjuntos com resultados
+    // diferentes na mesma campanha: não dá para somar, vira "misto".
+    function tipoDe(item) {
+        const t = new Set(columnPeriods.map(p => item[p.key]?.tipo).filter(Boolean));
+        return t.size > 1 ? 'misto' : t.size ? [...t][0] : 'vendas';
+    }
+    function numeros(item, periodo) {
+        const d = item[periodo], t = tipoDe(item);
+        if (!d) return PERIODO_VAZIO;
+        if (t === 'misto') return { spend: d.spend, purchases: 0, cac: null };
+        // venda: a contagem e o CAC de sempre; o resultado da Meta só entra se ela vier vazia
+        if (t === 'vendas' && (d.purchases || !d.qtd)) return d;
+        const n = d.qtd || 0;
+        return { spend: d.spend, purchases: n, cac: n ? d.spend / n * porMil(t) : null };
+    }
+    function somar(linhas, periodo, tipo) {
+        const s = { spend: 0, purchases: 0, cac: null };
+        linhas.forEach(x => { const d = numeros(x, periodo); s.spend += d.spend || 0; s.purchases += d.purchases || 0; });
+        if (s.purchases) s.cac = s.spend / s.purchases * porMil(tipo);
+        return s;
+    }
+    // Só venda na tela: um bloco sem título, como sempre foi
+    function blocosDe(linhas) {
+        const por = new Map();
+        linhas.forEach(x => { const t = tipoDe(x); por.has(t) ? por.get(t).push(x) : por.set(t, [x]); });
+        const so = !por.size || (por.size === 1 && por.has('vendas'));
+        const lugar = t => ORDEM_TIPOS.indexOf(familia(t));
+        return [...(por.size ? por : [['vendas', []]])].sort((a, b) => lugar(a[0]) - lugar(b[0])).map(([tipo, l]) => {
+            const [nome, , , varios] = TIPOS[familia(tipo)];
+            return { tipo, nome: so ? '' : nome, coluna: varios[0].toUpperCase() + varios.slice(1), custo: tipo === 'vendas' ? 'CAC' : 'Custo', mil: porMil(tipo), linhas: l };
+        });
+    }
+    function custoMaximo(tipo) {
+        if (tipo === 'vendas') return parseFloat(document.getElementById('cac-y').value) || 999999;
+        return parseFloat(V2.custoMax[tipo]) || 0;      // sem valor: sem cor
+    }
+    async function salvarCustoMax(campo) {
+        const tipo = campo.dataset.tipo, v = parseBRL(campo.value), valor = v > 0 ? v : null, antes = V2.custoMax[tipo];
+        if (campo.value.trim() && !valor) { mostrarToast('⚠️ Digite um valor maior que zero'); campo.value = antes ? formatBRL(antes) : ''; return; }
+        if (valor) V2.custoMax[tipo] = valor; else delete V2.custoMax[tipo];
+        renderTable();
+        try {
+            const r = await fetch(`/api/account/${ACCOUNT_ID}/turbinada/custo-max`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tipo, valor }) });
+            const j = await r.json();
+            if (!j.success) throw new Error(j.error);
+            mostrarToast(valor ? '✅ Custo máximo salvo' : '✅ Custo máximo removido');
+        } catch (e) { mostrarToast('❌ O custo máximo vale só até sair desta tela: ' + (e.message || 'erro de conexão')); }
+    }
+
     function renderPills() {
         document.getElementById('period-pills-container').innerHTML = columnPeriods.map(p =>
             `<span class="pil">${rotulo(p)}<button type="button" onclick="removePeriod(${p.id})" aria-label="Tirar ${rotulo(p)}">${ic('x', 'p')}</button></span>`).join('');
@@ -36,6 +115,7 @@
             ['f5', 'Verde claro', `CAC de ${r(LIMITE_VERDE)} a ${ate(LIMITE_VERDE_CLARO)}`],
             ['f6', 'Verde', `CAC abaixo de ${r(LIMITE_VERDE)}`],
         ].map(([c, n, t]) => `<div class="regra"><i class="${c}">${n}</i><span>${t}</span></div>`).join('')
+            + (blocosDe(allData).some(b => b.nome) ? '<p class="nota">Estas faixas são das vendas. Nos outros blocos valem as mesmas proporções, sobre o custo máximo de cada um. Sem custo máximo, sem cor.</p>' : '')
             + '<p class="nota">Cada período recebe a própria cor. Os valores incluem o imposto de 12,15% da Meta.</p>';
     }
 
@@ -47,13 +127,14 @@
         return r < LIMITE_VERDE ? 'f6' : r < LIMITE_VERDE_CLARO ? 'f5' : r < LIMITE_CINZA ? 'f4' : r < LIMITE_VERMELHO ? 'f2' : 'f1';
     }
 
-    function celula(pd, p, y, total) {
+    function celula(pd, p, y, total, tipo = 'vendas') {
+        const [, curto, um, varios] = TIPOS[familia(tipo)], misto = tipo === 'misto';
         const cor = total ? '' : corDoPeriodo(pd, y);
         if (pendingPeriods.has(p.key)) return '<div class="fraco">…</div>';
         if (!(pd.spend > 0) && !pd.purchases) return `<div>${falharam.has(p.key) ? '?' : '—'}</div>`;
-        const v = pd.purchases, cac = pd.cac;
-        if (V2.modo === 'col') return `<div class="${cor}"><span>${formatBRL(pd.spend)}</span><span>${v || '—'}</span><strong>${cac != null ? formatBRL(cac) : '—'}</strong></div>`;
-        return `<div class="${cor}" title="${reais(pd.spend)} gastos, ${v ? v + (v === 1 ? ' venda' : ' vendas') : 'sem venda'}"><strong>${cac != null ? reais(cac) : 'sem venda'}</strong><span>${reais0(pd.spend)}${v ? ' · ' + v : ''}</span></div>`;
+        const v = pd.purchases && pd.purchases.toLocaleString('pt-BR'), cac = pd.cac;
+        if (V2.modo === 'col') return `<div class="${cor}">${total === 'grupo' ? `<small>Gasto</small><small>${curto}</small><small>${tipo === 'vendas' ? 'CAC' : porMil(tipo) > 1 ? 'Por mil' : 'Custo'}</small>` : ''}<span>${formatBRL(pd.spend)}</span><span>${v || '—'}</span><strong>${cac != null ? formatBRL(cac) : '—'}</strong></div>`;
+        return `<div class="${cor}" title="${reais(pd.spend)} gastos, ${misto ? 'resultados diferentes nos conjuntos' : v ? v + ' ' + (pd.purchases === 1 && porMil(tipo) === 1 ? um : varios) : 'sem ' + (porMil(tipo) === 1 ? um : varios)}"><strong>${cac != null ? reais(cac) : misto ? 'misto' : 'sem ' + (porMil(tipo) === 1 ? um : varios)}</strong><span>${reais0(pd.spend)}${v ? ' · ' + v : ''}</span></div>`;
     }
 
     // Guarda o que estava marcado e digitado: a tabela é refeita a cada período
@@ -65,16 +146,27 @@
         document.querySelectorAll('#turb-tbody .budget-input').forEach(i => { if (i.value !== i.dataset.original) d[i.dataset.id] = i.value; else delete d[i.dataset.id]; });
     }
 
+    // Usa o que está guardado por visão, não o que está na tela: ao entrar nos
+    // conjuntos e voltar, as campanhas marcadas continuam filtradas.
+    function linhasVisiveis() {
+        let data = [...allData];
+        if (soAtivasMarcado()) data = data.filter(d => !d.status || ['ACTIVE', '?'].includes(d.status) || pausadosAgora.has(String(d.id)));
+        if (filtrarApenasSelecionados) { const m = V2.marcas[V2.visao] || new Set(); data = data.filter(d => m.has(String(d.id))); }
+        return data;
+    }
+
     function renderTable() {
         const tabela = document.getElementById('turb-table'), vazio = document.getElementById('turb-no-periods'), periodos = getActivePeriods();
         guardarTela();
         if (!periodos.length) { tabela.style.display = 'none'; vazio.style.display = 'block'; return; }
         vazio.style.display = 'none';
 
-        let data = linhasVisiveis();
         V2.visao = chaveVisao(false);
         const marcas = V2.marcas[V2.visao] ||= new Set(), verbas = V2.verbas[V2.visao] ||= {};
-        const comVerba = currentLevel !== 'ad', y = parseFloat(document.getElementById('cac-y').value) || 999999;
+        if (!marcas.size) V2.soSel[V2.visao] = false;
+        filtrarApenasSelecionados = !!V2.soSel[V2.visao];
+        let data = linhasVisiveis();
+        const comVerba = currentLevel !== 'ad', foco = document.activeElement?.dataset?.tipo, digitando = foco && document.activeElement.value;
         document.getElementById('turb-hora').textContent = entrada ? 'Dados das ' + new Date(entrada.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
 
         // Ordem padrão: maior CAC no maior período já carregado, até a pessoa escolher
@@ -87,13 +179,25 @@
             const va = getSortValue(a, currentSort.key), vb = getSortValue(b, currentSort.key);
             return va === vb ? 0 : currentSort.asc ? va - vb : vb - va;
         });
+        // Mais de um tipo de resultado: um bloco para cada, com o próprio total
+        const blocos = blocosDe(data), varios = blocos.some(b => b.nome);
+        data = blocos.flatMap(b => b.linhas);
+        const colQtd = varios ? 'Result.' : 'Vd.', colCusto = varios ? 'Custo' : 'CAC';
 
         const ord = (p, k, t) => { const c = p.key + '.' + k, on = currentSort.key === c; return `<button type="button" class="ord${on ? ' on' : ''}${on && currentSort.asc ? ' sobe' : ''}" onclick="sortTable('${c}')">${t}</button>`; };
         document.getElementById('turb-thead').innerHTML = `<tr><th><input type="checkbox" id="select-all" aria-label="Selecionar todos" onchange="toggleAll(this)"></th><th><span class="so">Ligado</span></th><th class="nome">Nome</th>${comVerba ? '<th>Verba por dia</th>' : ''}${periodos.map(p =>
-            `<th class="per">${rotulo(p)}${pendingPeriods.has(p.key) ? ' <span class="fraco">carregando</span>' : falharam.has(p.key) ? ' <span class="alerta">não carregou</span>' : ''}<div class="t3">${V2.modo === 'col' ? ord(p, 'spend', 'Gasto') + ord(p, 'purchases', 'Vd.') + ord(p, 'cac', 'CAC') : ord(p, 'cac', 'CAC') + ord(p, 'spend', 'Gasto') + ord(p, 'purchases', 'Vd.')}</div></th>`).join('')}</tr>`;
+            `<th class="per">${rotulo(p)}${pendingPeriods.has(p.key) ? ' <span class="fraco">carregando</span>' : falharam.has(p.key) ? ' <span class="alerta">não carregou</span>' : ''}<div class="t3">${V2.modo === 'col' ? ord(p, 'spend', 'Gasto') + ord(p, 'purchases', colQtd) + ord(p, 'cac', colCusto) : ord(p, 'cac', colCusto) + ord(p, 'spend', 'Gasto') + ord(p, 'purchases', colQtd)}</div></th>`).join('')}</tr>`;
 
-        const abaixo = { campaign: 'adset', adset: 'ad' }[currentLevel], semDados = { spend: 0, purchases: 0, cac: null };
-        document.getElementById('turb-tbody').innerHTML = data.map((x, i) => {
+        const abaixo = { campaign: 'adset', adset: 'ad' }[currentLevel];
+        const verbaTotal = (l, bloco) => { const v = l.reduce((s, x) => s + (x.daily_budget || 0), 0); return bloco && !v ? '' : reais(v); };
+        const [umNivel, nivel] = { campaign: ['campanha', 'campanhas'], adset: ['conjunto', 'conjuntos'], ad: ['anúncio', 'anúncios'] }[currentLevel];
+        const tituloDoBloco = b => !b.nome ? '' : `<tr class="grupo"><td></td><td></td><td class="nome"><div>${b.nome}<small>${b.linhas.length} ${b.linhas.length === 1 ? umNivel : nivel}</small></div>${
+            b.tipo === 'misto' ? `<small>${currentLevel === 'campaign' ? 'Abra a campanha para ver cada resultado' : 'O resultado mudou durante os períodos'}</small>`
+            : b.tipo === 'vendas' ? '' : `<label title="Custo máximo por ${TIPOS[familia(b.tipo)][2]}. Define as cores deste bloco.">Custo máximo <input type="text" inputmode="decimal" data-tipo="${escapeHtml(b.tipo)}" value="${V2.custoMax[b.tipo] ? formatBRL(Number(V2.custoMax[b.tipo])) : ''}" placeholder="0,00" onchange="salvarCustoMax(this)"></label>`
+            }</td>${comVerba ? `<td>${verbaTotal(b.linhas, true)}</td>` : ''}${periodos.map(p => `<td class="cel">${celula(somar(b.linhas, p.key, b.tipo), p, 0, 'grupo', b.tipo)}</td>`).join('')}</tr>`;
+        let i = -1;
+        document.getElementById('turb-tbody').innerHTML = !data.length ? '' : blocos.map(b => tituloDoBloco(b) + b.linhas.map(x => {
+            i++;
             const id = String(x.id), nome = escapeHtml(x.name), ligado = (x.ligado || x.status) === 'ACTIVE';
             const pai = ligado && { CAMPAIGN_PAUSED: 'campanha pausada', ADSET_PAUSED: 'conjunto pausado' }[x.status];
             let verba = '';
@@ -107,16 +211,19 @@
             return `<tr data-idx="${i}"><td><input type="checkbox" class="row-cb" aria-label="Selecionar ${nome}" data-idx="${i}" data-id="${id}"${marcas.has(id) ? ' checked' : ''} onclick="handleShiftClick(event, ${i})"></td>
                 <td><button type="button" class="toggle-status ${ligado ? 'active' : 'paused'}" data-id="${id}" title="Ligar ou pausar" aria-label="Ligar ou pausar ${nome}" onclick="toggleStatus(this, '${id}', '${currentLevel}')"></button></td>
                 <td class="nome${abaixo ? ' entity-name' : ''}" data-name="${nome}"${abaixo ? ` onclick="drillDown('${id}', this.dataset.name, '${abaixo}')"` : ''}><div>${nome}</div>${pai ? `<div class="pai-pausado">${pai}</div>` : ''}</td>${verba}
-                ${periodos.map(p => `<td class="cel">${celula(x[p.key] || semDados, p, y)}</td>`).join('')}</tr>`;
-        }).join('') || `<tr><td colspan="${3 + comVerba + periodos.length}"><p class="vazio">Nada com gasto nestes períodos.</p></td></tr>`;
+                ${periodos.map(p => `<td class="cel">${celula(numeros(x, p.key), p, custoMaximo(b.tipo), false, b.tipo)}</td>`).join('')}</tr>`;
+        }).join('')).join('');
+        if (!data.length) document.getElementById('turb-tbody').innerHTML = `<tr><td colspan="${3 + comVerba + periodos.length}"><p class="vazio">${filtrarApenasSelecionados ? 'Nenhuma das selecionadas está ativa.' : 'Nada com gasto nestes períodos.'}</p></td></tr>`;
 
-        document.getElementById('turb-tfoot').innerHTML = `<tr><td></td><td></td><td class="nome">Total, ${data.length} ${data.length === 1 ? 'linha' : 'linhas'}</td>${comVerba ? `<td>${reais(data.reduce((s, x) => s + (x.daily_budget || 0), 0))}</td>` : ''}${periodos.map(p => {
-            const t = data.reduce((s, x) => { const d = x[p.key]; if (d) { s.spend += d.spend || 0; s.purchases += d.purchases || 0; } return s; }, { spend: 0, purchases: 0 });
-            t.cac = t.purchases ? t.spend / t.purchases : null;
-            return `<td class="cel">${celula(t, p, y, true)}</td>`;
+        document.getElementById('turb-tfoot').innerHTML = `<tr><td></td><td></td><td class="nome">Total, ${data.length} ${data.length === 1 ? 'linha' : 'linhas'}</td>${comVerba ? `<td>${verbaTotal(data)}</td>` : ''}${periodos.map(p => {
+            const t = somar(data, p.key, blocos[0].tipo);
+            // venda não soma com conversa: com vários blocos o total é só do gasto
+            if (varios) return `<td class="cel"><div>${pendingPeriods.has(p.key) ? '…' : V2.modo === 'col' ? `<span>${formatBRL(t.spend)}</span>` : `<strong>${reais0(t.spend)}</strong><span>gastos</span>`}</div></td>`;
+            return `<td class="cel">${celula(t, p, 0, true)}</td>`;
         }).join('')}</tr>`;
 
-        tabela.className = 'turb ' + V2.modo;
+        tabela.className = 'turb ' + V2.modo + (varios ? ' varios' : '');
+        if (foco) { const c = [...tabela.querySelectorAll('[data-tipo]')].find(c => c.dataset.tipo === foco); if (c) { c.value = digitando; c.focus(); } }
         tabela.style.display = 'table';
         lastCheckboxIdx = -1;
         document.querySelectorAll('.budget-input').forEach(i => { if (i.value !== i.dataset.original) i.parentElement.querySelector('.btn-save-budget').style.display = 'inline-block'; });
@@ -137,7 +244,7 @@
     function desenharBarra() {
         const n = marcados().length, $ = id => document.getElementById(id);
         $('barra-sel').hidden = !n && !filtrarApenasSelecionados;
-        $('barra-n').textContent = n === 1 ? '1 marcado' : n + ' marcados';
+        $('barra-n').textContent = n === 1 ? '1 selecionada' : n + ' selecionadas';
         $('barra-verba').hidden = currentLevel === 'ad' || !n;
         $('barra-abrir').hidden = currentLevel === 'ad' || !n;
         $('barra-abrir').textContent = currentLevel === 'campaign' ? 'Ver conjuntos' : 'Ver anúncios';
@@ -145,19 +252,22 @@
         $('btn-filter-selected').hidden = filtrarApenasSelecionados;
         $('filter-token').hidden = !filtrarApenasSelecionados;
         $('barra').hidden = $('barra-sel').hidden;
+        $('so-sel').checked = filtrarApenasSelecionados;
+        $('so-sel').disabled = !n && !filtrarApenasSelecionados;
+        $('so-sel-t').textContent = 'Somente selecionadas' + (n ? ` (${n})` : '');
+        $('so-sel-caixa').title = $('so-sel').disabled ? 'Marque as linhas que quer ver e ligue aqui' : '';
     }
-    function toggleFilterSelected() { filtrarApenasSelecionados = !filtrarApenasSelecionados; renderTable(); }
+    function toggleFilterSelected() { V2.soSel[V2.visao] = !filtrarApenasSelecionados; renderTable(); }
     function limparMarcados() {
         document.querySelectorAll('.row-cb').forEach(c => { c.checked = false; });
         V2.marcas[V2.visao]?.clear();
         const refaz = filtrarApenasSelecionados;
-        filtrarApenasSelecionados = false;
+        V2.soSel[V2.visao] = filtrarApenasSelecionados = false;
         updateSelectAll();
         if (refaz) renderTable(); else desenharBarra();
     }
     function abrirMarcados() {
         const nivel = currentLevel === 'campaign' ? 'adset' : 'ad';
-        filtrarApenasSelecionados = false;
         switchTab(nivel, document.querySelector(`.turb-tab[data-level=${nivel}]`));
     }
     function verbaDosMarcados(fator) { marcados().forEach(l => { const c = l.querySelector('.budget-cell'); if (c) multiplicarVerba(c, fator); }); }
@@ -208,5 +318,8 @@
         };
         pintaModo();
         tabela.addEventListener('click', desenharBarra);
-        tabela.addEventListener('change', desenharBarra);
+        tabela.addEventListener('change', e => {
+            // com o filtro ligado, desmarcar tira a linha da tela
+            if (filtrarApenasSelecionados && e.target.matches('.row-cb, #select-all')) renderTable(); else desenharBarra();
+        });
     })();

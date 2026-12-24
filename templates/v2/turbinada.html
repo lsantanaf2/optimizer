@@ -60,6 +60,7 @@
     <div class="fim">
         <label class="chave" title="Os botões 1,2 1,3 0,8 e 0,7 deixam a verba de 5 em 5 reais"><input type="checkbox" id="arredondar">Arredondar verba</label>
         <label class="chave"><input type="checkbox" id="only-active" checked onchange="filtrarAtivas()">Somente ativas</label>
+        <label class="chave" id="so-sel-caixa"><input type="checkbox" id="so-sel" disabled onchange="toggleFilterSelected()"><span id="so-sel-t">Somente selecionadas</span></label>
         <span class="seg" id="modo"><button type="button" data-modo="col">Colunas</button><button type="button" data-modo="blocos">Blocos</button></span>
     </div>
 </div>
@@ -77,8 +78,8 @@
             {%- for f, t in [('1.2', '×1,2'), ('1.3', '×1,3'), ('0.8', '×0,8'), ('0.7', '×0,7')] %}<button type="button" class="b leve" style="padding:0 8px" onclick="verbaDosMarcados({{ f }})">{{ t }}</button>{% endfor -%}
         </span>
         <button type="button" class="b leve" id="barra-abrir" onclick="abrirMarcados()"></button>
-        <button type="button" class="b leve" id="btn-filter-selected" onclick="toggleFilterSelected()">Ver só estes</button>
-        <button type="button" class="b leve" id="filter-token" onclick="toggleFilterSelected()" hidden>Mostrar todos</button>
+        <button type="button" class="b leve" id="btn-filter-selected" onclick="toggleFilterSelected()">Ver só as selecionadas</button>
+        <button type="button" class="b leve" id="filter-token" onclick="toggleFilterSelected()" hidden>Mostrar todas</button>
         <button type="button" class="b leve" id="barra-pausar" onclick="pausarMarcados()">{{ ic('pause', 'p') }}Pausar</button>
         <button type="button" class="b ico leve" onclick="limparMarcados()" aria-label="Limpar seleção" title="Limpar seleção">{{ ic('x') }}</button>
     </div>
@@ -94,7 +95,7 @@
 {% block scripts %}
 <script>
 // Estado do visual, antes da lógica: ela já desenha enquanto carrega.
-const V2 = { modo: 'col', visao: null, marcas: {}, verbas: {} };
+const V2 = { modo: 'col', visao: null, marcas: {}, verbas: {}, soSel: {}, custoMax: {{ (custos_max or {})|tojson }} };
 try { if (localStorage.getItem('v3-turb-modo') === 'blocos') V2.modo = 'blocos'; } catch (e) { }
 </script>
 {# As funções de v2/turbinada_visual.html vêm depois e valem no lugar das de

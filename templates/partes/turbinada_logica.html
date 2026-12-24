@@ -691,11 +691,16 @@
         renderTable();
     }
 
+    // O que cada linha mostra num período. A versão nova troca estas duas pelo
+    // resultado configurado no conjunto (v2/turbinada_visual.html).
+    function numeros(item, periodo) { return item[periodo] || { spend: 0, purchases: 0, cac: null }; }
+    function blocosDe(linhas) { return [{ nome: '', coluna: 'Vendas', custo: 'CAC', linhas }]; }
+
     function getSortValue(item, sortKey) {
         // sortKey formato: "p7d.spend" | "ontem.purchases" | "hoje.cac"
         const [periodKey, metric] = sortKey.split('.');
-        const pd = item[periodKey];
-        if (!pd) return -Infinity;
+        if (!item[periodKey]) return -Infinity;
+        const pd = numeros(item, periodKey);
         if (metric === 'spend') return pd.spend || 0;
         if (metric === 'purchases') return pd.purchases || 0;
         if (metric === 'cac') return pd.cac !== null ? pd.cac : Infinity;
@@ -1211,11 +1216,16 @@
             const showBudget = currentLevel !== 'ad';
             const brl = v => (v == null || v === 0) ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
 
+            // Um quadro por tipo de resultado
+            for (const bloco of blocosDe(data)) {
+            if (bloco.nome) md += `## ${bloco.nome}\n\n`;
+            const data = bloco.linhas;
+
             // Cabeçalho
             let header = '| Nome |';
             let sep    = '|---|';
             if (showBudget) { header += ' Verba/Dia |'; sep += '---:|'; }
-            periods.forEach(p => { header += ` ${p.label} Gasto | ${p.label} Vendas | ${p.label} CAC |`; sep += '---:|---:|---:|'; });
+            periods.forEach(p => { header += ` ${p.label} Gasto | ${p.label} ${bloco.coluna} | ${p.label} ${bloco.custo} |`; sep += '---:|---:|---:|'; });
             md += header + '\n' + sep + '\n';
 
             // Linhas
@@ -1223,7 +1233,7 @@
                 let row = `| ${item.name || ''} |`;
                 if (showBudget) row += ` ${item.daily_budget != null ? brl(item.daily_budget) : '—'} |`;
                 periods.forEach(p => {
-                    const pd = item[p.key] || { spend: 0, purchases: 0, cac: null };
+                    const pd = numeros(item, p.key);
                     row += ` ${pd.spend > 0 ? brl(pd.spend) : '—'} |`;
                     row += ` ${pd.purchases > 0 ? pd.purchases : '—'} |`;
                     row += ` ${pd.cac !== null ? brl(pd.cac) : '—'} |`;
@@ -1239,11 +1249,12 @@
             }
             periods.forEach(p => {
                 let tS = 0, tP = 0;
-                data.forEach(item => { const pd = item[p.key]||{}; tS += pd.spend||0; tP += pd.purchases||0; });
-                const tCAC = tP > 0 ? tS / tP : null;
+                data.forEach(item => { const pd = numeros(item, p.key); tS += pd.spend||0; tP += pd.purchases||0; });
+                const tCAC = tP > 0 ? tS / tP * (bloco.mil || 1) : null;
                 foot += ` **${brl(tS)}** | **${tP||'—'}** | **${tCAC !== null ? brl(tCAC) : '—'}** |`;
             });
-            md += foot + '\n';
+            md += foot + '\n\n';
+            }
         }
 
         const filename = `turbinada_${levelLabel.toLowerCase()}_${today.replace(/\//g,'-')}.md`;

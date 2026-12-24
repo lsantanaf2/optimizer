@@ -216,6 +216,47 @@ class MetaUploader:
 
     # ======================== TURBINADA — MULTI-PERIOD INSIGHTS ========================
 
+    # Tipo de resultado da Turbinada pelo `indicator` da Meta. A ordem importa:
+    # vale o primeiro trecho encontrado.
+    TURBINADA_TIPOS = (
+        ('purchase', 'vendas'), ('messaging', 'conversas'), ('profile_visit', 'visitas'),
+        ('follow', 'seguidores'), ('checkout', 'checkouts'), ('add_to_cart', 'carrinhos'),
+        ('add_payment_info', 'pagamentos'), ('complete_registration', 'cadastros'),
+        ('lead', 'leads'), ('view_content', 'conteudo'), ('landing_page_view', 'pagina'),
+        ('link_click', 'cliques'), ('video', 'videos'), ('app_install', 'instalacoes'),
+        ('engagement', 'engajamento'), ('reach', 'alcance'), ('impressions', 'impressoes'),
+        ('like', 'curtidas'),
+    )
+
+    @classmethod
+    def _turbinada_resultado(cls, results):
+        """(tipo, quantidade) do resultado que está configurado no conjunto.
+
+        `results` da Meta é o mesmo número da coluna Resultados do Gerenciador:
+        [{'indicator': 'actions:onsite_conversion.messaging_...', 'values': [{'value': '46'}]}].
+        Sem resultado no período o indicator vem do mesmo jeito, sem valor.
+        Campanha com conjuntos de resultados diferentes: ('misto', 0).
+        """
+        if isinstance(results, dict):
+            results = [results]
+        tipos, total = set(), 0.0
+        for r in results or []:
+            ind = (r or {}).get('indicator') or ''
+            if not ind:
+                continue
+            tipos.add('misto' if ind == 'mixed' else
+                      next((t for trecho, t in cls.TURBINADA_TIPOS if trecho in ind), f'outro:{ind}'))
+            valores = r.get('values') or []
+            try:
+                total += float(valores[0].get('value') or 0) if valores else 0
+            except (TypeError, ValueError):
+                pass  # "Not available"
+        if not tipos:
+            return None, 0
+        if len(tipos) > 1 or 'misto' in tipos:
+            return 'misto', 0
+        return tipos.pop(), int(total)
+
     # Campos de estrutura por nível da Turbinada (nome, status, verba, pai)
     TURBINADA_STRUCT_FIELDS = {
         'campaign': 'id,name,status,effective_status,daily_budget,lifetime_budget,objective',
@@ -369,7 +410,7 @@ class MetaUploader:
         falhas = []
         for period_key, time_range in periods.items():
             url = f"{GRAPH_BASE}/{self.account_id}/insights"
-            fields = f'{cfg["id_field"]},{cfg["name_field"]},spend,actions'
+            fields = f'{cfg["id_field"]},{cfg["name_field"]},spend,actions,results'
             if parent_field:
                 fields += f',{parent_field}'
             params = {
@@ -405,11 +446,15 @@ class MetaUploader:
                     spend = apply_meta_tax(ins.get('spend', 0))
                     compras, _ = self._extract_conversions(ins.get('actions', []))
                     cac = round(spend / compras, 2) if compras > 0 else None
+                    tipo, qtd = self._turbinada_resultado(ins.get('results'))
 
                     insights_by_id[entity_id][period_key] = {
                         'spend': round(spend, 2),
                         'purchases': compras,
                         'cac': cac,
+                        # resultado configurado no conjunto (a tela escolhe por ele)
+                        'tipo': tipo,
+                        'qtd': qtd,
                     }
 
                 print(f"   → {period_key}: {len(data)} linhas de insight")

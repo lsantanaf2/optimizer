@@ -225,6 +225,7 @@ def turbinada_page(account_id):
 
     # Buscar CAC máximo salvo no banco
     cac_max = 150  # fallback padrão
+    custos_max = {}  # custo máximo dos outros resultados: {'conversas': 5.0}
     account_name = None
     user_id = session.get('user_id')
     if user_id:
@@ -233,6 +234,7 @@ def turbinada_page(account_id):
             settings = get_settings_for_setup(user_id, account_id)
             if settings.get('cac_target_value'):
                 cac_max = settings['cac_target_value']
+            custos_max = (settings.get('saved_assets') or {}).get('custo_max') or {}
         except Exception:
             pass
 
@@ -247,7 +249,35 @@ def turbinada_page(account_id):
         except Exception:
             pass
 
-    return render_template('turbinada.html', account_id=account_id, cac_max=cac_max, account_name=account_name)
+    return render_template('turbinada.html', account_id=account_id, cac_max=cac_max, account_name=account_name,
+                           custos_max=custos_max)
+
+
+@optimization_bp.route('/api/account/<account_id>/turbinada/custo-max', methods=['POST'])
+def api_turbinada_custo_max(account_id):
+    """Salva o custo máximo de um tipo de resultado. Vazio apaga."""
+    import math
+    import re
+    from modules.account_settings import save_custo_max
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({"success": False, "error": "Não autenticado"}), 401
+    dados = request.get_json(silent=True) or {}
+    tipo = str(dados.get('tipo') or '')
+    if not re.fullmatch(r'[a-z]{2,20}|outro:[\w.:-]{1,120}', tipo) or tipo in ('vendas', 'misto'):
+        return jsonify({"success": False, "error": "Tipo de resultado inválido"}), 400
+    valor = dados.get('valor')
+    if valor in (None, ''):
+        valor = None
+    else:
+        try:
+            valor = round(float(valor), 2)
+        except (TypeError, ValueError):
+            valor = 0
+        if not math.isfinite(valor) or not 0 < valor < 1e6:
+            return jsonify({"success": False, "error": "Custo máximo inválido"}), 400
+    ok = save_custo_max(user_id, account_id, tipo, valor)
+    return jsonify({"success": ok, **({} if ok else {"error": "Não foi possível salvar"})}), 200 if ok else 500
 
 @optimization_bp.route('/api/account/<account_id>/turbinada/<level>')
 def api_turbinada(account_id, level):
