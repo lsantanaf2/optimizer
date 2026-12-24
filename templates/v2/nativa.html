@@ -1,4 +1,4 @@
 {#- Tela feita para a versão nova: CSS próprio, sem o style.css antigo. -#}
 {% extends "v2/base.html" %}
 {% block estilo %}<link rel="stylesheet" href="{{ url_for('static', filename='v2/telas.css', v=version) }}">{% endblock %}
-{% block corpo %}<main class="tela" id="tela">{% block tela %}{% endblock %}</main>{% endblock %}
+{% block corpo %}<main class="tela" id="tela">{{ seletor }}{% block tela %}{% endblock %}</main>{% endblock %}

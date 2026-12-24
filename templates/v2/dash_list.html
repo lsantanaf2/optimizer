@@ -1,0 +1,25 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% block title %}Dashes · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Dashes</h1><div class="acoes"><label class="lupa">{{ ic('search', 'p') }}<input type="search" id="dl-busca" placeholder="Buscar cliente ou dash" aria-label="Buscar cliente ou dash" autocomplete="off" autofocus></label></div>
+<p>{{ grupos|length }} clientes, {{ total }} dashes</p></div>
+<div id="dl-lista">
+    {%- for g in grupos %}
+    <section class="dl-cli" data-busca="{{ g.cliente }}"><h2>{{ g.cliente }}</h2><ul>
+        {%- for d in g.dashes %}
+        <li class="dl-card" data-busca="{{ d.tipo }} {{ d.nome }} {{ d.desc }}">
+            {%- if d.ativo and d.url %}<a href="{{ d.url }}" target="_blank" rel="noopener"><b>{{ d.nome }}</b><small>{{ d.desc }}</small></a><span class="fraco">{{ d.tipo }}</span><button type="button" class="b leve" data-url="{{ d.url }}">Copiar link</button>
+            {%- else %}<span><b>{{ d.nome }}</b><small>{{ d.desc }}</small></span><span class="fraco">{{ d.tipo }}</span><span class="fraco">Link desligado</span>{% endif -%}
+        </li>
+        {%- endfor %}
+    </ul></section>
+    {%- endfor %}
+    <p class="vazio" id="dl-vazio" hidden>Nenhuma dash encontrada.</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/dashes_logica.html' %}
+</script>
+{% endblock %}

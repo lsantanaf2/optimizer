@@ -1,0 +1,17 @@
+{% extends "v2/nativa.html" %}
+{% block title %}Instagram · Optimizer{% endblock %}
+{% block tela %}
+<div style="max-width:680px;margin:9vh auto 0">
+    <h1>Baixar vídeo do Instagram</h1>
+    <p class="fraco" style="margin:8px 0 24px">Reels, posts com vídeo e IGTV, em até 1080p.</p>
+    <div class="linha" style="flex-wrap:nowrap"><input type="url" id="igUrl" placeholder="Cole o link do Reels ou do post" aria-label="Link do vídeo" autofocus style="flex:1;min-height:52px;font-size:16px"><button type="button" class="b vai" id="btnDownload" onclick="iniciarDownload()" style="min-height:52px;padding:0 24px">Baixar</button></div>
+    <p id="status" role="status" style="display:none;margin-top:16px"><span id="statusIcon" hidden></span><span id="statusText"></span></p>
+    <p id="errorBox" class="ruim" role="alert" style="display:none;margin-top:16px"><span id="errorText"></span></p>
+    <p class="fraco" style="margin-top:16px;font-size:14px">No Instagram, toque nos três pontinhos do post e escolha "Copiar link".</p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/instagram_logica.html' %}
+</script>
+{% endblock %}

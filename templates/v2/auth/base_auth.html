@@ -1,0 +1,48 @@
+{#- Porta do sistema na versão nova. Os blocos e campos são os das telas de
+    templates/auth/, que não mudam. -#}
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Optimizer{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Questrial&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='v2/casca.css', v=version) }}">
+    <style>
+        *{box-sizing:border-box}
+        .porta{min-height:100vh;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}
+        .arte{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:44px;background:var(--capa);color:#fff}
+        .arte img{position:relative;width:120px}.arte p{position:relative;margin:0;max-width:13ch;font:400 clamp(28px,3.4vw,46px)/1.1 var(--t)}
+        .arte svg{position:absolute;inset:0;width:100%;height:100%}
+        .auth-card{width:min(400px,100%);margin:auto;padding:40px 24px;font:500 15px/1.5 var(--c);color:var(--texto)}
+        .auth-card :is(h1,h2){margin:0;font:400 32px/1.15 var(--t);color:var(--tinta)}.auth-card p{margin:8px 0}
+        .auth-logo{margin-bottom:26px}.auth-logo .icon{display:none}.auth-logo p{color:var(--fraco)}
+        .auth-form .field{margin-bottom:16px}.auth-form label{display:block;margin-bottom:6px;font-weight:600;font-size:14px;color:var(--tinta)}
+        .auth-card input:not([type=checkbox],[type=hidden]){width:100%;min-height:46px;padding:0 14px;border:1px solid var(--linha2);border-radius:var(--r1);background:var(--lado);color:var(--tinta);font:500 16px var(--c)}
+        .auth-card input::placeholder{color:#8790cf}.auth-card :focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+        .auth-btn,.auth-btn-meta{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:46px;margin-top:8px;padding:0 16px;border:0;border-radius:var(--r1);background:var(--claro);color:#fff;font:700 15px var(--c);text-decoration:none;cursor:pointer}
+        .auth-btn:hover,.auth-btn-meta:hover{filter:brightness(1.1)}.auth-btn-primary{background:var(--botao);color:var(--no-botao)}.auth-btn-meta{background:#1877f2}.auth-btn-google{margin-top:0;background:#fff;color:#1f1f1f}
+        .field-password{position:relative}.auth-card .field-password input{padding-right:46px}
+        .toggle-password{position:absolute;right:6px;top:7px;width:34px;height:32px;border:0;background:none;cursor:pointer;font-size:15px;filter:grayscale(1) brightness(1.6)}
+        .auth-error{margin-bottom:18px;padding:12px 14px;border-radius:12px;background:#51203f;color:#ffd0d8;font-size:14px}
+        .auth-divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--fraco);font-size:14px}.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--linha)}
+        .auth-footer{margin-top:22px;font-size:14px;color:var(--fraco)}.auth-card a:not([class*=btn]){color:var(--link);font-weight:600}
+        @media(max-width:900px){.porta{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.arte{min-height:190px;padding:24px}.arte img{width:80px}}
+    </style>
+</head>
+<body class="v2">
+<div class="porta">
+    <div class="arte" aria-hidden="true"><svg viewBox="0 0 700 900" preserveAspectRatio="xMidYMid slice"><g transform="translate(40 -170)" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="26" opacity=".13"><path d="M250 470L610 330M250 470c-26 60-26 150 14 230h330"/><ellipse cx="640" cy="515" rx="92" ry="190" transform="rotate(-6 640 515)"/><path d="M330 700l34 118 128-118"/></g></svg>
+        <img src="{{ url_for('static', filename='v2/logo.png', v=version) }}" alt=""><p>Levando sua mensagem ainda mais longe</p></div>
+    <main class="auth-card">{% block auth_content %}{% endblock %}</main>
+</div>
+<script>
+    function togglePassword(btn) {
+        const input = btn.previousElementSibling, ver = input.type === 'password';
+        input.type = ver ? 'text' : 'password';
+        btn.textContent = ver ? '🙈' : '👁';
+    }
+</script>
+</body>
+</html>

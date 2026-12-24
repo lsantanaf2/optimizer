@@ -1,0 +1,16 @@
+{% extends "v2/nativa.html" %}
+{% block title %}Google Ads · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Google Ads</h1><p>Integração em teste.</p></div>
+<ol class="passos ga" style="max-width:980px">
+    <li class="passo"><h2>Conectar a conta Google</h2><div class="pilha"><div id="status-box">Carregando…</div><div class="linha"><button type="button" class="b vai" id="btn-connect" onclick="connectGA()" style="display:none">Conectar Google Ads</button><button type="button" class="b" id="btn-disconnect" onclick="disconnectGA()" style="display:none">Desconectar</button></div></div></li>
+    <li class="passo"><h2>Escolher o cliente</h2><div class="pilha"><div id="login-cid-info" class="fraco"></div><div id="customers-box">Aparece depois de conectar.</div><div class="linha"><select id="select-customer" aria-label="Conta do Google Ads"><option value="">Conecte primeiro</option></select><button type="button" class="b" onclick="selectCustomer()">Usar esta conta</button></div></div></li>
+    <li class="passo"><h2>Ver campanhas</h2><div class="pilha"><div><button type="button" class="b" onclick="loadCampaigns()">Carregar campanhas</button></div><div id="campaigns-box" class="rola"></div></div></li>
+</ol>
+<details class="fraco" style="font-size:14px"><summary style="cursor:pointer">Registro técnico</summary><pre id="log-box" style="max-height:260px;overflow:auto;white-space:pre-wrap;font-size:13px"></pre></details>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/google_logica.html' %}
+</script>
+{% endblock %}

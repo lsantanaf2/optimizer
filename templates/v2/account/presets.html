@@ -1,0 +1,22 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic, cac_e_listas %}
+{% from "v2/account/abas.html" import abas %}
+{% block title %}Presets · Optimizer{% endblock %}
+{% block tela %}
+{{ abas('Presets') }}
+{% if not accounts %}<p class="vazio">Nenhuma conta usada ainda. Escolha uma conta de anúncios para começar.</p>{% else %}
+<div style="max-width:860px">
+    <label class="campo alto" style="max-width:460px">Conta de anúncios<select id="preset-account" onchange="loadPresets()"><option value="">Escolha a conta</option>
+        {%- for a in accounts %}<option value="{{ a.meta_account_id }}">{{ a.account_name if a.account_name and a.account_name != a.meta_account_id else a.meta_account_id }}</option>{% endfor -%}
+    </select></label>
+    <div id="presets-content" style="display:none;margin-top:22px">{{ cac_e_listas() }}</div>
+    <p class="vazio" id="presets-empty" style="display:none">Não deu para carregar os presets desta conta.</p>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if accounts %}<script>
+{% include 'partes/salvos_logica.html' %}
+{% include 'v2/salvos_visual.html' %}
+</script>{% endif %}
+{% endblock %}

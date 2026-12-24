@@ -1,0 +1,35 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic, salvos %}
+{% block title %}Criativos · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Em qual campanha entram os anúncios novos?</h1><div class="acoes">
+    <label class="lupa">{{ ic('search', 'p') }}<input type="search" id="campaign-search" placeholder="Buscar campanha" aria-label="Buscar campanha" autocomplete="off"></label>
+    <label class="chave"><input type="checkbox" id="filter-active-only" checked>Só Ativas</label>
+    <button type="button" class="b" id="btn-open-presets" onclick="openPresetModal()">{{ ic('star', 'p') }}Presets da Conta</button>
+</div><p id="campaign-count"></p></div>
+<div id="campaign-loading"><div class="osso"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+<p class="vazio" id="campaign-error" style="display:none"></p>
+<ul class="camps" id="campaign-list" style="display:none"></ul>
+<p class="vazio" id="campaign-load-more" style="display:none">Carregando mais campanhas…</p>
+{{ salvos('Presets da Conta') }}
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/criativos_logica.html' %}
+
+    // ===================== VISUAL DA VERSÃO NOVA =====================
+    // Só desenho: no mesmo <script>, estas valem no lugar das de mesmo nome acima.
+    function renderCampaignItem(c) {
+        const on = c.status === 'ACTIVE';
+        return `<li><a href="/campanha/${c.id}/setup"><span><b>${escapeHtml(c.name)}</b><small>${c.id}</small></span><span class="est ${on ? 'ok' : ''}">${on ? 'Ativa' : 'Pausada'}</span>${ic('arrow-right')}</a></li>`;
+    }
+    function renderList() {
+        const so = activeToggle.checked, termo = searchInput.value.toLowerCase();
+        const l = (so ? activeCampaigns : [...activeCampaigns, ...pausedCampaigns]).filter(c => (c.name || '').toLowerCase().includes(termo));
+        document.getElementById('campaign-list').innerHTML = l.map(renderCampaignItem).join('') || '<li class="vazio">Nenhuma campanha encontrada.</li>';
+        countBadge.textContent = l.length === 1 ? '1 campanha' : l.length + ' campanhas';
+        document.getElementById('campaign-load-more').style.display = !so && pausedHasMore ? 'block' : 'none';
+    }
+{% include 'v2/salvos_visual.html' %}
+</script>
+{% endblock %}

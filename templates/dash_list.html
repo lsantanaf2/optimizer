@@ -89,44 +89,6 @@
 </div>
 
 <script>
-(function () {
-  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const campo = document.getElementById('dl-busca');
-  const vazio = document.getElementById('dl-vazio');
-
-  // Cliente que bate mostra todas as dashes dele; senão, só as dashes que batem.
-  function filtrar() {
-    const termos = norm(campo.value).split(/\s+/).filter(Boolean);
-    let algum = false;
-    document.querySelectorAll('.dl-cli').forEach(sec => {
-      const cli = norm(sec.dataset.busca);
-      let visiveis = 0;
-      sec.querySelectorAll('.dl-card').forEach(card => {
-        const texto = cli + ' ' + norm(card.dataset.busca);
-        const ok = termos.every(t => texto.includes(t));
-        card.hidden = !ok;
-        if (ok) visiveis++;
-      });
-      sec.hidden = visiveis === 0;
-      if (visiveis) algum = true;
-    });
-    vazio.hidden = algum;
-  }
-  campo.addEventListener('input', filtrar);
-  campo.addEventListener('keydown', e => { if (e.key === 'Escape') { campo.value = ''; filtrar(); } });
-
-  document.getElementById('dl-lista').addEventListener('click', async e => {
-    const b = e.target.closest('button[data-url]');
-    if (!b) return;
-    const url = new URL(b.dataset.url, location.origin).href;
-    try {
-      await navigator.clipboard.writeText(url);
-      b.textContent = 'Copiado ✓';
-    } catch (_) {
-      window.prompt('Copie o link:', url);
-    }
-    setTimeout(() => { b.textContent = 'Copiar link'; }, 1600);
-  });
-})();
+{% include 'partes/dashes_logica.html' %}
 </script>
 {% endblock %}

@@ -1,0 +1,34 @@
+{% extends "v2/nativa.html" %}
+{% block title %}Visitor API · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Visitor API</h1><div class="acoes"><select id="periodo" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30" selected>Últimos 30 dias</option><option value="90">Últimos 90 dias</option></select></div>
+<p>Consultas de cidade e estado feitas pelas páginas. O plano grátis permite {{ '{:,}'.format(teto_diario).replace(',', '.') }} por dia.</p></div>
+<div id="conteudo"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    const area = document.getElementById('conteudo'), periodo = document.getElementById('periodo');
+    const num = n => (n || 0).toLocaleString('pt-BR'), dia = d => String(d).slice(0, 10).split('-').reverse().slice(0, 2).join('/');
+    function desenhar(d) {
+        const porDia = {};
+        d.por_dia.forEach(r => { (porDia[r.dia] ||= []).push(r); });
+        const dias = Object.keys(porDia).sort(), total = k => porDia[k].reduce((s, r) => s + r.hits, 0), max = Math.max(1, ...dias.map(total)), topo = Math.max(1, ...d.por_dominio.map(r => r.total));
+        area.innerHTML = `${d.segredo_configurado ? '' : `<p class="aviso-l mal" style="margin-bottom:24px">${ic('triangle-alert')}<span><b>Nenhuma consulta está sendo gravada.</b> O servidor está sem a variável VISITOR_API_SECRET. Adicione no deploy.sh da VPS a mesma linha do seu deploy.sh local e rode o deploy.</span></p>`}
+        <div class="lado"><div>${dias.length ? `<h2>Por dia</h2><div class="vd">${dias.map((k, i) => `<span title="${dia(k)}: ${num(total(k))} (${porDia[k].map(r => _escHtml(r.dominio) + ' ' + num(r.hits)).join(', ')})">${dias.length <= 12 ? `<b>${num(total(k))}</b>` : ''}<i style="height:${total(k) / max * 76}%"></i><small>${dias.length <= 14 || i % Math.ceil(dias.length / 10) === 0 ? dia(k) : '&nbsp;'}</small></span>`).join('')}</div>
+            <div class="sec"><header><h2>Por domínio</h2></header><div class="rola"><table><thead><tr><th>Domínio</th><th>Requisições</th><th class="n">Dias ativos</th><th class="n">Último dia</th></tr></thead><tbody>${d.por_dominio.map(r => `<tr><td><b>${_escHtml(r.dominio)}</b></td><td><div class="bar"><div class="trilho"><i style="width:${Math.max(1, r.total / topo * 100)}%"></i></div><span>${num(r.total)}</span></div></td><td class="n">${num(r.dias_ativos)}</td><td class="n">${dia(r.ultimo_dia)}</td></tr>`).join('')}</tbody></table></div></div>` : '<p class="vazio">Nenhuma consulta neste período.</p>'}</div>
+        <aside class="painel"><h2>Uso de hoje</h2><p style="margin:10px 0 14px"><b class="gr">${num(d.total_hoje)}</b>${String(d.pct_teto).replace('.', ',')}% do limite do dia</p><div class="prog"><i style="width:${Math.min(100, Math.max(d.total_hoje ? 2 : 0, d.pct_teto))}%"></i></div></aside></div>`;
+    }
+    async function carregar() {
+        area.innerHTML = '<div class="osso"><i></i><i></i><i></i><i></i></div>';
+        try {
+            const d = await (await fetch('/api/visitor/stats?dias=' + periodo.value, { cache: 'no-store' })).json();
+            if (d.erro) throw new Error(d.erro);
+            desenhar(d);
+        } catch (e) { area.innerHTML = '<p class="vazio">Não deu para carregar: ' + _escHtml(e.message) + '</p>'; }
+    }
+    periodo.onchange = carregar;
+    carregar();
+})();
+</script>
+{% endblock %}

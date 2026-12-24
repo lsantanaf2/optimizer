@@ -37,15 +37,46 @@
             return r.ok ? (await r.json()).accounts || [] : [];
         };
         try {
-            if (!contas.length) { contas = await ler('/api/accounts/saved'); redesenha(); }
+            if (!contas.length || contas.every(c => c.source === 'saved')) { contas = await ler('/api/accounts/saved'); redesenha(); }
             // A do banco guarda o nome antigo; a da Meta manda
             const meta = await ler('/api/accounts/json'), ids = new Set(meta.map(c => String(c.account_id)));
             contas = [...contas.filter(c => !ids.has(String(c.account_id))), ...meta]
                 .sort((a, b) => String(a.name || '').localeCompare(b.name || '', 'pt-BR', { numeric: true }));
         } catch (e) { /* fica com o que já tem */ }
         buscando = false;
+        naAba('v3-contas', contas);
         redesenha();
     }
+
+    // ---------- sequências ----------
+    // Contas de um cliente na ordem em que a pessoa otimiza (/api/sequencias)
+    const naAba = (k, v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { } };
+    let sequencias = naAba('v3-sequencias') || [];
+    const cont = $('#v2-cont'), contaAtual = cont ? cont.dataset.conta : '';
+    const telaAqui = () => (location.pathname.match(/^\/account\/[^/]+\/(turbinada|otimizar|anuncios)/) || [])[1] || (location.pathname.startsWith('/conta/') ? 'criativos' : '');
+    const nomeDaConta = id => (contas.find(c => String(c.account_id) === id) || {}).name || id;
+    const sequenciaDaqui = () => sequencias.find(s => s.contas.includes(contaAtual));
+
+    function desenharProxima() {
+        if (!cont) return;
+        cont.querySelector('a')?.remove();
+        const s = sequenciaDaqui();
+        if (!s || s.contas.length < 2) return;
+        const n = s.contas.indexOf(contaAtual), ultima = n === s.contas.length - 1, id = s.contas[ultima ? 0 : n + 1];
+        cont.insertAdjacentHTML('beforeend', `<a href="${TELAS_DA_CONTA[telaAqui()]('act_' + id)}" title="Conta ${n + 1} de ${s.contas.length} de ${_escHtml(s.nome)}">${ultima ? 'Voltar para' : 'Próxima:'} <b>${_escHtml(nomeDaConta(id))}</b>${ic(ultima ? 'undo-2' : 'arrow-right', 'p')}</a>`);
+    }
+    async function lerSequencias() {
+        try {
+            const r = await fetch('/api/sequencias');
+            if (!r.ok) return;
+            sequencias = (await r.json()).sequencias;
+            naAba('v3-sequencias', sequencias);
+        } catch (e) { /* fica com o que já tem */ }
+    }
+
+    // Últimas contas abertas neste navegador, da mais nova para a mais velha
+    const recentes = () => { try { return JSON.parse(localStorage.getItem('v3-recentes')) || []; } catch (e) { return []; } };
+    if (contaAtual) try { localStorage.setItem('v3-recentes', JSON.stringify([contaAtual, ...recentes().filter(c => c !== contaAtual)].slice(0, 8))); } catch (e) { }
 
     function abrirJanela(link, comTelas) {
         pedido = link && link.dataset ? link : null;
@@ -56,6 +87,10 @@
             <input id="v2-q" autocomplete="off" aria-label="Buscar" placeholder="${comTelas ? 'Buscar tela ou conta' : pedido ? 'Escolha a conta para abrir ' + _escHtml(pedido.dataset.nome) : 'Buscar conta por nome ou número'}">
             <ul id="v2-res"></ul></div>`;
         const q = $('#v2-q');
+        const linha = (id, ordem) => {
+            const c = contas.find(x => String(x.account_id) === id);
+            return `<li><button type="button" data-conta="${id}"${id === contaAtual ? ' class="aqui"' : ''}>${ordem ? `<i class="ord" style="font-style:normal">${ordem}</i>` : ic('building-2')}<span>${_escHtml(nomeDaConta(id))}</span><small>${id === contaAtual ? 'Em uso' : _escHtml((c && c.business_name) || id)}</small></button></li>`;
+        };
         const desenhar = () => {
             const res = $('#v2-res');
             if (!res) return;
@@ -63,26 +98,99 @@
             if (!soContas) document.querySelectorAll('.v2-menu [data-tela]').forEach(a => {
                 if (normal(a.dataset.tela).includes(termo)) itens.push(`<li><a href="${_escHtml(a.getAttribute('href'))}" ${a.dataset.pedeConta ? `data-pede-conta="${a.dataset.pedeConta}" data-nome="${_escHtml(a.dataset.nome)}"` : ''}>${ic(a.dataset.icone)}<span>${_escHtml(a.dataset.tela)}</span></a></li>`);
             });
-            contas.filter(c => normal(c.name).includes(termo) || String(c.account_id).includes(termo)).forEach(c => {
-                const id = String(c.account_id).replace(/\D/g, '');
-                itens.push(`<li><button type="button" data-conta="${id}">${ic('briefcase')}<span>${_escHtml(c.name)}</span><small>${_escHtml(c.business_name || id)}</small></button></li>`);
-            });
+            if (termo) {
+                // O nome do cliente também acha as contas da sequência dele
+                sequencias.forEach(s => { if (normal(s.nome).includes(termo)) itens.push(grupo(s), ...s.contas.map((id, i) => linha(id, i + 1))); });
+                const ja = new Set(sequencias.filter(s => normal(s.nome).includes(termo)).flatMap(s => s.contas));
+                contas.forEach(c => { const id = String(c.account_id); if (!ja.has(id) && (normal(c.name).includes(termo) || id.includes(termo))) itens.push(linha(id)); });
+            } else {
+                // Sem busca: primeiro o cliente da conta em uso, na ordem dele
+                const daqui = sequenciaDaqui(), vistas = new Set(), poe = (id, n) => { if (!vistas.has(id)) { vistas.add(id); itens.push(linha(id, n)); } };
+                if (daqui) { itens.push(grupo(daqui)); daqui.contas.forEach((id, i) => poe(id, i + 1)); }
+                const outras = recentes().filter(id => !vistas.has(id) && id !== contaAtual).slice(0, 5);
+                if (outras.length) { itens.push('<li class="grupo">Usadas por último</li>'); outras.forEach(id => poe(id)); }
+                sequencias.filter(s => s !== daqui).forEach(s => { itens.push(grupo(s)); s.contas.forEach((id, i) => itens.push(linha(id, i + 1))); });
+                if (!daqui && !outras.length && !sequencias.length) contas.forEach(c => itens.push(linha(String(c.account_id))));
+                else if (contas.length) itens.push('<li class="v2-nada">Para ver outra conta, digite o nome ou o número dela.</li>');
+                if (soContas) itens.push(`<li><button type="button" data-seq="nova">${ic('plus')}<span>Montar sequência de um cliente</span></button></li>`);
+            }
             res.innerHTML = itens.join('') || `<li class="v2-nada">${buscando ? 'Buscando contas…' : 'Nada com esse nome.'}</li>`;
         };
+        const grupo = s => `<li class="grupo">${_escHtml(s.nome)}<button type="button" class="txt" data-seq="${sequencias.indexOf(s)}">Editar</button></li>`;
         q.addEventListener('input', desenhar);
         q.addEventListener('keydown', e => {
-            if (e.key === 'Enter') { e.preventDefault(); $('#v2-res a, #v2-res button')?.click(); }
+            if (e.key === 'Enter') { e.preventDefault(); $('#v2-res a, #v2-res li>button:not(.txt)')?.click(); }
         });
         $('.v2-jan').addEventListener('keydown', e => {
             if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
             e.preventDefault();
-            const l = [q, ...document.querySelectorAll('#v2-res a, #v2-res button')], i = l.indexOf(document.activeElement);
+            const l = [q, ...document.querySelectorAll('#v2-res a, #v2-res li>button')], i = l.indexOf(document.activeElement);
             l[(i + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus();
+        });
+        $('.v2-jan').addEventListener('click', e => {
+            const b = e.target.closest('[data-seq]');
+            if (b) editarSequencia(b.dataset.seq === 'nova' ? -1 : +b.dataset.seq);
         });
         document.body.classList.add('v2-parado');
         lerContas(desenhar);
+        lerSequencias().then(desenhar);
         desenhar();
         q.focus();
+    }
+
+    // Monta ou muda a sequência de um cliente dentro da mesma janela
+    function editarSequencia(indice) {
+        const s = sequencias[indice] ? { ...sequencias[indice], contas: [...sequencias[indice].contas] } : { nome: '', contas: contaAtual ? [contaAtual] : [] };
+        const jan = $('.v2-jan').cloneNode(false);
+        $('.v2-jan').replaceWith(jan);          // solta os ouvintes da busca
+        jan.setAttribute('aria-label', 'Sequência de contas');
+        jan.innerHTML = `<input id="v2-seq-nome" maxlength="60" autocomplete="off" aria-label="Nome do cliente" placeholder="Nome do cliente" value="${_escHtml(s.nome)}">
+            <ul id="v2-seq"></ul><input id="v2-seq-q" autocomplete="off" aria-label="Buscar conta para adicionar" placeholder="Buscar conta para adicionar" style="border-top:1px solid var(--linha)"><ul id="v2-seq-res"></ul>
+            <div class="v2-jan-pe">${indice >= 0 ? '<button type="button" class="txt" data-f="apagar">Apagar sequência</button>' : ''}<button type="button" class="salva" data-f="salvar">Salvar sequência</button></div>`;
+        const nome = $('#v2-seq-nome'), busca = $('#v2-seq-q');
+        const desenhar = () => {
+            if (!$('#v2-seq')) return;
+            $('#v2-seq').innerHTML = s.contas.map((id, i) => `<li class="linha-seq"><i class="ord" style="font-style:normal">${i + 1}</i><span>${_escHtml(nomeDaConta(id))}</span>
+                <button type="button" data-f="sobe" data-i="${i}" aria-label="Subir" title="Subir"${i ? '' : ' disabled'}>${ic('arrow-up', 'p')}</button><button type="button" data-f="desce" data-i="${i}" aria-label="Descer" title="Descer"${i < s.contas.length - 1 ? '' : ' disabled'}>${ic('arrow-down', 'p')}</button><button type="button" data-f="tira" data-i="${i}" aria-label="Tirar" title="Tirar">${ic('x', 'p')}</button></li>`).join('') || '<li class="v2-nada">Adicione as contas na ordem em que você otimiza.</li>';
+            const termo = normal(busca.value).trim();
+            $('#v2-seq-res').innerHTML = !termo ? '' : contas.filter(c => !s.contas.includes(String(c.account_id)) && (normal(c.name).includes(termo) || String(c.account_id).includes(termo))).slice(0, 8)
+                .map(c => `<li><button type="button" data-f="poe" data-i="${String(c.account_id).replace(/\D/g, '')}">${ic('plus')}<span>${_escHtml(c.name)}</span><small>${_escHtml(c.business_name || c.account_id)}</small></button></li>`).join('') || '<li class="v2-nada">Nada com esse nome.</li>';
+            jan.querySelector('[data-f="salvar"]').disabled = !nome.value.trim() || !s.contas.length;
+        };
+        const gravar = async lista => {
+            try {
+                const r = await fetch('/api/sequencias', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sequencias: lista }) });
+                if (!r.ok) throw new Error();
+                sequencias = (await r.json()).sequencias;
+                naAba('v3-sequencias', sequencias);
+                desenharProxima();
+                const link = pedido;
+                fechar();
+                abrirJanela(link, false);
+            } catch (e) { window.mostrarToast('❌ Não deu para salvar a sequência'); }
+        };
+        jan.addEventListener('click', e => {
+            const b = e.target.closest('[data-f]');
+            if (!b) return;
+            const i = +b.dataset.i, f = b.dataset.f, troca = (a, c) => { [s.contas[a], s.contas[c]] = [s.contas[c], s.contas[a]]; };
+            if (f === 'sobe') troca(i, i - 1);
+            else if (f === 'desce') troca(i, i + 1);
+            else if (f === 'tira') s.contas.splice(i, 1);
+            else if (f === 'poe') { s.contas.push(b.dataset.i); busca.value = ''; busca.focus(); }
+            else {
+                s.nome = nome.value.trim();
+                const lista = [...sequencias];
+                if (f === 'apagar') { if (!confirm(`Apagar a sequência ${s.nome}? As contas continuam na busca.`)) return; lista.splice(indice, 1); }
+                else if (indice >= 0) lista[indice] = s; else lista.push(s);
+                gravar(lista);
+                return;
+            }
+            desenhar();
+        });
+        nome.addEventListener('input', desenhar);
+        busca.addEventListener('input', desenhar);
+        desenhar();
+        (s.nome ? busca : nome).focus();
     }
     function fechar() {
         cima.innerHTML = '';
@@ -105,11 +213,20 @@
             window.mostrarToast('❌ Não deu para trocar de conta');
             return;
         }
-        const aqui = location.pathname;
-        const tela = pedido ? pedido.dataset.pedeConta
-            : (aqui.match(/^\/account\/[^/]+\/(turbinada|otimizar|anuncios)/) || [])[1] || (aqui.startsWith('/conta/') ? 'criativos' : '');
+        const tela = pedido ? pedido.dataset.pedeConta : telaAqui();
         if (tela) location.href = TELAS_DA_CONTA[tela](cheio); else location.reload();
     };
+
+    // O nome das contas já lidas nesta aba evita mostrar só o número na próxima
+    if (cont) {
+        contas = naAba('v3-contas') || [];
+        desenharProxima();
+        lerSequencias().then(() => {
+            desenharProxima();
+            const s = sequenciaDaqui();
+            if (s && !s.contas.every(id => nomeDaConta(id) !== id)) lerContas(desenharProxima);
+        });
+    }
 
     // ---------- cliques ----------
     const ACOES = {

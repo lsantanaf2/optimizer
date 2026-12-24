@@ -1,0 +1,11 @@
+    // ---------- salvos da conta ----------
+    function renderSections() {
+        document.getElementById('preset-sections').innerHTML = ASSET_CATEGORIES.map(c => `<div class="preset"><div class="linha entre"><h3>${c.label.replace(' (Headlines)', '')} <span class="fraco">${(_currentAssets[c.key] || []).length}</span></h3><button type="button" class="b leve" onclick="showAddForm('${c.key}')">${ic('plus', 'p')}Adicionar</button></div>
+            <div id="add-form-${c.key}" style="display:none"><div class="linha" style="flex-wrap:nowrap;margin:8px 0"><input type="text" id="add-input-${c.key}" aria-label="Novo valor" style="flex:1" onkeydown="if(event.key==='Enter') addPresetItem('${c.key}', '${c.keyField}')"><button type="button" class="b vai" onclick="addPresetItem('${c.key}', '${c.keyField}')">Salvar</button></div></div>
+            <div id="items-${c.key}"></div></div>`).join('');
+        ASSET_CATEGORIES.forEach(c => renderItems(c.key, c.keyField, c.displayFn, _currentAssets[c.key] || []));
+    }
+    function renderItems(chave, campo, nome, itens) {
+        document.getElementById('items-' + chave).innerHTML = [...itens].sort((a, b) => (b.use_count || 0) - (a.use_count || 0)).map(x =>
+            `<div class="it"><span title="${escapeHtml(nome(x))}">${escapeHtml(nome(x))}</span><span class="fraco">usado ${x.use_count || 0}×</span><button type="button" data-val="${escapeHtml(x[campo] || '')}" onclick="removePresetItem('${chave}', '${campo}', this.dataset.val, this)" title="Remover" aria-label="Remover">${ic('trash-2', 'p')}</button></div>`).join('') || '<p class="fraco" style="font-size:14px">Nada salvo.</p>';
+    }

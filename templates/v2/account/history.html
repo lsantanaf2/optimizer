@@ -1,0 +1,31 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% from "v2/account/abas.html" import abas %}
+{% block title %}Histórico · Optimizer{% endblock %}
+{% block tela %}
+{{ abas('Histórico') }}
+{% if not history %}<p class="vazio">Nenhum envio ainda. Os anúncios criados pelo sistema aparecem aqui.</p>{% else %}
+<div class="filtros"><label class="lupa">{{ ic('search', 'p') }}<input type="search" id="hist-search" placeholder="Anúncio, campanha ou conta" aria-label="Buscar envio" oninput="filterHistory()"></label>
+    <select id="hist-status" aria-label="Situação" onchange="filterHistory()"><option value="">Todos</option><option value="success">Enviados</option><option value="error">Com erro</option></select><span class="fraco" style="font-size:14px">Últimos {{ history|length }}</span></div>
+<div class="rola"><table><thead><tr><th>Anúncio</th><th>Situação</th><th>Conta</th><th>Estratégia</th><th>Quando</th></tr></thead><tbody>
+    {%- for i in history %}
+    <tr class="hist-row" data-success="{{ 'success' if i.success else 'error' }}" data-search="{{ (i.ad_name or '')|lower }} {{ (i.campaign_name or '')|lower }} {{ (i.account_name or '')|lower }}">
+        <td><b>{{ i.ad_name or '—' }}</b><small>{{ i.campaign_name or '' }}</small></td>
+        <td><span class="est {{ 'ok' if i.success else 'mal' }}">{{ 'Enviado' if i.success else 'Com erro' }}</span>{% if not i.success and i.error_message %}<small title="{{ i.error_message }}" style="max-width:420px">{{ i.error_message|truncate(110) }}</small>{% endif %}</td>
+        <td>{{ i.account_name or '—' }}<small>{{ i.meta_account_id or '' }}</small></td><td>{{ (i.strategy or '—')|capitalize }}</td>
+        <td style="white-space:nowrap">{{ i.created_at.strftime('%d/%m/%Y, %H:%M') if i.created_at else '—' }}</td></tr>
+    {%- endfor %}
+</tbody></table></div>
+<p class="vazio" id="hist-empty" style="display:none">Nenhum envio com essa busca.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+    function filterHistory() {
+        const t = document.getElementById('hist-search').value.toLowerCase(), s = document.getElementById('hist-status').value;
+        let n = 0;
+        document.querySelectorAll('.hist-row').forEach(l => { const v = l.dataset.search.includes(t) && (!s || l.dataset.success === s); l.hidden = !v; n += v; });
+        document.getElementById('hist-empty').style.display = n ? 'none' : 'block';
+    }
+</script>
+{% endblock %}

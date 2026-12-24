@@ -1,0 +1,8 @@
+{%- macro abas(ativa) -%}
+<div class="topo"><h1>Minha Conta</h1></div>
+<div class="abas">
+    {%- for rota, nome in [('auth.account_profile', 'Perfil'), ('auth.account_presets', 'Presets'), ('auth.account_history', 'Histórico')] %}
+    <a href="{{ url_for(rota) }}"{% if nome == ativa %} class="active" aria-current="page"{% endif %}>{{ nome }}</a>
+    {%- endfor %}
+</div>
+{%- endmacro -%}

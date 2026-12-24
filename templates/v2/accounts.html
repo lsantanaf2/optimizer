@@ -1,0 +1,42 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% block title %}Contas de anúncio · Optimizer{% endblock %}
+{% block tela %}
+<div class="topo"><h1>Contas de anúncio</h1><div class="acoes">
+    <label class="lupa">{{ ic('search', 'p') }}<input type="search" id="account-search" placeholder="Buscar por nome ou número" aria-label="Buscar conta" autocomplete="off" autofocus></label>
+    <button type="button" class="b" id="ver-bms">Ver IDs dos portfólios</button>
+</div><p>Escolha a conta para abrir <b>{{ destino_nome }}</b>. Ela vale para Criativos, Otimizar, Turbinada e Anúncios até você trocar.</p></div>
+<div class="painel" id="bms" hidden style="margin-bottom:24px"></div>
+<div class="rola"><table><thead><tr><th>Conta</th><th>Empresa</th><th>Moeda</th><th></th></tr></thead><tbody id="account-list">
+    {%- for c in accounts %}
+    <tr class="ir" data-busca="{{ (c.name or '')|lower }} {{ c.account_id }}"><td><a class="sem" href="{{ url_for('set_account', account_id=c.account_id, next=destino) }}"><b>{{ c.name }}</b></a><small>{{ c.account_id }}</small></td><td>{{ c.business_name or '' }}</td><td>{{ c.currency or '' }}</td><td class="n">{% if session.get('account_id') == 'act_' ~ c.account_id %}<span class="est ok">Em uso</span>{% else %}{{ ic('arrow-right') }}{% endif %}</td></tr>
+    {%- endfor %}
+</tbody></table></div>
+<p class="vazio" id="nenhuma"{% if accounts %} hidden{% endif %}>Nenhuma conta com esse nome.</p>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+    const $ = id => document.getElementById(id), linhas = [...document.querySelectorAll('#account-list tr')];
+    $('account-search').oninput = e => {
+        const t = e.target.value.trim().toLowerCase();
+        linhas.forEach(l => { l.hidden = !l.dataset.busca.includes(t); });
+        $('nenhuma').hidden = linhas.some(l => !l.hidden);
+    };
+    $('account-search').onkeydown = e => { if (e.key === 'Enter') linhas.find(l => !l.hidden)?.querySelector('a').click(); };
+    $('account-list').onclick = e => { const l = e.target.closest('tr'); if (l && !e.target.closest('a')) l.querySelector('a').click(); };
+    $('ver-bms').onclick = async () => {
+        const p = $('bms');
+        p.hidden = false;
+        p.textContent = 'Consultando a Meta…';
+        try {
+            const d = await (await fetch('/api/businesses')).json();
+            if (d.error) throw new Error(d.error);
+            p.innerHTML = !(d.businesses || []).length ? 'Nenhum portfólio encontrado.' : `<div class="linha entre" style="margin-bottom:8px"><h2>Portfólios empresariais</h2><button type="button" class="b" data-copia="${_escHtml(d.businesses.map(b => b.id).join(', '))}">${ic('copy', 'p')}Copiar todos</button></div>
+                <table><tbody>${d.businesses.map(b => `<tr><td><b>${_escHtml(b.name)}</b></td><td>${_escHtml(b.id)}</td><td class="n"><button type="button" class="b leve" data-copia="${_escHtml(b.id)}">Copiar</button></td></tr>`).join('')}</tbody></table>`;
+        } catch (e) { p.textContent = 'Não deu para consultar: ' + e.message; }
+    };
+    $('bms').onclick = e => { const b = e.target.closest('[data-copia]'); if (b) navigator.clipboard.writeText(b.dataset.copia).then(() => mostrarToast('✅ Copiado')); };
+})();
+</script>
+{% endblock %}

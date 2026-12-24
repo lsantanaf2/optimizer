@@ -128,7 +128,7 @@ import mimetypes
 mimetypes.add_type('image/webp', '.webp')
 mimetypes.add_type('image/avif', '.avif')
 
-VERSION = "v2.131.0"
+VERSION = "v3.0.0"
 
 # ======================== STAGING DE UPLOAD (v2.11.0) ========================
 # Desacoplamento: o Service Worker sobe cada arquivo UMA vez para a VPS (staging),
@@ -202,11 +202,11 @@ def ensure_db():
                     ADD COLUMN IF NOT EXISTS escopo text""")
         except Exception as e:
             print(f"🚨 Migração do segundo fator falhou — login vai quebrar: {e}")
-        # Ver database/migrations/2026-12-24-visual-v2.sql.
+        # Ver database/migrations/2026-12-24-sequencias-contas.sql.
         try:
-            execute("ALTER TABLE app_users ADD COLUMN IF NOT EXISTS visual_v2 boolean NOT NULL DEFAULT false")
+            execute("ALTER TABLE app_users ADD COLUMN IF NOT EXISTS sequencias_contas jsonb NOT NULL DEFAULT '[]'::jsonb")
         except Exception as e:
-            print(f"⚠️ Migração do visual V2 falhou (não-fatal): {e}")
+            print(f"⚠️ Migração das sequências de contas falhou (não-fatal): {e}")
         # Migrações idempotentes (CREATE/ALTER IF NOT EXISTS — seguras em 4 workers)
         try:
             execute("""
@@ -325,8 +325,7 @@ def barrar_sessao_sem_acesso():
 
 @app.context_processor
 def inject_version():
-    return dict(version=VERSION, so_whatsapp=bool(session.get('user_id')) and so_whatsapp(),
-                pode_v2=visual_v2.pode_usar())
+    return dict(version=VERSION, so_whatsapp=bool(session.get('user_id')) and so_whatsapp())
 
 @app.after_request
 def add_no_cache_headers(response):
@@ -475,10 +474,11 @@ def index():
     if token:
         try:
             inicializar_api(token)
-            if visual_v2.ligada():
-                return redirect(url_for('visual.inicio'))
+            nova = visual_v2.ligada()
             if not session.get('account_id'):
-                return redirect(url_for('listar_contas'))
+                return redirect(url_for('listar_contas', next='turbinada' if nova else None))
+            if nova:
+                return redirect(url_for('optimization.turbinada_page', account_id=session['account_id']))
             return redirect(url_for('listar_campanhas', account_id=session.get('account_id')))
         except Exception:
             limpar_token()

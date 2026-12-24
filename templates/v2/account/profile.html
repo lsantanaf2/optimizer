@@ -1,0 +1,46 @@
+{% extends "v2/nativa.html" %}
+{% from "v2/pecas.html" import ic %}
+{% from "v2/account/abas.html" import abas %}
+{% block title %}Minha Conta · Optimizer{% endblock %}
+{%- macro senha(id, nome, extra='') -%}
+<label class="campo alto">{{ nome }}<span class="olho"><input type="password" name="{{ id }}" id="{{ id }}" required {{ extra|safe }}><button type="button" onclick="togglePwd(this)" aria-label="Mostrar ou esconder a senha">{{ ic('eye', 'p') }}</button></span></label>
+{%- endmacro -%}
+{% block tela %}
+{{ abas('Perfil') }}
+<div style="max-width:1000px">
+{% if not so_whatsapp %}
+<section class="bloco" style="padding-top:8px"><div><h2>Versão do sistema</h2><p class="fraco">Vale para este navegador. Os dados são os mesmos nas duas.</p></div>
+    <form method="post" action="{{ url_for('visual.trocar') }}" class="linha" style="align-self:center"><input type="hidden" name="voltar" value="{{ url_for('auth.account_profile') }}">
+        <span class="seg"><button type="submit" name="versao" value="nova" class="on" aria-pressed="true">Versão nova</button><button type="submit" name="versao" value="antiga" aria-pressed="false">Versão antiga</button></span></form></section>
+{% endif %}
+<section class="bloco"><div><h2>Acesso</h2><p class="fraco">{{ plan_label }}, desde {{ created_at }}.</p></div><div class="pilha"><b>{{ user_email }}</b></div></section>
+<section class="bloco"><div><h2>Senha</h2><p class="fraco">Trocar a senha encerra as outras sessões.</p></div>
+    <form id="password-form" class="pilha">{{ senha('current_password', 'Senha atual', 'autocomplete="current-password"') }}{{ senha('new_password', 'Nova senha', 'minlength="10" autocomplete="new-password"') }}{{ senha('confirm_password', 'Repita a nova senha', 'minlength="10" autocomplete="new-password"') }}
+        <div><button type="submit" class="b" id="btn-change-pwd">Alterar Senha</button></div><p id="pwd-msg" role="status" style="display:none"></p></form></section>
+<section class="bloco"><div><h2>Segurança do acesso</h2><p class="fraco">Suspeitou de acesso indevido? Troque a senha ou encerre só as sessões.</p></div>
+    <div class="pilha">{% if totp_ativado_em %}<span class="est ok">Verificação em duas etapas ativa desde {{ totp_ativado_em }}</span><span class="fraco">{{ codigos_restantes }} códigos de recuperação restantes</span>{% else %}<span class="est mal">Verificação em duas etapas não configurada</span>{% endif %}
+        <div><button type="button" class="b" id="btn-encerrar-sessoes" onclick="encerrarSessoes()">Encerrar sessões em outros aparelhos</button></div><p id="sessoes-msg" role="status" style="display:none"></p></div></section>
+<section class="bloco"><div><h2>Facebook</h2><p class="fraco">Opcional: as contas do robô da agência funcionam sem conectar.</p></div>
+    <div class="pilha">{% if meta_connected %}<span class="est {{ 'at' if meta_expires_days is not none and meta_expires_days <= 7 else 'ok' }}">Conectado{% if meta_updated_at %} em {{ meta_updated_at }}{% endif %}</span>
+        {% if meta_expires_at %}<span class="{{ 'alerta' if meta_expires_days is not none and meta_expires_days <= 7 else 'fraco' }}">Vence em {{ meta_expires_at }}, faltam {{ meta_expires_days }} dias</span>{% endif %}
+        <div class="linha"><a class="b" href="{{ reauth_url }}">Reconectar Facebook</a><button type="button" class="b leve" id="btn-disconnect" onclick="disconnectMeta()">Desconectar</button></div>
+        {% else %}<span class="est">Não conectado</span><div><a class="b" href="{{ reauth_url }}">Conectar com Facebook</a></div>{% endif %}</div></section>
+<section class="bloco"><div><h2>Robô da agência</h2><p class="fraco">{% if robo %}{{ 'Vence em ' ~ robo.vence if robo.vence else 'O token não vence' }}.{% else %}Sem ele, todas as contas usam a conexão do Facebook.{% endif %}</p></div>
+    <div class="pilha">{% if robo %}<span class="est ok">Conectado</span>
+        <details><summary style="cursor:pointer;color:var(--tinta);font-weight:600">{{ robo.contas|length }} contas atendidas</summary><ul style="margin-top:8px!important;font-size:14px;line-height:1.9">{% for id, nome in robo.contas %}<li>{{ nome }} <span class="fraco">{{ id }}</span></li>{% endfor %}</ul></details>
+        {% if robo.faltam %}<span class="ruim">Permissões que faltaram no token: {{ robo.faltam|join(', ') }}</span>{% endif %}{% else %}<span class="est">Não conectado</span>{% endif %}
+        <input type="password" id="robo-token" autocomplete="off" aria-label="Token do robô" placeholder="{{ 'Cole um token novo para substituir' if robo else 'Cole o token do robô' }}" style="width:100%">
+        <div class="linha"><button type="button" class="b" onclick="roboMeta(this, 'salvar')">Salvar token</button>{% if robo %}<button type="button" class="b" onclick="roboMeta(this, 'atualizar')">Atualizar contas</button><button type="button" class="b leve" onclick="roboMeta(this, 'remover')">Remover</button>{% endif %}</div></div></section>
+{% if ga_configured %}
+<section class="bloco"><div><h2>Google Ads</h2><p class="fraco">Cruza os dados de campanhas do Google.</p></div>
+    <div class="pilha">{% if ga_connected %}<span class="est ok">Conectado{% if ga_connected_at %} em {{ ga_connected_at }}{% endif %}</span>{% if ga_customer_id %}<span class="fraco">Conta {{ ga_customer_id }}</span>{% endif %}
+        <div class="linha"><a class="b" href="/auth/google-ads?from=profile">Reconectar Google Ads</a><button type="button" class="b leve" id="btn-disconnect-gads" onclick="disconnectGoogleAds()">Desconectar</button></div>
+        {% else %}<span class="est">Não conectado</span><div><a class="b" href="/auth/google-ads?from=profile">Conectar com Google Ads</a></div>{% endif %}</div></section>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+{% include 'partes/perfil_logica.html' %}
+</script>
+{% endblock %}
