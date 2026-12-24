@@ -181,6 +181,10 @@ def stats():
     total_hoje = int(_linha(hoje[0]).get('total') or 0)
 
     return jsonify({
+        # Sem o segredo no ambiente, /api/visitor/hit descarta todo hit em
+        # silêncio (204 de propósito) e o painel fica vazio sem explicar nada —
+        # passou 7 semanas assim. O painel usa isto para dizer a causa.
+        'segredo_configurado': bool(os.environ.get('VISITOR_API_SECRET')),
         'dias': dias,
         'teto_diario': TETO_DIARIO,
         'total_hoje': total_hoje,

@@ -36,6 +36,17 @@
   function render(d) {
     var html = '';
 
+    if (!d.segredo_configurado) {
+      html += '<div style="margin-bottom:22px;padding:12px 14px;border-radius:8px;'
+            + 'border:1px solid #e5484d;background:rgba(229,72,77,.1);font-size:13px;line-height:1.5;">'
+            + '<strong>⚠️ Nenhum hit está sendo gravado.</strong> '
+            + 'O servidor está sem a variável <code>VISITOR_API_SECRET</code>, então tudo que o Worker '
+            + 'reporta é descartado. Adicione a linha <code>-e VISITOR_API_SECRET="..."</code> '
+            + '(a mesma do seu deploy.sh local) no <code>/var/www/optimizer/deploy.sh</code> da VPS '
+            + 'e rode o deploy.'
+            + '</div>';
+    }
+
     // Consumo de hoje contra o teto — a única métrica que vira problema
     // operacional se ninguém olhar.
     var pct = Math.min(d.pct_teto, 100);
